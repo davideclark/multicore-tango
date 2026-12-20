@@ -18,6 +18,9 @@
 #include "config.h"
 #include "mcu_hw.h"
 #include "at_wifi.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 
 // we are using "puff" to decompress a gzip'd FPGA config as this is a slow, yet
 // very small and memory efficient implementation of the deflate de-compression
@@ -396,6 +399,9 @@ void sys_run_action(config_action_t *action) {
     switch(command->code) {
     case CONFIG_ACTION_COMMAND_SET:
       sys_debugf("SET('%c',%d)", command->set.id, command->set.value);
+#ifdef ACORN_TANGO
+      if(command->set.id == 'M') acorn_choose(command->set.value);   // kept for the next start
+#endif
       sys_set_val(command->set.id, command->set.value);
       break;
       

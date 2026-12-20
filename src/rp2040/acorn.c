@@ -81,6 +81,11 @@ int acorn_core(void) {
   return cfg && cfg->name && !strcmp(cfg->name, "Acorn");
 }
 
+// the menu's Machine entries (an action that sets 'M')
+void acorn_choose(int machine) {
+  if(acorn_core() && machine >= 0 && machine < 4 && !save(machine)) debugf("acorn: machine %d not saved", machine);
+}
+
 // the byte behind the status reply: 0xA0 + the core's number, + 8 for a test build that never hands over
 static int running(void) {
   mcu_hw_spi_begin();
