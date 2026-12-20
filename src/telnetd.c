@@ -31,6 +31,9 @@
 #include "menu.h"
 #include "inifile.h"
 #include "sysname.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 #if (defined(PICO_RP2040) || defined(PICO_RP2350)) && defined(ENABLE_WIFI)
 #include "wifi_ctl.h"
 #endif
@@ -466,6 +469,15 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
             else
                 tn_puts(fd, "OK\r\n");
         }
+#ifdef ACORN_TANGO
+    } else if (!strcasecmp(verb, "machine")) {
+        char arg[16] = { 0 }, line[120];
+        sscanf((char *)command, "%*s %15s", arg);
+        acorn_machine_cmd(arg, line, sizeof(line));
+        tn_puts(fd, line);
+        if (arg[0] && !strncmp(line, "OK", 2))
+            acorn_machine_switch();
+#endif
     } else if (!strcasecmp(verb, "name")) {
         /* the system's name (sysname.c): 'name' shows it, 'name "Lounge Amiga"' (quotes optional) sets it,
          * saved in config.ini as [NETWORK] NAME and HOSTNAME (lounge-amiga) and applied to mDNS and

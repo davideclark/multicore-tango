@@ -17,6 +17,9 @@
 #include "../telnetd.h"
 #include "../xml.h"
 #include "../at_wifi.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 
 const char *companion_version = "Companion v1.4.33";
 
@@ -89,6 +92,10 @@ static void com_task(__attribute__((unused)) void *p ) {
     lib_boot();                       // the title list: finish a change a power cut interrupted (amiga-tango)
     sdc_mount_defaults();
     padmap_boot();                    // a WHDLoad game's pad mapping again (amiga-tango)
+
+#ifdef ACORN_TANGO
+    acorn_boot();                     // which machine is wanted, before the core leaves its reset
+#endif
 
     // finally run the ready action. This will usually get the core out of reset
     // On setups not using core configs, just release FPGA from reset
