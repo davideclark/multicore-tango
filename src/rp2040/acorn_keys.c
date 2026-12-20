@@ -5,7 +5,11 @@
  * the machine's own layout (acorn[]): which key, and whether Shift (Electron: or Ctrl) has to be down for it. While such a
  * key is held the core gets that Shift instead of the real one. All other keys pass as they are.
  *
- * Mode "positions" (for games) passes every key by position. Ctrl + right Alt + K switches between the two. */
+ * Mode "positions" (for games) passes every key by position. Ctrl + right Alt + K switches between the two.
+ *
+ * The A500's Caps Lock can't be held: its keyboard reports "down" when the light comes on and "up" when it goes off. So each
+ * of these is a short tap here. Games that steer with Caps Lock and Ctrl get them, in games mode, from its Ctrl and left Alt
+ * (Atom: from Ctrl and left Amiga, as left Alt is REPT there). */
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -21,6 +25,7 @@
 #define FOLLOW 2          // Shift or Ctrl as they really are
 #define U_BREAK 0x45      // F12: Break in all four cores
 #define U_COPY  0x4d      // End
+#define U_CAPS  0x39
 #define U_NONE  0
 
 // modifier bits
@@ -118,6 +123,8 @@ static void send(uint8_t code, bool mod, bool down) {
 }
 
 static uint8_t phys;                  // the modifiers that are really down
+static uint8_t caps_ctrl;             // the Ctrl keys among them that are Caps Lock now (A500 keyboard, games mode)
+static bool as_ctrl;                  // left Alt or left Amiga is down as Ctrl (the same)
 static uint8_t core_alt;              // the Alt keys that are down in the core
 static bool core_shift, core_ctrl;    // and what the core was told
 static struct { uint8_t usage, layout; target_t t; } held[12];    // the keys that are down, newest last
@@ -125,7 +132,7 @@ static int n_held;
 
 // the newest key decides about Shift and Ctrl
 static void set_modifiers(const target_t *t) {
-  bool s = (phys & M_SHIFT) != 0, c = (phys & M_CTRL) != 0;
+  bool s = (phys & M_SHIFT) != 0, c = as_ctrl || (phys & ~caps_ctrl & M_CTRL) != 0;
   if(t && t->shift != FOLLOW) s = t->shift;
   if(t && t->ctrl  != FOLLOW) c = t->ctrl;
   if(s != core_shift) send(1, true, core_shift = s);
@@ -203,8 +210,46 @@ void acorn_keys_release_all(void) {
   while(n_held) release(held[n_held - 1].layout, held[n_held - 1].usage);
   alt(2, false);
   alt(6, false);
-  phys = 0;
+  phys = caps_ctrl = 0;
+  as_ctrl = false;
   update_modifiers();
+}
+
+// the A500's Caps Lock: its light came on or went off
+static void caps_tap(bool down) {
+  static TickType_t last;
+  TickType_t now = xTaskGetTickCount();
+  bool same = !down && now - last < pdMS_TO_TICKS(100);    // the adapter can be set to send both at once: that is one press
+  last = now;
+  if(same || core_key_down(U_CAPS)) return;
+  send(U_CAPS, false, true);
+  vTaskDelay(pdMS_TO_TICKS(50));      // the Acorns read their keys every 10 to 20 ms
+  send(U_CAPS, false, false);
+}
+
+// Ctrl, left Alt and left Amiga of the A500 keyboard in games mode; true: done
+static bool games_modifier(uint8_t layout, uint8_t code, uint8_t bit, bool down) {
+  bool ctrl_key = bit == (machine == ACORN_ATOM ? M_LGUI : M_LALT);
+  if(down) {
+    if(layout != ACORN_KEYS_A500 || !(mode & KEYS_POSITIONS)) return false;
+    if(bit & M_CTRL) {
+      caps_ctrl |= bit;
+      press(layout, (uint8_t)(0xe0 + code), (target_t){ U_CAPS, FOLLOW, FOLLOW });
+      return true;
+    }
+    if(!ctrl_key) return false;
+    as_ctrl = true;
+  } else {                            // by what it was pressed as: the mode can have changed since
+    if(caps_ctrl & bit) {
+      caps_ctrl &= (uint8_t)~bit;
+      release(layout, (uint8_t)(0xe0 + code));
+      return true;
+    }
+    if(!ctrl_key || !as_ctrl) return false;
+    as_ctrl = false;
+  }
+  update_modifiers();
+  return true;
 }
 
 void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
@@ -212,6 +257,7 @@ void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
     uint8_t bit = (uint8_t)(1 << code);
     if(down == ((phys & bit) != 0)) return;
     phys ^= bit;
+    if(games_modifier(layout, code, bit, down)) return;
     if(bit & (M_SHIFT | M_CTRL)) update_modifiers();
     else if(bit & (M_LGUI | M_RGUI)) {                // left Amiga = Copy, as Help with Shift or Ctrl is the menu
       if(layout != ACORN_KEYS_A500 || bit == M_RGUI) return;
@@ -220,12 +266,19 @@ void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
     } else alt(code, down);
     return;
   }
+  if(code == U_CAPS && layout == ACORN_KEYS_A500) { caps_tap(down); return; }
   if(!down) { release(layout, code); return; }
   if(code == 0x0e && (phys & M_CTRL) && (phys & M_RALT)) {    // Ctrl + right Alt + K, done by the menu's task
     menu_notify(MENU_EVENT_ACORN_KEYS);
     return;
   }
-  press(layout, code, translate(layout, code));
+  target_t t = translate(layout, code);
+  if(t.usage == U_BREAK && caps_ctrl) {               // Ctrl + Break stays that: Ctrl is Ctrl again until it is let go
+    for(uint8_t c = 0; c < 8; c++)
+      if(caps_ctrl & (1 << c)) release(layout, (uint8_t)(0xe0 + c));
+    caps_ctrl = 0;
+  }
+  press(layout, code, t);
 }
 
 /* ---------------- changing the mode ---------------- */
