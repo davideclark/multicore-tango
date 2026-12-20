@@ -27,6 +27,7 @@
 #define M_CTRL  0x11
 #define M_SHIFT 0x22
 #define M_LGUI  0x08
+#define M_LALT  0x04
 #define M_RALT  0x40
 #define M_RGUI  0x80
 
@@ -117,6 +118,7 @@ static void send(uint8_t code, bool mod, bool down) {
 }
 
 static uint8_t phys;                  // the modifiers that are really down
+static uint8_t core_alt;              // the Alt keys that are down in the core
 static bool core_shift, core_ctrl;    // and what the core was told
 static struct { uint8_t usage, layout; target_t t; } held[12];    // the keys that are down, newest last
 static int n_held;
@@ -132,6 +134,15 @@ static void set_modifiers(const target_t *t) {
 
 static void update_modifiers(void) {
   set_modifiers(n_held ? &held[n_held - 1].t : NULL);
+}
+
+static void alt(uint8_t code, bool down) {
+  uint8_t bit = (uint8_t)(1 << code);
+  // left Alt is Shift Lock on the Beeb and Master: every symbol would come out wrong
+  if(down && bit == M_LALT && machine < ACORN_ELECTRON && !(mode & KEYS_POSITIONS)) return;
+  if(down == ((core_alt & bit) != 0)) return;
+  core_alt ^= bit;
+  send(code, true, down);
 }
 
 static target_t translate(uint8_t layout, uint8_t usage) {
@@ -190,8 +201,8 @@ static void release(uint8_t layout, uint8_t usage) {
 
 void acorn_keys_release_all(void) {
   while(n_held) release(held[n_held - 1].layout, held[n_held - 1].usage);
-  for(uint8_t i = 2; i <= 6; i += 4)                  // Alt
-    if(phys & (1 << i)) send(i, true, false);
+  alt(2, false);
+  alt(6, false);
   phys = 0;
   update_modifiers();
 }
@@ -206,7 +217,7 @@ void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
       if(layout != ACORN_KEYS_A500 || bit == M_RGUI) return;
       target_t t = { U_COPY, FOLLOW, FOLLOW };
       if(down) press(layout, (uint8_t)(0xe0 + code), t); else release(layout, (uint8_t)(0xe0 + code));
-    } else send(code, true, down);                    // Alt
+    } else alt(code, down);
     return;
   }
   if(!down) { release(layout, code); return; }
