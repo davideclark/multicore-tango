@@ -23,6 +23,9 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
 
+// right after the core has left its reset
+void acorn_started(void);
+
 // ---- the keyboard (acorn_keys.c) ----
 #define ACORN_ELECTRON 2
 #define ACORN_ATOM     3
