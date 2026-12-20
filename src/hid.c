@@ -1,6 +1,9 @@
 // hid.c
 
 #include "hid.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 #include "debug.h"
 #include "sysctrl.h"
 #include "osd.h"
@@ -56,15 +59,27 @@ void hid_release_joystick(uint8_t idx) {
   port_release(idx);
 }
 
+static void key_out(__attribute__((unused)) const struct hid_kbd_state_S *state, uint8_t code, uint8_t mod, bool down) {
+#ifdef ACORN_TANGO
+  if(acorn_core()) { acorn_key(state->layout, code, mod, down); return; }
+#endif
+  if(down) kbd_tx_hid_ps2_make(code, mod);
+  else     kbd_tx_hid_ps2_break(code, mod);
+}
+
 void kbd_parse_usage_state(struct hid_kbd_state_S *state, uint8_t modifiers,
                            const uint8_t keys[32])
 {
+#ifdef ACORN_TANGO
+  // nothing stays down behind the menu
+  if(osd_is_visible() && acorn_core()) acorn_keys_release_all();
+#endif
   if (modifiers != state->modifiers && !osd_is_visible()) {
     for (int bit = 0; bit < 8; bit++) {
       if ((state->modifiers & (1U << bit)) && !(modifiers & (1U << bit)))
-        kbd_tx_hid_ps2_break(bit, 1);
+        key_out(state, bit, 1, false);
       if (!(state->modifiers & (1U << bit)) && (modifiers & (1U << bit)))
-        kbd_tx_hid_ps2_make(bit, 1);
+        key_out(state, bit, 1, true);
     }
   }
 
@@ -86,7 +101,7 @@ void kbd_parse_usage_state(struct hid_kbd_state_S *state, uint8_t modifiers,
     if (!is_pressed) {
       if (!osd_is_visible()) {
         if (usage != hotkey)
-          kbd_tx_hid_ps2_break((uint8_t)usage, 0);
+          key_out(state, (uint8_t)usage, 0, false);
       } else {
         menu_notify(MENU_EVENT_KEY_RELEASE);
       }
@@ -100,7 +115,7 @@ void kbd_parse_usage_state(struct hid_kbd_state_S *state, uint8_t modifiers,
       msg = MENU_EVENT_BACK;
     } else {
       if (!osd_is_visible()) {
-        kbd_tx_hid_ps2_make((uint8_t)usage, 0);
+        key_out(state, (uint8_t)usage, 0, true);
       } else {
         if (usage == 0x51) msg = MENU_EVENT_DOWN;
         if (usage == 0x52) msg = MENU_EVENT_UP;

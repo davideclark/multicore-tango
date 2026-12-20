@@ -10,6 +10,7 @@ struct hid_kbd_state_S {
   unsigned char last_report[8];
   uint8_t modifiers;
   uint8_t keys[32];
+  uint8_t layout;      // acorn-tango: which keyboard this is (rp2040/acorn.h), 0 = PC
 };
 
 struct hid_mouse_state_S {

@@ -200,7 +200,7 @@ if(BLE_LINK)
    target_link_libraries(${PROJECT} PRIVATE pico_btstack_ble)
    target_compile_definitions(${PROJECT} PRIVATE ENABLE_BLE_LINK)
    # acorn-tango: the machine choice (its flash store sits next to BTstack's)
-   target_sources(${PROJECT} PRIVATE acorn.c)
+   target_sources(${PROJECT} PRIVATE acorn.c acorn_keys.c)
    target_compile_definitions(${PROJECT} PRIVATE ACORN_TANGO)
    pico_btstack_make_gatt_header(${PROJECT} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/ble_profile.gatt ${PICO_SDK_PATH}/lib/btstack/src/ble/gatt-service)
    # encrypted pairing (LE Secure Connections) with the bundled micro-ecc

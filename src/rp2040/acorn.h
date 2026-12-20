@@ -2,6 +2,9 @@
 #ifndef ACORN_H
 #define ACORN_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 // the core in the FPGA is one of acorn-tango's (its config is named "Acorn")
 int acorn_core(void);
 // an acorn-tango core answers (can be asked before its config has been read)
@@ -19,5 +22,22 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
+
+// ---- the keyboard (acorn_keys.c) ----
+#define ACORN_ELECTRON 2
+#define ACORN_ATOM     3
+#define ACORN_KEYS_PC   0   // struct hid_kbd_state_S.layout
+#define ACORN_KEYS_A500 1
+void acorn_keys_init(int machine);
+uint8_t acorn_keys_layout(uint16_t vid, uint16_t pid);
+// a key (USB usage) or modifier (bit number) goes down or up
+void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down);
+void acorn_keys_release_all(void);
+// Ctrl + right Alt + K: returns the text for the screen
+const char *acorn_keys_toggle(void);
+void acorn_keys_cmd(const char *arg, char *out, int size);
+// its settings, kept with the others (acorn.c)
+uint8_t acorn_keys_get(void);
+bool acorn_keys_set(uint8_t v);
 
 #endif

@@ -39,7 +39,7 @@ typedef struct {
   uint8_t machine;    // 0-3 or NO_MACHINE
   uint8_t dvi;        // the menu's 'H'
   uint8_t copro;      // the menu's 'C', bit n = machine n
-  uint8_t spare;
+  uint8_t keys;       // acorn_keys.c's settings
   uint32_t check;
 } record_t;
 
@@ -58,7 +58,7 @@ static bool blank(int n) {
 }
 
 static uint32_t check(const record_t *r) {
-  return ~(r->magic ^ (r->machine | r->dvi << 8 | r->copro << 16 | (uint32_t)r->spare << 24));
+  return ~(r->magic ^ (r->machine | r->dvi << 8 | r->copro << 16 | (uint32_t)r->keys << 24));
 }
 
 // what was saved last; nothing yet = no machine and the menu's defaults
@@ -177,8 +177,19 @@ void acorn_boot(void) {
   // nothing saved: the core that is running stays
   if(s.machine < 4) sys_set_val('M', s.machine);
   if(r >= 0) menu_set_value('C', s.copro >> (r & 3) & 1);
+  acorn_keys_init(r < 0 ? 0 : r);
   menu_set_value('H', s.dvi & 1);
   start_ms = (unsigned)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+}
+
+uint8_t acorn_keys_get(void) {
+  return load().keys;
+}
+
+bool acorn_keys_set(uint8_t v) {
+  record_t s = load();
+  s.keys = v;
+  return save(s);
 }
 
 // the menu's settings as they are now, for the machine that is running; 0 = saved

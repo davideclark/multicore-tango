@@ -470,6 +470,11 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
                 tn_puts(fd, "OK\r\n");
         }
 #ifdef ACORN_TANGO
+    } else if (!strcasecmp(verb, "keyboard")) {
+        char arg[16] = { 0 }, line[120];
+        sscanf((char *)command, "%*s %15s", arg);
+        acorn_keys_cmd(arg, line, sizeof(line));
+        tn_puts(fd, line);
     } else if (!strcasecmp(verb, "machine")) {
         char arg[16] = { 0 }, line[160];
         sscanf((char *)command, "%*s %15s", arg);

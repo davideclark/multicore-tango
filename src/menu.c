@@ -1896,6 +1896,11 @@ static void menu_task(__attribute__((unused)) void *parms) {
     } else
 #endif
 
+#ifdef ACORN_TANGO
+    if(cmd == MENU_EVENT_ACORN_KEYS) {
+      menu_draw_dialog("Keyboard", acorn_keys_toggle());
+    } else
+#endif
     if(cmd == MENU_EVENT_NETWORK_GOT_IP) {
       char message[32];
       snprintf(message, sizeof(message), "IP: %s", network_ipaddr);

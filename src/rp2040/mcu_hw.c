@@ -173,6 +173,9 @@ UsbGamepadMap data_frog_pc07 =
 
 #include "tusb.h"
 #include "../hid.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 #include "../hidparser.h"
 
 #include "tusb_option.h"
@@ -763,6 +766,11 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
 #endif
         hid_device[idx].addr_wait = false;
       }
+#ifdef ACORN_TANGO
+      for(int i=0;i<MAX_JS_PER_IFACE;i++)
+        if(hid_device[idx].rep[i].type == REPORT_TYPE_KEYBOARD)
+          hid_device[idx].state[i].kbd.layout = acorn_keys_layout(hid_device[idx].vid, hid_device[idx].pid);
+#endif
       const hid_report_t *report_desc = &hid_device[idx].rep[0];
       // if there's no report id at all, then just use the first entry as these are
       // indistinguishable without report id
