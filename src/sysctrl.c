@@ -546,7 +546,10 @@ char *sys_get_config(void) {
 
     return (char*)dst;
   }
-  
+
+  // neither XML nor gzip: no config in this core, or the core is being replaced right now.
+  // Without this the SPI bus stays locked and nothing reaches the core until a restart
+  mcu_hw_spi_end();
   return NULL;
 }
 
