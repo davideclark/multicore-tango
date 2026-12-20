@@ -8,6 +8,8 @@ int acorn_core(void);
 void acorn_boot(void);
 // keep this machine for the next starts (the menu's Machine entries)
 void acorn_choose(int machine);
+// keep the menu's settings, 0 = saved
+int acorn_save_settings(void);
 // the telnet/Bluetooth command "machine [beeb|master|electron|atom]": the answer goes to out
 void acorn_machine_cmd(const char *arg, char *out, int size);
 

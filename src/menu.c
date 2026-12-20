@@ -29,6 +29,9 @@
 #include "osd.h"
 #include "inifile.h"
 #include "menu.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 #include "sysctrl.h"
 #include "debug.h"
 #include "mcu_hw.h"
@@ -1654,6 +1657,9 @@ static void menu_select(void) {
     while(le && le->value != value) le = le->next;
     le = (le && le->next) ? le->next : entry->list->listentries;
     if(le) menu_variable_set(entry->list->id, le->value);
+#ifdef ACORN_TANGO
+    if(acorn_core()) acorn_save_settings();
+#endif
 
     // check if there's an action connected to changing this
     // list. This e.g. happens when changing system settings is

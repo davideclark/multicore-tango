@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include "sdc.h"      // for CARD_MOUNTPOINT
 #include "menu.h"     // to access menu variables
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 #include "config.h"
 #include "hidkeys.h"
 #include "debug.h"
@@ -295,6 +298,9 @@ int inifile_read(char *name) {
 
 // returns 0 when the file was written, -1 otherwise, so the OSD can report it
 int inifile_write(char *name) {
+#ifdef ACORN_TANGO
+  if(acorn_core()) return acorn_save_settings();   // the Pico's flash, there is no SD card access yet
+#endif
   if(!name) {
     ini_debugf("Unable to write core specific setting as no core has been identified");
     return -1;

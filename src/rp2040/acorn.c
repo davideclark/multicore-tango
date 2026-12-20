@@ -2,7 +2,8 @@
  *
  * The flash of the Tang holds four cores, each of which hands over to the next until the wanted one runs (0 BBC Micro,
  * 1 BBC Master, 2 Electron, 3 Atom). Both the core and this firmware start afresh at every step, so the choice is kept
- * in the Pico's own flash (there may be no SD card) and sent to every core before it leaves its reset.
+ * in the Pico's own flash (there may be no SD card) and sent to every core before it leaves its reset. The menu's
+ * settings (co-processor, video) are kept there too, saved as soon as they are changed.
  *
  * The flash sector just below BTstack's two (the Bluetooth pairings) is a small log: one page per change, the last
  * valid page counts. It is only erased when all its pages are used, as an erase stops everything else for about 50 ms. */
@@ -19,15 +20,26 @@
 #include "../config.h"
 #include "../debug.h"
 #include "../mcu_hw.h"
+#include "../menu.h"
 #include "../spi.h"
 #include "../sysctrl.h"
 #include "acorn.h"
 
 #define STORE_OFFSET (PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE)
 #define STORE_PAGES  (FLASH_SECTOR_SIZE / FLASH_PAGE_SIZE)
-#define STORE_MAGIC  0x314E5241u    /* "ARN1" */
+#define STORE_MAGIC1 0x314E5241u    /* "ARN1", firmware before the settings: magic, machine, check */
+#define STORE_MAGIC  0x324E5241u    /* "ARN2" */
+#define NO_MACHINE   0xff
 
-typedef struct { uint32_t magic, machine, check; } record_t;
+// the co-processor is kept per machine, the video mode belongs to the monitor
+typedef struct {
+  uint32_t magic;
+  uint8_t machine;    // 0-3 or NO_MACHINE
+  uint8_t dvi;        // the menu's 'H'
+  uint8_t copro;      // the menu's 'C', bit n = machine n
+  uint8_t spare;
+  uint32_t check;
+} record_t;
 
 static const char *const names[4] = { "beeb", "master", "electron", "atom" };
 
@@ -43,13 +55,29 @@ static bool blank(int n) {
   return true;
 }
 
-// the saved machine, -1 = none
-static int load(void) {
+static uint32_t check(const record_t *r) {
+  return ~(r->magic ^ (r->machine | r->dvi << 8 | r->copro << 16 | (uint32_t)r->spare << 24));
+}
+
+// what was saved last; nothing yet = no machine and the menu's defaults
+static record_t load(void) {
+  record_t r = { STORE_MAGIC, NO_MACHINE, 0, 0, 0, 0 };
   for(int n = STORE_PAGES - 1; n >= 0; n--) {
-    const record_t *r = page(n);
-    if(r->magic == STORE_MAGIC && r->machine < 4 && r->check == ~(r->magic ^ r->machine)) return (int)r->machine;
+    const record_t *p = page(n);
+    if(p->magic == STORE_MAGIC && p->check == check(p) && (p->machine < 4 || p->machine == NO_MACHINE)) return *p;
+    const uint32_t *old = (const uint32_t *)p;
+    if(old[0] == STORE_MAGIC1 && old[1] < 4 && old[2] == ~(old[0] ^ old[1])) {
+      r.machine = (uint8_t)old[1];
+      break;
+    }
   }
-  return -1;
+  r.check = check(&r);
+  return r;
+}
+
+static int load_machine(void) {
+  uint8_t m = load().machine;
+  return m < 4 ? m : -1;
 }
 
 static uint8_t page_data[FLASH_PAGE_SIZE];
@@ -60,8 +88,10 @@ static void write_page(void *erase) {
   flash_range_program(STORE_OFFSET + page_no * FLASH_PAGE_SIZE, page_data, FLASH_PAGE_SIZE);
 }
 
-static bool save(int machine) {
-  if(load() == machine) return true;
+static bool save(record_t r) {
+  r.check = check(&r);
+  record_t now = load();
+  if(!memcmp(&now, &r, sizeof(r))) return true;
   if((uintptr_t)&__flash_binary_end - XIP_BASE > STORE_OFFSET) return false;   // never over the firmware
 
   // behind the last used page
@@ -70,11 +100,17 @@ static bool save(int machine) {
   bool erase = n == STORE_PAGES;
   page_no = erase ? 0 : n;
 
-  record_t r = { STORE_MAGIC, (uint32_t)machine, ~(STORE_MAGIC ^ (uint32_t)machine) };
   memset(page_data, 0xff, sizeof(page_data));
   memcpy(page_data, &r, sizeof(r));
   if(flash_safe_execute(write_page, erase ? (void *)1 : NULL, 1000) != PICO_OK) return false;
-  return load() == machine;
+  now = load();
+  return !memcmp(&now, &r, sizeof(r));
+}
+
+static bool save_machine(int machine) {
+  record_t r = load();
+  r.machine = (uint8_t)machine;
+  return save(r);
 }
 
 int acorn_core(void) {
@@ -83,7 +119,7 @@ int acorn_core(void) {
 
 // the menu's Machine entries (an action that sets 'M')
 void acorn_choose(int machine) {
-  if(acorn_core() && machine >= 0 && machine < 4 && !save(machine)) debugf("acorn: machine %d not saved", machine);
+  if(acorn_core() && machine >= 0 && machine < 4 && !save_machine(machine)) debugf("acorn: machine %d not saved", machine);
 }
 
 // the byte behind the status reply: 0xA0 + the core's number, + 8 for a test build that never hands over
@@ -99,10 +135,27 @@ static int running(void) {
 
 void acorn_boot(void) {
   if(!acorn_core()) return;
-  int m = load();
-  debugf("acorn: saved machine %d, running %d", m, running());
+  record_t s = load();
+  int r = running();
+  debugf("acorn: saved machine %d, running %d, copro %x, dvi %d", s.machine, r, s.copro, s.dvi);
   // nothing saved: the core that is running stays
-  if(m >= 0) sys_set_val('M', m);
+  if(s.machine < 4) sys_set_val('M', s.machine);
+  if(r >= 0) menu_set_value('C', s.copro >> (r & 3) & 1);
+  menu_set_value('H', s.dvi & 1);
+}
+
+// the menu's settings as they are now, for the machine that is running; 0 = saved
+int acorn_save_settings(void) {
+  record_t s = load();
+  int r = running();
+  for(const menu_variable_t *v = menu_get_variables(); v; v = v->next) {
+    if(v->id == 'H') s.dvi = v->value != 0;
+    if(v->id == 'C' && r >= 0) {
+      s.copro &= (uint8_t)~(1 << (r & 3));
+      if(v->value) s.copro |= (uint8_t)(1 << (r & 3));
+    }
+  }
+  return save(s) ? 0 : -1;
 }
 
 void acorn_machine_cmd(const char *arg, char *out, int size) {
@@ -112,7 +165,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
   }
   int r = running();
   if(!arg[0]) {
-    int m = load();
+    int m = load_machine();
     snprintf(out, size, "running: %s%s\r\nsaved: %s\r\n", r < 0 ? "unknown" : names[r & 3],
              r >= 0 && (r & 8) ? " slot (test build, does not switch)" : "", m < 0 ? "none" : names[m]);
     return;
@@ -123,7 +176,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     snprintf(out, size, "usage: machine [beeb|master|electron|atom]\r\n");
     return;
   }
-  if(!save(m)) {
+  if(!save_machine(m)) {
     snprintf(out, size, "ERROR: not saved\r\n");
     return;
   }
@@ -133,7 +186,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
 
 // after the answer has gone out: the reset makes the core compare the choice with itself
 void acorn_machine_switch(void) {
-  int m = load(), r = running();
+  int m = load_machine(), r = running();
   if(!acorn_core() || m < 0 || r < 0 || r == m || (r & 8)) return;
   vTaskDelay(pdMS_TO_TICKS(200));
   sys_set_val('M', m);
