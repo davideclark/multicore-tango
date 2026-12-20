@@ -471,7 +471,7 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
         }
 #ifdef ACORN_TANGO
     } else if (!strcasecmp(verb, "machine")) {
-        char arg[16] = { 0 }, line[120];
+        char arg[16] = { 0 }, line[160];
         sscanf((char *)command, "%*s %15s", arg);
         acorn_machine_cmd(arg, line, sizeof(line));
         tn_puts(fd, line);

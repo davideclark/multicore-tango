@@ -31,6 +31,8 @@
 #define STORE_MAGIC  0x324E5241u    /* "ARN2" */
 #define NO_MACHINE   0xff
 
+#define HOP_TIMEOUT_MS 3000
+
 // the co-processor is kept per machine, the video mode belongs to the monitor
 typedef struct {
   uint32_t magic;
@@ -127,11 +129,45 @@ static int running(void) {
   mcu_hw_spi_begin();
   mcu_hw_spi_tx_u08(SPI_TARGET_SYS);
   mcu_hw_spi_tx_u08(SPI_SYS_STATUS);
-  unsigned char b = 0;
-  for(int i = 0; i < 6; i++) b = mcu_hw_spi_tx_u08(0);
+  unsigned char b[6];
+  for(int i = 0; i < 6; i++) b[i] = mcu_hw_spi_tx_u08(0);
   mcu_hw_spi_end();
-  return (b & 0xf0) == 0xa0 ? (b & 15) : -1;
+  // the first bytes are the status reply itself: anything else is noise while a core is being loaded
+  return b[1] == 0x5c && b[2] == 0x42 && (b[5] & 0xf0) == 0xa0 ? (b[5] & 15) : -1;
 }
+
+int acorn_present(void) {
+  return running() >= 0;
+}
+
+// Right after the start, before anything else: step through the chain to the saved machine. Each core holds its reset
+// until it is released here and then either stays or loads the next one. Going through this firmware's whole start at
+// every step (a new core restarts the Pico) took about 3 s a step.
+static int hops;
+
+void acorn_hop(void) {
+  int want = load_machine();
+  if(want < 0) return;
+  for(hops = 0; hops < 4; hops++) {
+    int r = running();
+    if(r < 0 || r == want || (r & 8)) return;
+    sys_set_val('M', want);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    sys_set_val('R', 0);
+    // the next core is there within about a quarter of a second
+    int wait = HOP_TIMEOUT_MS / 10, now;
+    do {
+      vTaskDelay(pdMS_TO_TICKS(10));
+      now = running();
+    } while((now < 0 || now == r) && --wait);
+    if(now < 0 || now == r) {
+      debugf("acorn: core %d did not hand over", r);
+      return;      // the normal start deals with whatever runs
+    }
+  }
+}
+
+static unsigned start_ms;    // from the Pico's start to the machine's, for the "machine" command
 
 void acorn_boot(void) {
   if(!acorn_core()) return;
@@ -142,6 +178,7 @@ void acorn_boot(void) {
   if(s.machine < 4) sys_set_val('M', s.machine);
   if(r >= 0) menu_set_value('C', s.copro >> (r & 3) & 1);
   menu_set_value('H', s.dvi & 1);
+  start_ms = (unsigned)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 }
 
 // the menu's settings as they are now, for the machine that is running; 0 = saved
@@ -166,8 +203,8 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
   int r = running();
   if(!arg[0]) {
     int m = load_machine();
-    snprintf(out, size, "running: %s%s\r\nsaved: %s\r\n", r < 0 ? "unknown" : names[r & 3],
-             r >= 0 && (r & 8) ? " slot (test build, does not switch)" : "", m < 0 ? "none" : names[m]);
+    snprintf(out, size, "running: %s%s\r\nsaved: %s\r\nstarted after %u ms, %d steps\r\n", r < 0 ? "unknown" : names[r & 3],
+             r >= 0 && (r & 8) ? " slot (test build, does not switch)" : "", m < 0 ? "none" : names[m], start_ms, hops);
     return;
   }
   int m = -1;

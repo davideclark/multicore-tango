@@ -36,6 +36,10 @@ static void com_task(__attribute__((unused)) void *p ) {
   if(sys_wait4fpga()) {
     // FPGA is ready and can be talked to
 
+#ifdef ACORN_TANGO
+    acorn_hop();                      // the machine that was chosen, before anything slow
+#endif
+
     // initialitze SD card
     sdc_init();
 

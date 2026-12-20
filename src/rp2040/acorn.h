@@ -4,6 +4,10 @@
 
 // the core in the FPGA is one of acorn-tango's (its config is named "Acorn")
 int acorn_core(void);
+// an acorn-tango core answers (can be asked before its config has been read)
+int acorn_present(void);
+// go through the multiboot chain to the saved machine, first thing after the start
+void acorn_hop(void);
 // tell the core which machine is wanted, before it leaves its reset
 void acorn_boot(void);
 // keep this machine for the next starts (the menu's Machine entries)

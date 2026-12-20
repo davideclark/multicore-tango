@@ -37,6 +37,9 @@
 #include "padmap.h"
 #include "config.h"
 #include "mcu_hw.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 
 static SemaphoreHandle_t sdc_sem;
 
@@ -379,6 +382,9 @@ static int fs_init() {
   // TODO: display error in OSD
   unsigned char status;
   int timeout = 200;
+#ifdef ACORN_TANGO
+  if(acorn_present()) timeout = 1;   // these cores keep the card to themselves, don't wait 2 s for it
+#endif
   do {
     sdc_spi_begin();  
     mcu_hw_spi_tx_u08(SPI_SDC_STATUS);
