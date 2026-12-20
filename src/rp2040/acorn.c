@@ -182,15 +182,6 @@ void acorn_boot(void) {
   start_ms = (unsigned)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 }
 
-// Workaround, cause unknown: coming from the Beeb (one step, through the Master) the Electron's first start leaves a blank
-// screen, and only a new power-up reset helps. With no step or two it starts. So let that start finish (it loads
-// its ROMs for about 0.2 s) and reset it once.
-void acorn_started(void) {
-  if(!acorn_core() || hops != 1 || running() != ACORN_ELECTRON) return;
-  vTaskDelay(pdMS_TO_TICKS(500));
-  sys_run_action_by_name("reset");
-}
-
 uint8_t acorn_keys_get(void) {
   return load().keys;
 }

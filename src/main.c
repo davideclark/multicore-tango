@@ -108,9 +108,6 @@ static void com_task(__attribute__((unused)) void *p ) {
     if(!sdc_image_upload_in_progress()) {
       if(!cfg) sys_set_val('R', 0);
       else     sys_run_action_by_name("ready");
-#ifdef ACORN_TANGO
-      acorn_started();
-#endif
     } else
       debugf("Image upload in progress, delaying ready action");
 
