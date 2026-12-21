@@ -65,4 +65,7 @@ uint8_t hid_joystick_port(uint8_t js_index, uint8_t joy);
 // the Amiga port "from" had
 void hid_joystick_handover(uint8_t from, uint8_t to);
 
+// the pad button that opens the menu ([MENU] GAMEPAD_TRIGGER: 0-3 in joy's upper bits, 4-11 in btn_extra), -1 = none
+int hid_gamepad_trigger(void);
+
 #endif // _HID_H

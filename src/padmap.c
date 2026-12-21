@@ -98,8 +98,7 @@ static bool key_ok(unsigned v) { return (v >= 0x04 && v <= 0x65) || (v >= 0xe0 &
 
 /* the bit of the button [MENU] GAMEPAD_TRIGGER names (as joystick_push() reads it), 0 if none */
 static uint16_t menu_bit(void) {
-  if(!inifile_config_has("menu", "gamepad_trigger")) return 0;
-  int b = inifile_config_get_int("menu", "gamepad_trigger", 0);
+  int b = hid_gamepad_trigger();
   if(b >= 0 && b < 4) return (uint16_t)(0x10 << b);
   if(b >= 4 && b < 12) return (uint16_t)(0x100 << (b - 4));
   return 0;

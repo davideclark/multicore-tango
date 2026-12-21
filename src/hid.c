@@ -353,13 +353,22 @@ static bool joystick_log_wanted(uint8_t index, uint8_t joy, uint8_t ax, uint8_t 
   return true;
 }
 
+int hid_gamepad_trigger(void) {
+  if(inifile_config_has("menu", "gamepad_trigger")) return inifile_config_get_int("menu", "gamepad_trigger", 0);
+#ifdef ACORN_TANGO
+  // the Pico can't read the card on an Acorn: Options (Start), as amiga-tango's ini sets it
+  if(acorn_core()) return 7;
+#endif
+  return -1;
+}
+
 static void joystick_push(uint8_t index, uint8_t joy, uint8_t ax, uint8_t ay, uint8_t btn_extra, uint8_t dirs) {
   if(joystick_log_wanted(index, joy, ax, ay, btn_extra))
     usb_debugf("JOY%d: D %02x X %02x Y %02x EB %02x", index, joy, ax, ay, btn_extra);
 
   // check if there's a gamepad menu button enabled in the config
-  if(inifile_config_has("menu", "gamepad_trigger")) {
-    int btn = inifile_config_get_int("menu", "gamepad_trigger", 0);
+  int btn = hid_gamepad_trigger();
+  if(btn >= 0) {
 
     // buttons 0..3 are encoded in the upper bits of 'joy', further
     // 8 buttons are in btn_extra
