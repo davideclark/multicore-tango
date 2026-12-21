@@ -136,6 +136,11 @@ static int running(void) {
   return b[1] == 0x5c && b[2] == 0x42 && (b[5] & 0xf0) == 0xa0 ? (b[5] & 15) : -1;
 }
 
+int acorn_machine(void) {
+  int r = running();
+  return r < 0 ? -1 : (r & 3);
+}
+
 int acorn_present(void) {
   return running() >= 0;
 }

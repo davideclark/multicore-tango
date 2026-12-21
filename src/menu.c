@@ -108,6 +108,10 @@ typedef struct {
 
   // set if this is the list of a <cfgselector> and not a file selector
   const config_cfgsel_t *cfgsel;
+#ifdef ACORN_TANGO
+  // the disks of BEEB.MMB (acorn_disks.c), from a <fileselector ext="mmbdisk">
+  bool acorn_disks;
+#endif
 } fsel_state_t;
 
 // menu state is a stack since as the menu is hierarchical
@@ -882,6 +886,31 @@ void menu_goto(const config_menu_t *menu) {
 static void menu_file_selector_open(config_menu_entry_t *entry) {
   menu_debugf("menu_file_selector_open()");
   fsel_state.cfgsel = NULL;
+#ifdef ACORN_TANGO
+  fsel_state.acorn_disks = false;
+  if(acorn_core() && entry->type == CONFIG_MENU_ENTRY_FILESELECTOR && entry->fsel->ext && entry->fsel->ext[0] &&
+     !strcasecmp(entry->fsel->ext[0], "mmbdisk")) {
+    // not the card (it is the machine's now), the list read from it at the start
+    const char *why = acorn_disk_why_not();
+    if(why) {
+      menu_draw_dialog("Disks", why);
+      return;
+    }
+    fsel_state.acorn_disks = true;
+    fsel_state.ext = entry->fsel->ext;
+    fsel_state.index = -1;
+    fsel_state.none_str = NULL;
+    fsel_state.none_icn = NULL;
+    fsel_state.action = NULL;
+    menu_push();
+    menu_state->label = entry->fsel->label;
+    menu_state->selected = 1;
+    menu_state->scroll = 0;
+    menu_state->type = MENU_TYPE_FILESELECTOR;
+    menu_state->dir = acorn_disk_dir(NULL);
+    return;
+  }
+#endif
 
   // the file selector can either be opened from disk image file
   // selectors or from rom image selectors  
@@ -1472,6 +1501,33 @@ const char *menu_cfgsel_save_name(const char *file) {
 
 static void menu_fileselector_select(sdc_dir_entry_t *entry) {
   int drive = fsel_state.index;
+#ifdef ACORN_TANGO
+  if(fsel_state.acorn_disks) {
+    menu_timer_enable(false);
+    if(entry->is_dir) {
+      // a letter: its disks; "..": back to the letters, on the one we came from
+      bool up = !strcmp(entry->name, "..");
+      char from[8] = "";
+      if(up) snprintf(from, sizeof(from), "%s", acorn_disk_letter());
+      menu_state->dir = acorn_disk_dir(up ? NULL : entry->name);
+      menu_state->selected = up ? 1 : (dir_len(menu_state->dir) > 1 ? 2 : 1);
+      menu_state->scroll = 0;
+      for(int i = 0; up && i < dir_len(menu_state->dir); i++)
+        if(!strcmp(dir_entry(menu_state->dir, i)->name, from)) {
+          menu_state->selected = i + 1;
+          if(i > 2) menu_state->scroll = i - 2;
+        }
+      if(menu_state->scroll > dir_len(menu_state->dir) - 4 && dir_len(menu_state->dir) > 4)
+        menu_state->scroll = dir_len(menu_state->dir) - 4;
+    } else {
+      int number = (int)entry->len;
+      menu_pop();
+      osd_enable(OSD_INVISIBLE);
+      acorn_disk_start(number);
+    }
+    return;
+  }
+#endif
   menu_debugf("%s %d: file selected '%s'", drive>=MAX_DRIVES?"IMG":"DRV",
 	      drive>=MAX_DRIVES?drive-MAX_DRIVES:drive, entry->name);
     

@@ -284,6 +284,21 @@ void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
   press(layout, code, t);
 }
 
+/* ---------------- typing for the Pico itself (acorn_disks.c) ---------------- */
+
+bool acorn_keys_place(char c, uint8_t *usage, bool *shift) {
+  if(c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+  if(c >= 'A' && c <= 'Z') { *usage = (uint8_t)(0x04 + c - 'A'); *shift = false; return true; }
+  if(c == ' ')  { *usage = 0x2c; *shift = false; return true; }
+  if(c == '\r') { *usage = 0x28; *shift = false; return true; }
+  const place_t *p = machine == ACORN_ELECTRON ? places_electron : machine == ACORN_ATOM ? places_atom : places_bbc;
+  while(p->sym && p->sym != c) p++;
+  if(!p->sym || p->t.ctrl == 1) return false;
+  *usage = p->t.usage;
+  *shift = p->t.shift == 1;
+  return true;
+}
+
 /* ---------------- changing the mode ---------------- */
 
 // the menu shows what is in use

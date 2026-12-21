@@ -33,6 +33,18 @@ int acorn_disk_count(void);
 const char *acorn_disk(int n, int *number);
 // for "machine": what was read from the card
 void acorn_card_report(char *out, int size);
+// the menu's disk list (<fileselector ext="mmbdisk">): NULL or why there is none for this machine; the list of letters
+// (letter NULL) or the disks under one (len = the disk's number), in sdc_readdir's form; the letter shown last
+const char *acorn_disk_why_not(void);
+struct sdc_dir;
+struct sdc_dir *acorn_disk_dir(const char *letter);
+const char *acorn_disk_letter(void);
+// a disk was chosen: reset, *DIN 0 <number>, Shift+Break (in a task of its own)
+void acorn_disk_start(int number);
+// the machine that runs: 0-3, -1 not known
+int acorn_machine(void);
+// where a character is on the running machine's keyboard (letters as with Caps Lock on); false: not there
+bool acorn_keys_place(char c, uint8_t *usage, bool *shift);
 
 // ---- the keyboard (acorn_keys.c) ----
 #define ACORN_ELECTRON 2
