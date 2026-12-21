@@ -220,6 +220,8 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     int m = load_machine();
     snprintf(out, size, "running: %s%s\r\nsaved: %s\r\nstarted after %u ms, %d steps\r\n", r < 0 ? "unknown" : names[r & 3],
              r >= 0 && (r & 8) ? " slot (test build, does not switch)" : "", m < 0 ? "none" : names[m], start_ms, hops);
+    int len = (int)strlen(out);
+    acorn_card_report(out + len, size - len);
     return;
   }
   int m = -1;

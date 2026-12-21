@@ -383,7 +383,10 @@ static int fs_init() {
   unsigned char status;
   int timeout = 200;
 #ifdef ACORN_TANGO
-  if(acorn_present()) timeout = 1;   // these cores keep the card to themselves, don't wait 2 s for it
+  // these cores start the card themselves (status 1x) and give it to the Pico while the machine is held in reset;
+  // older ones have no card access at all (status 00): don't wait 2 s for them
+  bool acorn = acorn_present();
+  if(acorn) timeout = 400;
 #endif
   do {
     sdc_spi_begin();  
@@ -391,6 +394,9 @@ static int fs_init() {
     status = mcu_hw_spi_tx_u08(0);
     mcu_hw_spi_end();
 
+#ifdef ACORN_TANGO
+    if(acorn && ((status & 0xf0) == 0x00 || (status & 0xf0) == 0xf0)) { timeout = 0; break; }
+#endif
     if((status & 0xf0) != 0x80) {
       timeout--;
       vTaskDelay(pdMS_TO_TICKS(10));

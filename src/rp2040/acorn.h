@@ -23,6 +23,17 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
 
+// ---- the SD card (acorn_disks.c) ----
+// hold the machine in reset (again: the core lets go 3 s after a hold): the card is the Pico's meanwhile
+void acorn_card_hold(void);
+// at the start, with the card held: read BEEB.MMB's catalogue
+void acorn_card_read(void);
+// the formatted disks in BEEB.MMB: how many, and number/name of the n-th (in the file's order)
+int acorn_disk_count(void);
+const char *acorn_disk(int n, int *number);
+// for "machine": what was read from the card
+void acorn_card_report(char *out, int size);
+
 // ---- the keyboard (acorn_keys.c) ----
 #define ACORN_ELECTRON 2
 #define ACORN_ATOM     3
