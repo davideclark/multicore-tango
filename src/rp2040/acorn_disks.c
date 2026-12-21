@@ -19,6 +19,7 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+#include "semphr.h"
 
 #include "../debug.h"
 #include "../hid.h"
@@ -52,22 +53,83 @@ void acorn_card_hold(void) {
   if(acorn_present()) sys_set_val('R', 1);
 }
 
+/* ---------------- the card while the machine runs (FTP over WiFi, settings saved to the card) ----------------
+ * The Pico has the card from its start until the "ready" action; after that the core has it. A sector read or write
+ * then holds the machine in its power-up reset (the FPGA gives the card to the Pico while it is held) and the keeper
+ * renews that hold; 4 s after the last sector it lets the machine go, which starts it afresh. If anything was written,
+ * the lists are read again first (a disk added to BEEB.MMB shows in the menu). */
+static volatile bool card_mine = true, card_claimed, card_written;
+static volatile TickType_t card_used;
+static TaskHandle_t keeper;
+SemaphoreHandle_t sdc_lock_handle(void);          /* sdc.c */
+static void card_read_locked(void);
+
+static void keeper_task(void *p) {
+  (void)p;
+  TickType_t renewed = 0;
+  for(;;) {
+    vTaskDelay(pdMS_TO_TICKS(250));
+    if(!card_claimed) continue;
+    TickType_t now = xTaskGetTickCount();
+    if(now - card_used > pdMS_TO_TICKS(4000) && xSemaphoreTake(sdc_lock_handle(), 0) == pdTRUE) {
+      if(card_written) {
+        card_written = false;
+        card_read_locked();
+      }
+      card_claimed = false;
+      card_mine = false;
+      xSemaphoreGive(sdc_lock_handle());
+      acorn_trace("card back to the machine");
+      sys_set_val('R', 0);
+      continue;
+    }
+    if(now - renewed > pdMS_TO_TICKS(1000)) {   // the FPGA lets go of a hold 3 s after the last R=1
+      sys_set_val('R', 1);
+      renewed = now;
+    }
+  }
+}
+
+bool acorn_card_need(bool write) {
+  if(!acorn_present()) return false;
+  card_used = xTaskGetTickCount();
+  if(write) card_written = true;
+  if(card_mine) return false;
+  sys_set_val('R', 1);
+  card_mine = true;
+  card_claimed = true;
+  if(!keeper) xTaskCreate(keeper_task, "acorn_card", 512, NULL, 2, &keeper);
+  return true;
+}
+
+void acorn_card_started(void) {
+  card_written = false;
+  card_mine = false;
+}
+
 static void atom_read(void);
 
 static bool formatted(const uint8_t *e) {
   return e[15] == 0x00 || e[15] == 0x0f;
 }
 
+static void lists_free(void);
+
 void acorn_card_read(void) {
   if(!acorn_present()) return;
+  sdc_lock();
+  card_read_locked();
+  sdc_unlock();
+}
+
+static void card_read_locked(void) {
   TickType_t t0 = xTaskGetTickCount();
   FIL f;
   DIR d;
 
-  sdc_lock();
+  lists_free();
   FRESULT r = f_opendir(&d, CARD_MOUNTPOINT "/");   // does the card answer at all
   if(r != FR_OK) {
-    sdc_unlock();
     card_result = -1;
     debugf("acorn: no card (%d)", r);
     return;
@@ -77,7 +139,6 @@ void acorn_card_read(void) {
   atom_read();
   acorn_card_hold();
   if(f_open(&f, MMB_FILE, FA_READ) != FR_OK) {
-    sdc_unlock();
     read_ms = (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS);
     debugf("acorn: no " MMB_FILE);
     return;
@@ -117,7 +178,6 @@ void acorn_card_read(void) {
     }
   }
   f_close(&f);
-  sdc_unlock();
   card_result = 1;
   read_ms = (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS);
   debugf("acorn: %d disks in " MMB_FILE ", %d parts, %u ms", ndisks, parts, read_ms);
@@ -236,6 +296,21 @@ static sdc_dir_entry_t *entries;
 static char letter_names[27][2];
 static char up_name[] = "..";
 static char shown_letter[2];
+
+// before the card is read again
+static void lists_free(void) {
+  if(sorted) vPortFree(sorted);
+  sorted = NULL;
+  nsorted = sorted_for = -1;
+  if(disks) vPortFree(disks);
+  if(disk_names) vPortFree(disk_names);
+  if(atoms) vPortFree(atoms);
+  if(atom_names) vPortFree(atom_names);
+  disks = atoms = NULL;
+  disk_names = atom_names = NULL;
+  ndisks = natoms = 0;
+  atom_result = -2;
+}
 
 static void sort_for(int m) {
   if(sorted_for == m) return;

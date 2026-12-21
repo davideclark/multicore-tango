@@ -90,11 +90,33 @@ static LBA_t clst2sect(DWORD clst) {
   return fs.database + (LBA_t)fs.csize * clst;
 }
 
+#ifdef ACORN_TANGO
+// acorn-tango: the card is the core's while the machine runs; ask for it (the machine is then held in reset) and wait
+// until the FPGA has it ready (acorn_disks.c, fpga/common/acorn_sdc.vhd)
+static int acorn_sdc_claim(bool write) {
+  if(!acorn_card_need(write)) return 0;
+  unsigned char status = 0;
+  TickType_t t0 = xTaskGetTickCount();
+  do {
+    vTaskDelay(pdMS_TO_TICKS(5));
+    sdc_spi_begin();
+    mcu_hw_spi_tx_u08(SPI_SDC_STATUS);
+    status = mcu_hw_spi_tx_u08(0);
+    mcu_hw_spi_end();
+  } while(((status & 0xf0) != 0x80 || (status & 0x02)) && (xTaskGetTickCount() - t0) < pdMS_TO_TICKS(3000));
+  acorn_trace("card claimed: status %02x after %u ms", status, (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS));
+  return (status & 0xf0) == 0x80 ? 0 : -1;
+}
+#endif
+
 int sdc_read_sector(unsigned long sector, unsigned char *buffer) {
   // check if sd card is still busy as it may
   // be reading a sector for the core. Forcing a MCU read
   // may change the data direction from core to mcu while
   // the core is still reading
+#ifdef ACORN_TANGO
+  if(acorn_sdc_claim(false)) return -1;
+#endif
   unsigned char status;
   TickType_t t0 = xTaskGetTickCount();
   do {
@@ -147,6 +169,9 @@ int sdc_read_sector(unsigned long sector, unsigned char *buffer) {
 int sdc_write_sector(unsigned long sector, const unsigned char *buffer) {
   // check if sd card is still busy as it may
   // be reading a sector for the core.
+#ifdef ACORN_TANGO
+  if(acorn_sdc_claim(true)) return -1;
+#endif
   unsigned char status;
   TickType_t t0 = xTaskGetTickCount();
   do {
