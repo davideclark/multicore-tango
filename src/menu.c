@@ -614,6 +614,16 @@ static char *menu_get_listentry(config_menu_entry_t *entry, int value) {
   return NULL;
 }
 
+#ifdef ACORN_TANGO
+// acorn-tango: the machine a button chooses (its action's <set id="M">), or -1
+static int button_machine(config_menu_entry_t *entry) {
+  if(entry->type != CONFIG_MENU_ENTRY_BUTTON || !entry->button->action) return -1;
+  for(config_action_command_t *c = entry->button->action->commands; c; c = c->next)
+    if(c->code == CONFIG_ACTION_COMMAND_SET && c->set.id == 'M') return c->set.value;
+  return -1;
+}
+#endif
+
 static void menu_draw_entry(config_menu_entry_t *entry, int row, bool selected) {
   menu_debugf("row %d: %s '%s'", row,
 	      config_menuentry_get_type_str(entry),
@@ -646,6 +656,14 @@ static void menu_draw_entry(config_menu_entry_t *entry, int row, bool selected) 
     hl_w = width/2;
   }
   
+#ifdef ACORN_TANGO
+  // the Machine menu: the button of the machine that runs says so, right aligned like a list's value
+  else if(acorn_core() && button_machine(entry) >= 0 && button_machine(entry) == acorn_machine()) {
+    const char *str = "running";
+    u8g2_DrawStr(&u8g2, width - u8g2_GetStrWidth(&u8g2, str) - 1, ypos, str);
+  }
+#endif
+
   // some entries have a small icon to the right    
   else if(entry->type == CONFIG_MENU_ENTRY_MENU)
     u8g2_DrawXBM(&u8g2, hl_w-8, ypos-8, 8, 8, icn_right_bits);
