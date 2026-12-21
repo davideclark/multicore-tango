@@ -7,6 +7,7 @@
  *
  * The flash sector just below BTstack's two (the Bluetooth pairings) is a small log: one page per change, the last
  * valid page counts. It is only erased when all its pages are used, as an erase stops everything else for about 50 ms. */
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -136,6 +137,34 @@ static int running(void) {
   return b[1] == 0x5c && b[2] == 0x42 && (b[5] & 0xf0) == 0xa0 ? (b[5] & 15) : -1;
 }
 
+/* After a power-on the FPGA answers before its clock has settled: the Beeb's and Master's bridge runs on a PLL fed by the
+ * board's clock chip, which the Tang's BL616 sets up at that time. For about 200 ms the replies have wrong bits (seen:
+ * "00 5c 5c 40 00 00", then right from 562 ms: "00 5c 42 00 00 a0"), and a menu read then fails: no menu, no Options.
+ * So wait until the status reply is the same five times in a row (20 ms apart), at most 3 s. Any core passes this. */
+void acorn_status_settle(void) {
+  unsigned char last[6] = { 0 };
+  int same = 0, changes = 0;
+  TickType_t t0 = xTaskGetTickCount();
+  while(same < 5 && xTaskGetTickCount() - t0 < pdMS_TO_TICKS(3000)) {
+    mcu_hw_spi_begin();
+    mcu_hw_spi_tx_u08(SPI_TARGET_SYS);
+    mcu_hw_spi_tx_u08(SPI_SYS_STATUS);
+    unsigned char b[6];
+    for(int i = 0; i < 6; i++) b[i] = mcu_hw_spi_tx_u08(0);
+    mcu_hw_spi_end();
+    if(!memcmp(b, last, 6) && b[1] == 0x5c && b[2] == 0x42) {
+      same++;
+    } else {
+      if(same || changes == 0) acorn_trace("status %02x %02x %02x %02x %02x %02x", b[0], b[1], b[2], b[3], b[4], b[5]);
+      memcpy(last, b, 6);
+      same = 0;
+      changes++;
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  acorn_trace("status settled after %d changes: %02x", changes, last[5]);
+}
+
 int acorn_machine(void) {
   int r = running();
   return r < 0 ? -1 : (r & 3);
@@ -215,9 +244,27 @@ int acorn_save_settings(void) {
   return save(s) ? 0 : -1;
 }
 
+static char trace_buf[400];
+
+void acorn_trace(const char *fmt, ...) {
+  size_t len = strlen(trace_buf);
+  if(len >= sizeof(trace_buf) - 8) return;
+  len += (size_t)snprintf(trace_buf + len, sizeof(trace_buf) - len, "%u ms: ",
+                          (unsigned)(xTaskGetTickCount() * portTICK_PERIOD_MS));
+  va_list ap;
+  va_start(ap, fmt);
+  if(len < sizeof(trace_buf)) len += (size_t)vsnprintf(trace_buf + len, sizeof(trace_buf) - len, fmt, ap);
+  va_end(ap);
+  if(len < sizeof(trace_buf) - 3) strcat(trace_buf, "\r\n");
+}
+
 void acorn_machine_cmd(const char *arg, char *out, int size) {
+  if(!strcasecmp(arg, "trace")) {
+    snprintf(out, size, "%s", trace_buf[0] ? trace_buf : "(nothing)\r\n");
+    return;
+  }
   if(!acorn_core()) {
-    snprintf(out, size, "ERROR: no acorn-tango core is running\r\n");
+    snprintf(out, size, "ERROR: no acorn-tango core is running\r\n%s", trace_buf);
     return;
   }
   int r = running();

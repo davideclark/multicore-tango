@@ -35,6 +35,10 @@ static void com_task(__attribute__((unused)) void *p ) {
   // startup FPGA, this will also put the core into reset
   if(sys_wait4fpga()) {
     // FPGA is ready and can be talked to
+#ifdef ACORN_TANGO
+    acorn_trace("fpga ok");
+    acorn_status_settle();
+#endif
 
 #ifdef ACORN_TANGO
     acorn_hop();                      // the machine that was chosen, before anything slow
@@ -46,7 +50,9 @@ static void com_task(__attribute__((unused)) void *p ) {
     // initialitze SD card
     sdc_init();
 #ifdef ACORN_TANGO
+    acorn_trace("sd done, core %d", acorn_machine());
     acorn_card_read();                // what the menu needs from the card, while it is ours
+    acorn_trace("card read");
 #endif
 
     // try to load the global config
@@ -88,6 +94,9 @@ static void com_task(__attribute__((unused)) void *p ) {
 	debugf("No valid config found, neither on sd card nor in core");
     }
 
+#ifdef ACORN_TANGO
+    acorn_trace("config %s", cfg ? (cfg->name ? cfg->name : "?") : "none");
+#endif
     // process any pending interrupt. Filter out irq 1 which is the
     // FPGA cold boot event which we ignore since we just booted outselves
     sys_handle_interrupts(sys_irq_ctrl(0xff), true);
@@ -134,6 +143,9 @@ static void com_task(__attribute__((unused)) void *p ) {
     at_wifi_init();
 
     debugf("Entering main loop");
+#ifdef ACORN_TANGO
+    acorn_trace("main loop");
+#endif
   
     for(;;) {
       mcu_hw_irq_ack();  // (re-)enable interrupt

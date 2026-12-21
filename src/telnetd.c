@@ -476,7 +476,8 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
         acorn_keys_cmd(arg, line, sizeof(line));
         tn_puts(fd, line);
     } else if (!strcasecmp(verb, "machine")) {
-        char arg[16] = { 0 }, line[160];
+        char arg[16] = { 0 };
+        static char line[600];   /* with the start's trace (acorn.c); one shell task only */
         sscanf((char *)command, "%*s %15s", arg);
         acorn_machine_cmd(arg, line, sizeof(line));
         tn_puts(fd, line);

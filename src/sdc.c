@@ -402,6 +402,9 @@ static int fs_init() {
       vTaskDelay(pdMS_TO_TICKS(10));
     }
   } while(timeout && ((status & 0xf0) != 0x80));
+#ifdef ACORN_TANGO
+  acorn_trace("sd status %02x, %d left", status, timeout);
+#endif
   // getting here with a timeout either means that there
   // is no matching core on the FPGA or that there is no
   // SD card inserted

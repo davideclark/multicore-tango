@@ -41,6 +41,10 @@ struct sdc_dir *acorn_disk_dir(const char *letter);
 const char *acorn_disk_letter(void);
 // a disk was chosen: reset, *DIN 0 <number>, Shift+Break (in a task of its own)
 void acorn_disk_start(int number);
+// the start, step by step, for "machine" (each with its time since the Pico's start)
+void acorn_trace(const char *fmt, ...);
+// after the FPGA first answers: wait until its replies are steady (its clock may still be settling)
+void acorn_status_settle(void);
 // the machine that runs: 0-3, -1 not known
 int acorn_machine(void);
 // where a character is on the running machine's keyboard (letters as with Caps Lock on); false: not there
