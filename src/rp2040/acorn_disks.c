@@ -6,7 +6,12 @@
  *
  * BEEB.MMB is one or more parts of 511 disks: an 8 KB table (16 bytes a disk: the name in the first 12, its state in
  * the last: 00 locked, 0F unlocked, F0 not formatted, FF not there; the first 16 bytes are the header), then the disks,
- * 200 KB each. "*DIN <number>" counts through the parts. */
+ * 200 KB each. "*DIN <number>" counts through the parts.
+ *
+ * The Atom doesn't use BEEB.MMB: its titles are the Atom Software Archive's (folder ASA, web/atom.py). ASA/MNUG/MENU2
+ * lists them all: a 22-byte file header, then per title 2 bytes (bits 0-10 its number), a publisher byte, one or more
+ * bytes with bit 7 set (collections), the name, 0. Each title has a small program in ASA/MNUG with its number as its
+ * name, which starts it: "*CWD /ASA/MNUG", "*RUN <number>". Titles without that program are left out. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,19 +31,28 @@
 #define MMB_PART  (0x2000u + 511u * MMB_DISK)
 #define MMB_PARTS 16
 
+#define ASA_DIR   CARD_MOUNTPOINT "/ASA/MNUG"
+
 typedef struct {
   uint16_t number;
-  char name[13];
+  const char *name;
 } disk_t;
 
-static disk_t *disks;
+static disk_t *disks;          // BEEB.MMB's
 static int ndisks;
+static char *disk_names;       // 13 bytes a disk
+static disk_t *atoms;          // the Atom archive's titles
+static int natoms;
+static char *atom_names;       // MENU2 itself, the names ended in place
+static int atom_result = -2;   // -2 not tried, 0 no archive, 1 read
 static int card_result = -2;    // -2 not tried, -1 no card, 0 card but no BEEB.MMB, 1 read
 static unsigned read_ms;
 
 void acorn_card_hold(void) {
   if(acorn_present()) sys_set_val('R', 1);
 }
+
+static void atom_read(void);
 
 static bool formatted(const uint8_t *e) {
   return e[15] == 0x00 || e[15] == 0x0f;
@@ -60,8 +74,11 @@ void acorn_card_read(void) {
   }
   f_closedir(&d);
   card_result = 0;
+  atom_read();
+  acorn_card_hold();
   if(f_open(&f, MMB_FILE, FA_READ) != FR_OK) {
     sdc_unlock();
+    read_ms = (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS);
     debugf("acorn: no " MMB_FILE);
     return;
   }
@@ -81,10 +98,12 @@ void acorn_card_read(void) {
         const uint8_t *e = table + 16 + 16 * i;
         if(!formatted(e)) continue;
         if(pass && n < ndisks) {
+          char *name = disk_names + 13 * n;
           disks[n].number = (uint16_t)(p * 511 + i);
-          memcpy(disks[n].name, e, 12);
-          disks[n].name[12] = 0;
-          for(int k = 11; k >= 0 && (disks[n].name[k] == ' ' || disks[n].name[k] == 0); k--) disks[n].name[k] = 0;
+          disks[n].name = name;
+          memcpy(name, e, 12);
+          name[12] = 0;
+          for(int k = 11; k >= 0 && (name[k] == ' ' || name[k] == 0); k--) name[k] = 0;
         }
         n++;
       }
@@ -93,7 +112,8 @@ void acorn_card_read(void) {
     if(!pass) {
       ndisks = n;
       disks = n ? pvPortMalloc(n * sizeof(disk_t)) : NULL;
-      if(!disks) ndisks = 0;
+      disk_names = n ? pvPortMalloc(n * 13) : NULL;
+      if(!disks || !disk_names) ndisks = 0;
     }
   }
   f_close(&f);
@@ -101,6 +121,69 @@ void acorn_card_read(void) {
   card_result = 1;
   read_ms = (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS);
   debugf("acorn: %d disks in " MMB_FILE ", %d parts, %u ms", ndisks, parts, read_ms);
+}
+
+// the Atom archive's titles (sdc locked by the caller)
+static void atom_read(void) {
+  static uint8_t have[2048 / 8];   // which numbers have their program in ASA/MNUG
+  DIR d;
+  FILINFO fi;
+  FIL f;
+  atom_result = 0;
+  if(f_opendir(&d, ASA_DIR) != FR_OK) return;
+  memset(have, 0, sizeof(have));
+  int programs = 0;
+  while(f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
+    if(fi.fattrib & AM_DIR) continue;
+    char *end;
+    long v = strtol(fi.fname, &end, 10);
+    if(*end || end == fi.fname || v < 0 || v >= 2048) continue;
+    have[v >> 3] |= (uint8_t)(1 << (v & 7));
+    programs++;
+  }
+  f_closedir(&d);
+  acorn_card_hold();
+  if(f_open(&f, ASA_DIR "/MENU2", FA_READ) != FR_OK) return;
+  UINT size = (UINT)f_size(&f), br = 0;
+  char *buf = size > 22 && size < 65536 ? pvPortMalloc(size + 1) : NULL;
+  if(!buf || f_read(&f, buf, size, &br) != FR_OK || br != size) {
+    f_close(&f);
+    if(buf) vPortFree(buf);
+    return;
+  }
+  f_close(&f);
+  buf[size] = 0;
+
+  // twice through: count, then keep
+  for(int pass = 0; pass < 2; pass++) {
+    int n = 0;
+    UINT p = 22;
+    while(p + 3 < size) {
+      int number = ((uint8_t)buf[p] | (uint8_t)buf[p + 1] << 8) & 0x7ff;
+      p += 3;
+      while(p < size && (buf[p] & 0x80)) p++;
+      char *name = buf + p;
+      while(p < size && buf[p]) p++;
+      if(p >= size) break;
+      p++;                                    // past the 0
+      if(!(have[number >> 3] & (1 << (number & 7)))) continue;
+      if(pass) {
+        while(*name == ' ') name++;
+        for(char *e = name + strlen(name); e > name && e[-1] == ' '; ) *--e = 0;
+        atoms[n].number = (uint16_t)number;
+        atoms[n].name = name;
+      }
+      n++;
+    }
+    if(!pass) {
+      natoms = n;
+      atoms = n ? pvPortMalloc(n * sizeof(disk_t)) : NULL;
+      if(!atoms) { natoms = 0; vPortFree(buf); return; }
+    }
+  }
+  atom_names = buf;
+  atom_result = 1;
+  debugf("acorn: %d Atom titles (%d programs)", natoms, programs);
 }
 
 int acorn_disk_count(void) {
@@ -117,10 +200,10 @@ void acorn_card_report(char *out, int size) {
   switch(card_result) {
   case -2: snprintf(out, size, "card: not read\r\n"); break;
   case -1: snprintf(out, size, "card: none (or the core has no card access)\r\n"); break;
-  case 0:  snprintf(out, size, "card: mounted, no BEEB.MMB\r\n"); break;
+  case 0:  snprintf(out, size, "card: mounted, no BEEB.MMB, %d Atom titles (read in %u ms)\r\n", natoms, read_ms); break;
   default:
-    snprintf(out, size, "card: %d disks in BEEB.MMB (read in %u ms), first %d %s, last %d %s\r\n", ndisks, read_ms,
-             ndisks ? disks[0].number : -1, ndisks ? disks[0].name : "-",
+    snprintf(out, size, "card: %d disks in BEEB.MMB, %d Atom titles (read in %u ms), first %d %s, last %d %s\r\n", ndisks,
+             natoms, read_ms, ndisks ? disks[0].number : -1, ndisks ? disks[0].name : "-",
              ndisks ? disks[ndisks - 1].number : -1, ndisks ? disks[ndisks - 1].name : "-");
   }
 }
@@ -139,8 +222,10 @@ static char letter_of(const char *name) {
   return c >= 'A' && c <= 'Z' ? c : '#';
 }
 
+static disk_t *list;          // the running machine's list: BEEB.MMB's disks or the Atom's titles
+
 static int cmp_disks(const void *a, const void *b) {
-  const disk_t *x = &disks[*(const int16_t *)a], *y = &disks[*(const int16_t *)b];
+  const disk_t *x = &list[*(const int16_t *)a], *y = &list[*(const int16_t *)b];
   int r = strcasecmp(x->name, y->name);
   return r ? r : (int)x->number - (int)y->number;
 }
@@ -155,19 +240,21 @@ static char shown_letter[2];
 static void sort_for(int m) {
   if(sorted_for == m) return;
   if(sorted) vPortFree(sorted);
-  sorted = ndisks ? pvPortMalloc(ndisks * sizeof(int16_t)) : NULL;
+  int n = m == ACORN_ATOM ? natoms : ndisks;
+  list = m == ACORN_ATOM ? atoms : disks;
+  sorted = n ? pvPortMalloc(n * sizeof(int16_t)) : NULL;
   nsorted = 0;
-  for(int i = 0; sorted && i < ndisks; i++)
-    if(for_machine(&disks[i], m)) sorted[nsorted++] = (int16_t)i;
+  for(int i = 0; sorted && i < n; i++)
+    if(m == ACORN_ATOM || for_machine(&list[i], m)) sorted[nsorted++] = (int16_t)i;
   qsort(sorted, nsorted, sizeof(int16_t), cmp_disks);
   sorted_for = m;
 }
 
 const char *acorn_disk_why_not(void) {
   int m = acorn_machine();
-  if(m == ACORN_ATOM) return "Not on the Atom: it doesn't use BEEB.MMB";
   if(card_result == -1) return "No SD card was found at the start";
-  if(card_result <= 0) return "No BEEB.MMB on the SD card";
+  if(m == ACORN_ATOM && atom_result <= 0) return "No Atom archive (ASA) on the SD card";
+  if(m != ACORN_ATOM && card_result <= 0) return "No BEEB.MMB on the SD card";
   sort_for(m);
   if(nsorted <= 0) return "No disks for this machine";
   return NULL;
@@ -191,7 +278,7 @@ struct sdc_dir *acorn_disk_dir(const char *letter) {
     const char *all = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     for(int k = 0; k < 27; k++) {
       bool any = false;
-      for(int i = 0; i < nsorted && !any; i++) any = letter_of(disks[sorted[i]].name) == all[k];
+      for(int i = 0; i < nsorted && !any; i++) any = letter_of(list[sorted[i]].name) == all[k];
       if(!any) continue;
       letter_names[k][0] = all[k];
       letter_names[k][1] = 0;
@@ -204,12 +291,12 @@ struct sdc_dir *acorn_disk_dir(const char *letter) {
     shown_letter[0] = letter[0];
     shown_letter[1] = 0;
     int count = 0;
-    for(int i = 0; i < nsorted; i++) if(letter_of(disks[sorted[i]].name) == letter[0]) count++;
+    for(int i = 0; i < nsorted; i++) if(letter_of(list[sorted[i]].name) == letter[0]) count++;
     entries = pvPortMalloc((count + 1) * sizeof(sdc_dir_entry_t));
     if(!entries) return NULL;
     entries[n++] = (sdc_dir_entry_t){ up_name, 0, 1, NULL };
     for(int i = 0; i < nsorted; i++) {
-      const disk_t *d = &disks[sorted[i]];
+      const disk_t *d = &list[sorted[i]];
       if(letter_of(d->name) != letter[0]) continue;
       entries[n] = (sdc_dir_entry_t){ (char *)d->name, d->number, 0, NULL };
       entries[n - 1].next = &entries[n];
@@ -247,7 +334,7 @@ static int second_side(int first) {
   return first + 1;
 }
 
-static void type_line(const char *s) {
+static void type_line(const char *s, int m) {
   for(; *s; s++) {
     uint8_t usage;
     bool shift;
@@ -255,8 +342,19 @@ static void type_line(const char *s) {
     if(shift) hid_key(K_SHIFT, HID_KEY_DOWN);
     hid_key(usage, HID_KEY_TAP);           // 50 ms down
     if(shift) hid_key(K_SHIFT, HID_KEY_UP);
-    vTaskDelay(pdMS_TO_TICKS(40));         // the Electron loses keys that come faster
+    // the Electron loses keys that come faster; the Atom's ROM takes a key only after all are up, and 0.1 s more
+    vTaskDelay(pdMS_TO_TICKS(m == ACORN_ATOM ? 150 : 40));
   }
+}
+
+// an Atom title: the power-up reset (the card interface on, as after a power-on), then its program in the archive
+static void start_atom(int number) {
+  char line[24];
+  type_line("*CWD /ASA/MNUG\r", ACORN_ATOM);
+  vTaskDelay(pdMS_TO_TICKS(1500));         // no keyboard buffer: the card must be done first
+  snprintf(line, sizeof(line), "*RUN %d\r", number);
+  type_line(line, ACORN_ATOM);
+  debugf("acorn: Atom title %d", number);
 }
 
 static void start_task(void *p) {
@@ -271,17 +369,24 @@ static void start_task(void *p) {
   sys_run_action_by_name("reset");
   vTaskDelay(pdMS_TO_TICKS(m == 1 ? 4000 : m == ACORN_ELECTRON ? 3500 : 3000));
 
+  if(m == ACORN_ATOM) {
+    start_atom(number);
+    starting = false;
+    vTaskDelete(NULL);
+    return;
+  }
+
   // a second side chosen: its first side goes in drive 0 and boots, as with a real double-sided disk
   if(number > 0 && second_side(number - 1) == number) number--;
   int second = second_side(number);
 
   char line[24];
   snprintf(line, sizeof(line), "*DIN 0 %d\r", number);
-  type_line(line);
+  type_line(line, m);
   vTaskDelay(pdMS_TO_TICKS(1500));         // MMFS has finished with the card (typed sooner, the next line lost letters)
   if(second >= 0) {
     snprintf(line, sizeof(line), "*DIN 2 %d\r", second);
-    type_line(line);
+    type_line(line, m);
     vTaskDelay(pdMS_TO_TICKS(1500));
   }
   debugf("acorn: disk %d, second side %d", number, second);
