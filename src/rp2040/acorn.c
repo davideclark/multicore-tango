@@ -3,7 +3,7 @@
  * The flash of the Tang holds four cores, each of which hands over to the next until the wanted one runs (0 BBC Micro,
  * 1 BBC Master, 2 Electron, 3 Atom). Both the core and this firmware start afresh at every step, so the choice is kept
  * in the Pico's own flash (there may be no SD card) and sent to every core before it leaves its reset. The menu's
- * settings (co-processor, video) are kept there too, saved as soon as they are changed.
+ * settings (co-processor, video, keyboard) are kept there too, saved as soon as they are changed.
  *
  * The flash sector just below BTstack's two (the Bluetooth pairings) is a small log: one page per change, the last
  * valid page counts. It is only erased when all its pages are used, as an erase stops everything else for about 50 ms. */
@@ -195,14 +195,18 @@ bool acorn_keys_set(uint8_t v) {
 // the menu's settings as they are now, for the machine that is running; 0 = saved
 int acorn_save_settings(void) {
   record_t s = load();
-  int r = running();
+  int r = running(), k = -1, u = -1;
   for(const menu_variable_t *v = menu_get_variables(); v; v = v->next) {
     if(v->id == 'H') s.dvi = v->value != 0;
+    if(v->id == 'K') k = v->value;
+    if(v->id == 'U') u = v->value;
     if(v->id == 'C' && r >= 0) {
       s.copro &= (uint8_t)~(1 << (r & 3));
       if(v->value) s.copro |= (uint8_t)(1 << (r & 3));
     }
   }
+  // the keyboard's two (a menu without them, from an older core, leaves them as they are)
+  if(k >= 0 && u >= 0) s.keys = acorn_keys_from_menu(k, u);
   return save(s) ? 0 : -1;
 }
 

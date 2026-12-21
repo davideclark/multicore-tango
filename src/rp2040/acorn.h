@@ -39,5 +39,7 @@ void acorn_keys_cmd(const char *arg, char *out, int size);
 // its settings, kept with the others (acorn.c)
 uint8_t acorn_keys_get(void);
 bool acorn_keys_set(uint8_t v);
+// the menu's "Keyboard:" (K) and "PC keys:" (U) were changed: returns the new settings
+uint8_t acorn_keys_from_menu(int k, int u);
 
 #endif

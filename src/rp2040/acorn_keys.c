@@ -5,7 +5,8 @@
  * the machine's own layout (acorn[]): which key, and whether Shift (Electron: or Ctrl) has to be down for it. While such a
  * key is held the core gets that Shift instead of the real one. All other keys pass as they are.
  *
- * Mode "positions" (for games) passes every key by position. Ctrl + right Alt + K switches between the two.
+ * Mode "positions" (for games) passes every key by position. Ctrl + right Alt + K switches between the two, and so does the
+ * on-screen menu's "Keyboard:" (its 'K'; "PC keys:" is 'U', UK or US symbols on a PC keyboard). Both are kept in step.
  *
  * The A500's Caps Lock can't be held: its keyboard reports "down" when the light comes on and "up" when it goes off. So each
  * of these is a short tap here. Games that steer with Caps Lock and Ctrl get them, in games mode, from its Ctrl and left Alt
@@ -93,10 +94,12 @@ static const place_t places_atom[] = { PLACES_COMMON,
 #define KEYS_PC_US     2
 
 static uint8_t mode, machine;
+static void show(void);
 
 void acorn_keys_init(int m) {
   machine = (uint8_t)(m & 3);
   mode = acorn_keys_get();
+  show();
 }
 
 // the A500 keyboard's USB adapter is an Arduino Leonardo (amiga-tango firmware/amigakb)
@@ -283,9 +286,22 @@ void acorn_key(uint8_t layout, uint8_t code, bool mod, bool down) {
 
 /* ---------------- changing the mode ---------------- */
 
+// the menu shows what is in use
+static void show(void) {
+  menu_set_value('K', mode & KEYS_POSITIONS ? 1 : 0);
+  menu_set_value('U', mode & KEYS_PC_US ? 1 : 0);
+}
+
 static bool change(uint8_t m) {
   mode = m;                 // keys that are down keep what they were sent as
+  show();
   return acorn_keys_set(m);
+}
+
+// from the menu's K and U (acorn_save_settings keeps it in the flash)
+uint8_t acorn_keys_from_menu(int k, int u) {
+  mode = (uint8_t)((mode & ~(KEYS_POSITIONS | KEYS_PC_US)) | (k ? KEYS_POSITIONS : 0) | (u ? KEYS_PC_US : 0));
+  return mode;
 }
 
 const char *acorn_keys_toggle(void) {
