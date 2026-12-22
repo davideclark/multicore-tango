@@ -3,6 +3,25 @@
 **Status 2026-12-22: facts and open questions, no decision.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
 the files on the PC unless marked otherwise.
 
+## The test layout on Multicore-1 now (2026-12-22)
+
+All five machines start from it and switch both ways. It has no room for a C64 or the rescue core.
+
+| Address | Contents | Next core |
+|---|---|---|
+| 0x000000 | Amiga (`u8-uc`) | 0x100000 |
+| 0x100000 | Beeb | 0x200000 |
+| 0x200000 | Master | 0x300000 |
+| 0x300000 | Electron | 0x600000 |
+| 0x400000 | Kickstart 3.1, old copy, unused | |
+| 0x480000 | Kickstart 3.1 | |
+| 0x500000 | Acorn ROMs (1 MB, hoglet67's release 11) | |
+| 0x600000 | Atom | 0 |
+| 0x700000 | Kickstart 1.3 (twice; the core reads the first) | |
+| 0x780000 | Kickstart 2.04 | |
+
+`fpga/acorn/build_acorn.sh` has these next addresses built in (`NEXT=<hex>` for another).
+
 ## Known sizes
 
 | Item | Real size | Space to reserve | Notes |
@@ -53,15 +72,15 @@ So everything fits, with two changes: Kickstart 1.3 once (Amiga core), and part 
 1. ~~Rescue core size~~: measured, above. Still open: does a core without block RAM start and hand over on the board (it should: only the size differs)?
 2. ~~Compression of the machine cores~~: ruled out, above.
 3. **Start addresses:** does a core start from 0xE0000, 0x1C0000 and so on? So far the chain has only used whole megabytes.
-4. ~~Does the Amiga core fit with a hand-over?~~ **Yes, on paper (2026-12-22), together with 5 and 6;** see below. Not run on a board yet.
+4. ~~Does the Amiga core fit with a hand-over?~~ **Yes, on paper (2026-12-22), together with 5 and 6;** see below. Runs and switches on Multicore-1.
 5. ~~Kickstart 3.1 at a new address~~: a build option (`--kick31`).
 6. ~~Kickstart 1.3 stored once~~: a build option (`--kick13-once mask`).
 7. **Acorn ROMs:** which areas each core really reads, and whether they can move.
 8. **C64 core:** which core, does it run on this shield, and how much flash do its ROMs (BASIC, KERNAL, characters, 1541) take beside the bitstream?
-9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. Does NanoMig run with it on?
+9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. ~~Does NanoMig run with it on?~~ Yes, on Multicore-1, where the Acorn values are saved.
 10. **Flash chip:** JEDEC ID 0B 40 17 on Multicore-1 (8 MB; 0B should be XTX). Still to find in its datasheet: erase block size and block lock (for protecting the rescue core).
 
-Items 3 and 7 decide the most now, and trying the new Amiga core. 7 starts on the PC; the others need the test board, Multicore-1.
+Items 3 and 7 decide the most now. 7 starts on the PC; the others need the test board, Multicore-1.
 
 ## The Amiga core with a hand-over, built 2026-12-22
 

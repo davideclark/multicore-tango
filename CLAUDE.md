@@ -96,9 +96,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
-4. Done: menu page to switch machines (`multi4`).
+4. Put the files that exist only on this PC (`firmware/`, `fpga/out/five-machines/`, `backups/`) on the NAS too.
 5. Flash image tool.
-6. Merged launcher, web first: choosing a title switches to its machine, sets it up and starts it.
+6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. **Not started: wait for the user's go-ahead.**
 7. Later: C64, updates from a USB stick, the other boards.
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.
