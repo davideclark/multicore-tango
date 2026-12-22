@@ -57,7 +57,7 @@ def program(machine, image):
         return ['NEW']+[f'!#{0x2C00+i:X}=#'+CODE[i:i+4][::-1].hex().upper() for i in range(0,len(CODE),4)]+[
         '5A=0;FORI=0TO%d;A=A+I?#2C00;NEXT'%(len(CODE)-1), f'6IFA<>{sum(CODE)}THENPRINT"BAD CODE";END',
         '10E=0;R=0;PRINT$12;FORI=1TO200','20?#87=I*85;LINK#2C00',f'30IF(!#81&#FFFF)<>{SUM}THENE=E+1',
-        '''40R=R+?#86;PRINT$30"PASS"I" ROM"E" RAM"R\'''','''50NEXT;PRINT"DONE"\';END''','RUN']
+        '''40R=R+?#86;PRINT$30"PASS"I" ROM"E" RAM"R\'''','50NEXT', '60PRINT"DONE"', '70END','RUN']
     if machine == "electron":                                     # no ROM paging: BASIC is in; OS 0, or 1 in turbo mode
         paging, top, mode = "", "60", "6"
         checks = [("BASIC", "F%", "&80", "&C0", (total(rom(10)),), ""),

@@ -59,7 +59,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   build reported 0 violations: upstream has no timing constraints for the memory chip's pins, and the slowest wires sat at the limit. `fpga/acorn/patch_sdram.py` (always applied by `build_acorn.sh`) sends
   write data a clock earlier, stores read data at the pins and puts the pins in the timing check. **After every Acorn build run `python fpga/acorn/sdram_report.py <core>`; starting and reading the card don't
   show such a fault, then `python tools/acorn_memtest.py <core>` on the board (result on the screen).** `sim/sdram.sh` simulates it. On the board, ROM and RAM without errors (user, 2026-12-22): Beeb 200
-  rounds, Alien 8 and Zalaga play; Master (rounds not noted); Electron 89 rounds seen; Atom 29 rounds seen. The tool itself was put together from those tests afterwards and hasn't run on a board yet.
+  rounds, Alien 8 and Zalaga play; Master (rounds not noted); Electron 89 rounds seen; Atom 200. The tool itself was put together from those tests afterwards and hasn't run on a board yet.
 - **Reading the flash:** if the loader reports `Jedec ID : ff`, the first 256 KB of what it reads are junk (one page repeated), wherever it starts; the rest is right. Don't take it for a damaged flash. `0b` is right.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
