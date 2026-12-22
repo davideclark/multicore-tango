@@ -20,7 +20,7 @@ void acorn_boot(void);
 void acorn_choose(int machine);
 // keep the menu's settings, 0 = saved
 int acorn_save_settings(void);
-// the telnet/Bluetooth command "machine [beeb|master|electron|atom]": the answer goes to out
+// the telnet/Bluetooth command "machine [beeb|master|electron|atom|amiga]": the answer goes to out
 void acorn_machine_cmd(const char *arg, char *out, int size);
 
 // then, if another machine was chosen: start the hand-over

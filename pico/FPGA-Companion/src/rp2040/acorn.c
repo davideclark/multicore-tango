@@ -5,6 +5,9 @@
  * in the Pico's own flash (there may be no SD card) and sent to every core before it leaves its reset. The menu's
  * settings (co-processor, video, keyboard) are kept there too, saved as soon as they are changed.
  *
+ * multicore-tango: a fifth machine, 4 = the Amiga, a NanoMig built with a hand-over (fpga/nanomig). It takes another
+ * command to leave (see leave()) and the choice is saved here too.
+ *
  * The flash sector just below BTstack's two (the Bluetooth pairings) is a small log: one page per change, the last
  * valid page counts. It is only erased when all its pages are used, as an erase stops everything else for about 50 ms. */
 #include <stdarg.h>
@@ -25,6 +28,7 @@
 #include "../menu.h"
 #include "../spi.h"
 #include "../sysctrl.h"
+#include "../sdc.h"
 #include "acorn.h"
 
 #define STORE_OFFSET (PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE)
@@ -33,6 +37,10 @@
 #define STORE_MAGIC2 0x324E5241u    /* "ARN2", firmware before the CMOS: the record without cmos_ok and cmos */
 #define STORE_MAGIC  0x334E5241u    /* "ARN3" */
 #define NO_MACHINE   0xff
+#define AMIGA        4
+#define MACHINES     5
+#define AMIGA_ID     0xb0       // its byte behind the status reply
+#define AMIGA_LEAVE  0xa5       // the only value of 'G' that makes it load the next core
 
 #define HOP_TIMEOUT_MS 3000
 
@@ -43,7 +51,7 @@
 // the co-processor is kept per machine, the video mode belongs to the monitor
 typedef struct {
   uint32_t magic;
-  uint8_t machine;    // 0-3 or NO_MACHINE
+  uint8_t machine;    // 0-4 or NO_MACHINE
   uint8_t dvi;        // the menu's 'H'
   uint8_t copro;      // the menu's 'C', bit n = machine n
   uint8_t keys;       // acorn_keys.c's settings
@@ -53,7 +61,7 @@ typedef struct {
   uint32_t check;
 } record_t;
 
-static const char *const names[4] = { "beeb", "master", "electron", "atom" };
+static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom", "amiga" };
 
 extern char __flash_binary_end;
 
@@ -85,9 +93,9 @@ static record_t load(void) {
   r.machine = NO_MACHINE;
   for(int n = STORE_PAGES - 1; n >= 0; n--) {
     const record_t *p = page(n);
-    if(p->magic == STORE_MAGIC && p->check == check(p) && (p->machine < 4 || p->machine == NO_MACHINE)) return *p;
+    if(p->magic == STORE_MAGIC && p->check == check(p) && (p->machine < MACHINES || p->machine == NO_MACHINE)) return *p;
     const uint32_t *old = (const uint32_t *)p;
-    if(old[0] == STORE_MAGIC2 && old[2] == check2(old[0], &p->machine) && (p->machine < 4 || p->machine == NO_MACHINE)) {
+    if(old[0] == STORE_MAGIC2 && old[2] == check2(old[0], &p->machine) && (p->machine < MACHINES || p->machine == NO_MACHINE)) {
       memcpy(&r.machine, &p->machine, 4);
       break;
     }
@@ -102,7 +110,7 @@ static record_t load(void) {
 
 static int load_machine(void) {
   uint8_t m = load().machine;
-  return m < 4 ? m : -1;
+  return m < MACHINES ? m : -1;
 }
 
 static uint8_t page_data[FLASH_PAGE_SIZE];
@@ -144,7 +152,7 @@ int acorn_core(void) {
 
 // the menu's Machine entries (an action that sets 'M')
 void acorn_choose(int machine) {
-  if(acorn_core() && machine >= 0 && machine < 4 && !save_machine(machine)) debugf("acorn: machine %d not saved", machine);
+  if(acorn_core() && machine >= 0 && machine < MACHINES && !save_machine(machine)) debugf("acorn: machine %d not saved", machine);
 }
 
 // the byte behind the status reply, or -1 without a valid reply (noise while a core is being loaded)
@@ -162,6 +170,25 @@ static int status_id(void) {
 static int running(void) {
   int id = status_id();
   return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
+}
+
+// the same, and AMIGA for the Amiga core that can hand over (not for the original NanoMig: -1)
+static int running_any(void) {
+  int id = status_id();
+  if(id == AMIGA_ID) return AMIGA;
+  return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
+}
+
+// make core r load the next one in the flash
+static void leave(int r, int want) {
+  if(r == AMIGA) {
+    sys_set_val('G', AMIGA_LEAVE);
+    return;
+  }
+  // an Acorn goes when the number isn't its own; it only looks at two bits, so for the Amiga send any other Acorn's
+  sys_set_val('M', want < 4 ? want : (r + 1) & 3);
+  vTaskDelay(pdMS_TO_TICKS(5));
+  sys_set_val('R', 0);
 }
 
 /* After a power-on the FPGA answers before its clock has settled: the Beeb's and Master's bridge runs on a PLL fed by the
@@ -221,19 +248,22 @@ int acorn_present_cached(void) {
 static int hops;
 
 void acorn_hop(void) {
-  int want = load_machine();
+  int want = load_machine(), first = -1;
   if(want < 0) return;
-  for(hops = 0; hops < 4; hops++) {
-    int r = running();
-    if(r < 0 || r == want || (r & 8)) return;
-    sys_set_val('M', want);
-    vTaskDelay(pdMS_TO_TICKS(5));
-    sys_set_val('R', 0);
+  for(hops = 0; hops < MACHINES; hops++) {
+    int r = running_any();
+    if(r < 0 || r == want || r >= 8) return;   // there, or a core that never hands over
+    if(r == first) {
+      acorn_trace("%s is not in the flash", names[want]);        // once round: stay here
+      return;
+    }
+    if(first < 0) first = r;
+    leave(r, want);
     // the next core is there within about a quarter of a second
     int wait = HOP_TIMEOUT_MS / 10, now;
     do {
       vTaskDelay(pdMS_TO_TICKS(10));
-      now = running();
+      now = running_any();
     } while((now < 0 || now == r) && --wait);
     if(now < 0 || now == r) {
       debugf("acorn: core %d did not hand over", r);
@@ -377,8 +407,10 @@ void acorn_boot(void) {
   record_t s = load();
   int r = running();
   debugf("acorn: saved machine %d, running %d, copro %x, dvi %d", s.machine, r, s.copro, s.dvi);
-  // nothing saved: the core that is running stays
-  if(s.machine < 4) sys_set_val('M', s.machine);
+  // acorn_hop() has done what it could: the core that is running stays (with another number it would hand over at the
+  // end of its reset, for ever if the saved machine isn't in the flash)
+  if(r >= 0 && r < 4) sys_set_val('M', r);
+  else if(r < 0 && s.machine < 4) sys_set_val('M', s.machine);
   if(r >= 0) menu_set_value('C', s.copro >> (r & 3) & 1);
   acorn_keys_init(r < 0 ? 0 : r);
   menu_set_value('H', s.dvi & 1);
@@ -438,13 +470,17 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     snprintf(out, size, "%s", trace_buf[0] ? trace_buf : "(nothing)\r\n");
     return;
   }
-  if(!acorn_core()) {
+  int r = running_any();
+  if(!acorn_core() && r != AMIGA) {
     snprintf(out, size, "ERROR: no acorn-tango core is running\r\n%s", trace_buf);
     return;
   }
-  int r = running();
   if(!arg[0]) {
     int m = load_machine();
+    if(r == AMIGA) {
+      snprintf(out, size, "running: amiga\r\nsaved: %s\r\n%d steps\r\n", m < 0 ? "none" : names[m], hops);
+      return;
+    }
     snprintf(out, size, "running: %s%s\r\nsaved: %s\r\nstarted after %u ms, %d steps\r\n", r < 0 ? "unknown" : names[r & 3],
              r >= 0 && (r & 8) ? " slot (test build, does not switch)" : "", m < 0 ? "none" : names[m], start_ms, hops);
     int len = (int)strlen(out);
@@ -452,24 +488,48 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     return;
   }
   int m = -1;
-  for(int i = 0; i < 4; i++) if(!strcasecmp(arg, names[i])) m = i;
+  for(int i = 0; i < MACHINES; i++) if(!strcasecmp(arg, names[i])) m = i;
   if(m < 0) {
-    snprintf(out, size, "usage: machine [beeb|master|electron|atom|trace|cmos [forget]]\r\n");
+    snprintf(out, size, "usage: machine [beeb|master|electron|atom|amiga|trace|cmos [forget]]\r\n");
     return;
   }
   if(!save_machine(m)) {
     snprintf(out, size, "ERROR: not saved\r\n");
     return;
   }
-  snprintf(out, size, r == m ? "OK: already running\r\n" : r >= 0 && (r & 8) ? "OK: saved, but this test build does not switch\r\n"
+  snprintf(out, size, r == m ? "OK: already running\r\n" : r >= 8 ? "OK: saved, but this test build does not switch\r\n"
                                                          : "OK: switching\r\n");
 }
 
-// after the answer has gone out: the reset makes the core compare the choice with itself
+/* The Amiga writes to its disk images on the card at any time. So stop it, let the sector it is writing finish, and keep
+ * everything of ours (FTP, the title list) off the card too until the next core is there; then start afresh. */
+static void leave_amiga(void) {
+  sys_set_val('R', 1);
+  vTaskDelay(pdMS_TO_TICKS(500));
+  sdc_lock();
+  vTaskDelay(pdMS_TO_TICKS(50));
+  leave(AMIGA, 0);
+  int wait = HOP_TIMEOUT_MS / 10, now;
+  do {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    now = running_any();
+  } while((now < 0 || now == AMIGA) && --wait);
+  if(now >= 0 && now != AMIGA) mcu_hw_reset();
+  sdc_unlock();
+  sys_set_val('R', 0);
+  acorn_trace("the Amiga did not hand over");
+}
+
+// after the answer has gone out: the reset makes an Acorn compare the choice with itself
 void acorn_machine_switch(void) {
-  int m = load_machine(), r = running();
-  if(!acorn_core() || m < 0 || r < 0 || r == m || (r & 8)) return;
+  int m = load_machine(), r = running_any();
+  if(m < 0 || r < 0 || r == m || r >= 8) return;
   vTaskDelay(pdMS_TO_TICKS(200));
-  sys_set_val('M', m);
+  if(r == AMIGA) {
+    leave_amiga();
+    return;
+  }
+  if(!acorn_core()) return;
+  sys_set_val('M', m < 4 ? m : (r + 1) & 3);
   sys_run_action_by_name("reset");
 }
