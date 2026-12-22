@@ -533,3 +533,89 @@ void acorn_machine_switch(void) {
   sys_set_val('M', m < 4 ? m : (r + 1) & 3);
   sys_run_action_by_name("reset");
 }
+
+/* ---------------- the menu's Machine page, the same on every machine ----------------
+ * The Acorn cores bring one without the Amiga, the Amiga core none, so it is made here and no core has to be rebuilt.
+ * Only on cores that can hand over: the original NanoMig gets no page. */
+static int menu_machine = -1;       // the machine that runs; another one restarts the Pico, so it can't go stale
+static volatile bool switching;
+
+// a task of its own: leaving the Amiga waits for the card, and the menu task must not
+static void switch_task(void *p) {
+  int m = (int)(intptr_t)p;
+  if(save_machine(m)) acorn_machine_switch();
+  else acorn_trace("machine %d not saved", m);
+  switching = false;
+  vTaskDelete(NULL);
+}
+
+static void menu_switch(int m) {
+  if(switching || m == menu_machine) return;
+  switching = true;
+  if(xTaskCreate(switch_task, "machine", 1024, (void *)(intptr_t)m, 2, NULL) != pdPASS) switching = false;
+}
+
+static void to_beeb(void)     { menu_switch(0); }
+static void to_master(void)   { menu_switch(1); }
+static void to_electron(void) { menu_switch(2); }
+static void to_atom(void)     { menu_switch(3); }
+static void to_amiga(void)    { menu_switch(AMIGA); }
+
+// in the order shown
+static const struct { const char *label; void (*go)(void); int machine; } choices[MACHINES] = {
+  { "Amiga", to_amiga, AMIGA }, { "BBC Micro", to_beeb, 0 }, { "BBC Master", to_master, 1 },
+  { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }
+};
+
+// once, after the core's menu has been read
+void acorn_menu_add(void) {
+  static config_action_command_t hide[MACHINES], go[MACHINES];
+  static config_action_t actions[MACHINES];
+  static config_button_t buttons[MACHINES];
+  static config_menu_entry_t entries[MACHINES], page_entry;
+  static config_menu_t page_menu;
+
+  int r = running_any();
+  if(!cfg || !cfg->menu || r < 0 || r >= 8) return;
+  menu_machine = r;
+
+  for(int i = 0; i < MACHINES; i++) {
+    hide[i].code = CONFIG_ACTION_COMMAND_HIDE;
+    hide[i].next = &go[i];
+    go[i].code = CONFIG_ACTION_COMMAND_EXEC;
+    go[i].exec = choices[i].go;
+    actions[i].name = (char *)names[choices[i].machine];
+    actions[i].commands = &hide[i];
+    buttons[i].label = (char *)choices[i].label;
+    buttons[i].action = &actions[i];
+    entries[i].type = CONFIG_MENU_ENTRY_BUTTON;
+    entries[i].button = &buttons[i];
+    entries[i].next = i + 1 < MACHINES ? &entries[i + 1] : NULL;
+  }
+
+  // the core's own page (Acorn): new contents
+  config_menu_entry_t **at = &cfg->menu->entries;
+  for(config_menu_entry_t *e = *at; e; e = e->next)
+    if(e->type == CONFIG_MENU_ENTRY_MENU && e->menu->label && !strcmp(e->menu->label, "Machine")) {
+      e->menu->entries = entries;
+      return;
+    }
+
+  // none (Amiga): before the first page, so behind the floppy and the config
+  while(*at && (*at)->type != CONFIG_MENU_ENTRY_MENU) at = &(*at)->next;
+  page_menu.label = (char *)"Machine";
+  page_menu.entries = entries;
+  page_entry.type = CONFIG_MENU_ENTRY_MENU;
+  page_entry.menu = &page_menu;
+  page_entry.next = *at;
+  *at = &page_entry;
+}
+
+// this button is the machine that runs
+bool acorn_menu_running(const config_button_t *button) {
+  if(menu_machine < 0 || !button->action || !button->action->commands) return false;
+  const config_action_command_t *c = button->action->commands->next;
+  if(!c || c->code != CONFIG_ACTION_COMMAND_EXEC) return false;
+  for(int i = 0; i < MACHINES; i++) if(choices[i].go == c->exec) return choices[i].machine == menu_machine;
+  return false;
+}

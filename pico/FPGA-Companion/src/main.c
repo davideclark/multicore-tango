@@ -97,6 +97,7 @@ static void com_task(__attribute__((unused)) void *p ) {
 
 #ifdef ACORN_TANGO
     acorn_trace("config %s", cfg ? (cfg->name ? cfg->name : "?") : "none");
+    acorn_menu_add();                 // the Machine page: every machine, on the Amiga too
 #endif
     // process any pending interrupt. Filter out irq 1 which is the
     // FPGA cold boot event which we ignore since we just booted outselves

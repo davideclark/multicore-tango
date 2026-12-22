@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "../config.h"
 
 // the core in the FPGA is one of acorn-tango's (its config is named "Acorn")
 int acorn_core(void);
@@ -25,6 +26,10 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
+// once, after the core's menu has been read: the Machine page with all machines, on the Amiga too
+void acorn_menu_add(void);
+// this button of the menu is the machine that runs
+bool acorn_menu_running(const config_button_t *button);
 
 // ---- the SD card (acorn_disks.c) ----
 // hold the machine in reset (again: the core lets go 3 s after a hold): the card is the Pico's meanwhile
