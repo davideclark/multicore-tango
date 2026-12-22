@@ -15,8 +15,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## Rules
 
-- **Test board: Multicore-1 only** (was Amiga-3; the user's choice, 2026-12-22). Its Pico's Bluetooth address and BOOTSEL serial
-  are not known yet: read them at the first connection, write them here, and flash nothing before that.
+- **Test board: Multicore-1 only** (was Amiga-3; the user's choice, 2026-12-22): Pico Bluetooth `2C:CF:67:EC:51:B0`. Its BOOTSEL serial
+  isn't known yet: write it here at the first BOOTSEL, and check it before every UF2 after that.
 - **Amiga-1 and Acorn-1 are references: flash nothing on them and don't use their Picos for tests.** Files may be copied from
   their SD cards. To rule them out: Amiga-1's Pico is `88:A2:9E:5B:A9:F7`; Acorn-1's is `2C:CF:67:EC:50:E2`, BOOTSEL serial `98B507D04D7C9155`.
 - **Identify the board before every flash.** Every Tang reports the same USB serial, so read its core back and check the Pico
@@ -40,9 +40,13 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## Current state (2026-12-22)
 
 - Nothing flashed from here yet.
-- **Multicore-1, as recorded for Amiga-3 on 2026-12-16 (amiga-tango `docs/steve-visit-2026-12-17-rehearsal.md`), not checked since:** Tang with
-  NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04; Pico `ble2b64`; 64 GB card labelled AMIGA3, title list 3694, no
-  Acorn files. Its Pico still has its old name. The clock chip has presumably not been set for the Acorn cores.
+- **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
+  amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
+  Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list, no Acorn files, no WiFi network in its
+  `config.ini`. The clock chip has presumably not been set for the Acorn cores.
+- Old firmware's card times over Bluetooth, to compare: `ls /Games/P` 0.12-0.13 s, `ls /Games/S` 0.13-0.16 s.
+- Tools: `tools/pico_cmd.py <command> ...` (Bluetooth, this board only). Reading or writing the Tang: `toolchain/openfpgaloader/bin/openFPGALoader.exe`
+  with WinLibs' `mingw64/bin` on the PATH; the whole 8 MB reads in 41 s.
 - Acorn-1 runs acorn-tango's four cores and its Pico firmware `clock1`.
 - **Merged Pico firmware, built but not run on a board yet:** `pico/FPGA-Companion` = amiga-tango's `local/ble` at `bfcf5d0` + acorn-tango's
   20 commits (its `d537568`), imported with full history by `git subtree add` from a `git subtree split` made in a scratch clone. The two copies had not
@@ -55,7 +59,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## To do
 
-1. Multicore-1, first connection: identify it, back up the whole 8 MB flash and the card's `config.ini`, name the Pico `Multicore-1`.
+1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
 2. Test `multi1` on Multicore-1 with its Amiga core (compare with `ble2b66`), then with the Acorn cores.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).

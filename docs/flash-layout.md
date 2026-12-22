@@ -40,7 +40,7 @@ patched in all four Acorn cores, and "in use" was counted in 4 KB pages: whether
 7. **Acorn ROMs:** which areas each core really reads, and whether they can move.
 8. **C64 core:** which core, does it run on this shield, and how much flash do its ROMs (BASIC, KERNAL, characters, 1541) take beside the bitstream?
 9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. Does NanoMig run with it on?
-10. **Flash chip:** its type, erase block size and block lock (for protecting the rescue core).
+10. **Flash chip:** JEDEC ID 0B 40 17 on Multicore-1 (8 MB; 0B should be XTX). Still to find in its datasheet: erase block size and block lock (for protecting the rescue core).
 
 Items 1, 3 and 4 decide the most, so they come first. 1 and 4 start as builds on the PC; 3 needs the test board, Multicore-1.
 
