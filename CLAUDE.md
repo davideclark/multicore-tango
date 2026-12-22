@@ -84,7 +84,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Amiga test on the new core (games, sound, pads), then the SD card problem between Acorn and Amiga (see Current state).
+2. The SD card problem between Acorn and Amiga (see Current state). The Amiga on the new core `u8-uc`: a WHDLoad and a floppy game work (user, 2026-12-22).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
 5. Flash image tool.
