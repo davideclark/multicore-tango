@@ -106,6 +106,7 @@ def make(pico, settle_ms=1500):
         print(f"title list: the copy on this PC ({e})")
     pico.close()
     amiga.Handler.launcher = amiga.Launcher(pico, card, settle_ms)
+    amiga.Handler.adder = amiga.addtitle.Adder(amiga.Handler.launcher)
     acorn.Handler.launcher = acorn.Launcher(paths.COLLECTION, pico)
     Handler.pico, Handler.name = pico, sysdata.name or pico.name
     return card

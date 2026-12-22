@@ -3,6 +3,9 @@
 A pretended Pico on this PC runs a machine, changes it as the real one does (drops every connection, is away for a moment) and
 writes down what it is asked. Nothing that touches the card may reach it while an Acorn runs."""
 import concurrent.futures
+import io
+import hashlib
+import base64
 import ftplib
 import json
 import shutil
@@ -18,8 +21,10 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
+from PIL import Image
+
 from . import __main__ as launcher, board, paths
-from .amiga import pictures
+from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
@@ -185,6 +190,158 @@ class PictureTests(unittest.TestCase):
             time.sleep(0.4)
             self.assertEqual(self.ask("media/1.jpg", 1), "pending")
         self.assertIs(self.ask("media/1.jpg"), True)
+
+
+class FakeCard:
+    """The card's title list and files in memory, with the Pico's rule: a change needs the rev it was read at."""
+    _mkdirs = staticmethod(lambda ftp, path: None)
+
+    def __init__(self):
+        self.files, self.recs, self.version = {}, {}, 1
+
+    def check(self, every=0):
+        return True
+
+    def titles(self):
+        return {(s, r["key"] if "key" in r else f"{r['folder']}/{r['title']}"):
+                {**r, "key": r.get("key") or f"{r['folder']}/{r['title']}", "lib_rev": rev, "lib_letter": r["folder"]}
+                for (s, e), (rev, r) in self.recs.items()}
+
+    def record_for(self, t):
+        rev, rec = self.recs[t["section"], t["entry"]]
+        return rec["folder"], rev, json.loads(json.dumps(rec))
+
+    def newentry(self, section):
+        return 900
+
+    def put(self, rec, letter, rev, files, say):
+        k = rec["section"], rec["entry"]
+        if self.recs.get(k, (0,))[0] != rev:
+            raise cardlib.Changed("changed")
+        self.files.update({f"{cardlib.REMOTE}/{librecord.media_dir(*k)}/{n}": d for n, d in files.items()})
+        self.version += 1
+        self.recs[k] = self.version, json.loads(json.dumps(rec))
+        return self.version
+
+    def remove(self, t):
+        del self.recs[t["section"], t["entry"]]
+        return self.version
+
+    def delete_media(self, section, entry, names):
+        for n in names:
+            self.files.pop(f"{cardlib.REMOTE}/{librecord.media_dir(section, entry)}/{n}", None)
+
+    def _get(self, ftp, path):
+        if path not in self.files:
+            raise ftplib.error_perm("550 not found")
+        return self.files[path]
+
+
+class AddTests(unittest.TestCase):
+    ADF = b"DOS\0" + bytes(901116)
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        c = self.card = FakeCard()
+        self.drives, self.acorn = [], False
+
+        def amiga():
+            if self.acorn:
+                raise board.AcornRuns("the Atom is running")
+        l = self.l = mock.Mock(card=c, titles={})
+        l.pico.job = threading.Lock()
+        l.pico.require_amiga = amiga
+        l.pico.command = lambda x: self.drives
+        l.reload_catalog = lambda: setattr(l, "titles", c.titles())
+        ftp = mock.Mock()
+
+        def there(path):
+            if path not in c.files:
+                raise ftplib.error_perm("550 File not found")
+            return len(c.files[path])
+
+        def gone(path):
+            there(path)
+            del c.files[path]
+        ftp.size, ftp.delete = there, gone
+
+        def put(host, local, remote, tries, progress):
+            with open(local, "rb") as f:
+                c.files[remote] = f.read()
+        for target, name, v in ((addtitle.ftp_put, "connect", lambda host: ftp), (addtitle.ftp_put, "put", put),
+                                (addtitle.ftp_put, "remote_sha256", lambda h, r, n, t, p: hashlib.sha256(c.files[r]).hexdigest()),
+                                (addtitle.sysdata, "folder", self.dir), (addtitle.cardlib.CardLib, "_mkdirs", c._mkdirs)):
+            p = mock.patch.object(target, name, v)
+            p.start()
+            self.addCleanup(p.stop)
+        self.a = addtitle.Adder(l)
+
+    def do(self, what, **req):
+        getattr(self.a, what)(req)
+        with self.l.pico.job:               # the job has let go of the board
+            return self.a.job
+
+    @staticmethod
+    def png(colour):
+        out = io.BytesIO()
+        Image.new("RGB", (64, 80), colour).save(out, "PNG")
+        return {"name": "x.png", "data": base64.b64encode(out.getvalue()).decode()}
+
+    def add(self, n=1, title="Test One", **more):
+        d = [{"name": f"{i}.adf", "data": base64.b64encode(self.ADF).decode()} for i in range(n)]
+        return self.do("start", section="games", title=title, disks=d, **more)
+
+    def test_add_edit_revert_remove(self):
+        j = self.add(2, cover=self.png("red"), year="1990", disk_names=["Boot", ""])
+        self.assertEqual(j.state, "done", j.log)
+        t = self.l.titles["games", "T/Test One"]
+        self.assertEqual([(d["label"], d["path"]) for d in t["disks"]],
+                         [("Boot", "Games/T/Test One_Disk1.adf"), ("2", "Games/T/Test One_Disk2.adf")])
+        before = dict(self.card.files)
+        form = dict(edit=True, section="games", key=t["key"], title=t["title"], lib_rev=t["lib_rev"], year="1991")
+        j = self.do("start", **form, cover=self.png("blue"), shot=self.png("green"))
+        self.assertEqual(j.state, "done", j.log)
+        t = self.l.titles["games", "T/Test One"]
+        self.assertEqual((t["year"], len(t["disks"]), t["disks"][0]["label"]), ("1991", 2, "Boot"))
+        self.assertEqual(set(t["media"]) & {"cover", "shot"}, {"cover", "shot"})
+        self.assertEqual(self.do("start", **form).state, "failed")          # the form's rev is old now
+        self.assertTrue(self.a.can_revert("games", 900))
+        j = self.do("revert", section="games", key=t["key"], lib_rev=t["lib_rev"])
+        self.assertEqual(j.state, "done", j.log)
+        self.assertEqual(self.card.files, before)
+        t = self.l.titles["games", "T/Test One"]
+        self.assertEqual((t["year"], "shot" in t["media"], self.a.can_revert("games", 900)), ("1991", False, False))
+        j = self.do("start", edit=True, section="games", key=t["key"], title=t["title"], lib_rev=t["lib_rev"],
+                    disks=[{"name": "a.adf", "data": base64.b64encode(self.ADF).decode()}])
+        self.assertEqual(j.state, "done", j.log)
+        self.assertEqual([p for p in self.card.files if p.startswith("/Games")], ["/Games/T/Test One.adf"])
+        t = self.l.titles["games", "T/Test One"]
+        self.drives = ["0: Games/T/Test One.adf"]
+        self.assertEqual(self.do("remove", section="games", key=t["key"], lib_rev=t["lib_rev"]).state, "failed")
+        self.assertIn(("games", 900), self.card.recs)
+        self.drives = []
+        self.assertEqual(self.do("remove", section="games", key=t["key"], lib_rev=t["lib_rev"]).state, "done")
+        self.assertEqual((self.card.recs, [p for p in self.card.files if p.startswith("/Games")]), ({}, []))
+
+    def test_refused_before_anything_is_touched(self):
+        self.add()
+        files, recs = dict(self.card.files), dict(self.card.recs)
+        self.card.files["/Games/O/Other.adf"] = files["/Games/O/Other.adf"] = b"another title's"
+        for j in (self.add(), self.add(title="Other"), self.add(title="a/b"), self.add(title="Bad", cover={"name": "x.png", "data": "AAAA"}),
+                  self.do("start", section="games", title="No disks"), self.add(title="Small", workbench="none"),
+                  self.do("start", section="workbench", title="x"), self.do("remove", section="games", key="N/None")):
+            self.assertEqual(j.state, "failed", j.log)
+        self.acorn = True
+        self.assertIn("Atom is running", self.add(title="New").log[-1])
+        self.assertEqual((self.card.files, self.card.recs), (files, recs))
+
+    def test_a_shared_disk_stays(self):
+        self.add()
+        rev, rec = self.card.recs["games", 900]
+        self.card.recs["games", 901] = 1, {**rec, "title": "Twin", "entry": 901}
+        self.assertEqual(self.do("remove", section="games", key="T/Test One", lib_rev=rev).state, "done")
+        self.assertIn("/Games/T/Test One.adf", self.card.files)
 
 
 class Tests(unittest.TestCase):

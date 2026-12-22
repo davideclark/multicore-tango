@@ -12,7 +12,8 @@ against a pretended Pico over WiFi and Bluetooth).
   Amiga runs and no Play is busy; the page asks again until a picture is there. 60 pictures: 15.9 s, all identical; a full page of 24 in about 15 s. Test: `python -m launcher.test_launcher PictureTests`.
 - Time of a launch without a machine change: a Bluetooth message and its answer take 88 ms (measured on the Atom), and the Atom and Electron need one per key. Finding the board takes seconds more when
   the link has rested (4 minutes unused, so that a phone can have it): opening a title's page connects already. `launcher/data/acorn/actions.log` has each launch's time.
-- **Still missing:** Add title, Edit, Remove, Revert pictures (Amiga) and Add disk (Acorn). The old code for them writes into the old repos' folders.
+- **Add title, Edit, Remove, Revert pictures (Amiga): built and tried on Multicore-1's card with a throwaway title (2026-12-22):** the list was the same afterwards. `launcher/amiga/addtitle.py`,
+  `titlepics.py`, `manual.py`, `fetch_media.py`; the card's list is the only master. Remove takes the title out first, then deletes its disks unless another title uses them. Needs the Amiga running.
 - The Acorn titles come from acorn-tango's `downloads/sdcard/multi_disk_image.img`, which is what went onto Multicore-1's card. A disk added there later would be in the list but not on this card.
 - Acorn notes, controls, descriptions and tested titles: `launcher/acorn/*.json`, in git. The rest of what it writes: `launcher/data/`, not in git.
 

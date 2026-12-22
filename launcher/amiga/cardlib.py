@@ -235,9 +235,16 @@ class CardLib:
 
     def manuals(self):
         if self._manuals is None:
-            p = paths.amiga("media/manuals/index.json")
-            self._manuals = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
+            self._manuals = {}
+            for d in (paths.AMIGA_WEB, paths.AMIGA_DATA):       # ours win
+                p = os.path.join(d, "media", "manuals", "index.json")
+                if os.path.exists(p):
+                    with open(p, encoding="utf-8") as f:
+                        self._manuals.update(json.load(f))
         return self._manuals
+
+    def forget_manuals(self):
+        self._manuals = None
 
     def to_title(self, sec, letter, entry, rev, rec):
         """A record as the pages and server.py know a title (library.py's shape)."""

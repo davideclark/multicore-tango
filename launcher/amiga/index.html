@@ -659,8 +659,9 @@ function rowHtml(t) {
   if (t.aga) b.push('<span class="badge aga">AGA</span>');
   if ((t.disks || []).length > 1 && !isWb) b.push(`<span class="badge">${t.disks.length} disks</span>`);
   if (t.manual) b.push('<span class="badge">manual</span>');
-  if (t.whd) b.push('<span class="badge">WHDLoad</span>');
-  if (t.added) b.push('<span class="badge added">added</span>');
+  const floppies = (t.disks || []).length;
+  if (t.whd) b.push(`<span class="badge">${floppies ? "WHDLoad" : "WHDLoad only"}</span>`);
+  if (t.added && floppies) b.push('<span class="badge added">added</span>');
   if (t.warn) b.push(`<span class="badge warn" title="${esc(t.warn)}">${t.warn.startsWith("non-standard size") ? "odd size" : "note"}</span>`);
   if (t.unsupported) b.push(`<span class="badge bad" title="${esc(t.unsupported)}">won't load</span>`);
   return `<div class="row${t.unsupported ? " off" : ""}" data-a="open" data-s="${t.section}" data-k="${esc(t.key)}">${ico}
@@ -908,7 +909,6 @@ document.addEventListener("click", async (e) => {
     if (a === "ctlset") view.sel = null;
     return render();
   }
-  if (["add", "edit", "remove"].includes(a)) return toast("Not in this launcher yet: use the Amiga launcher (amiga-tango)");
   if (a === "add") return go("add", { edit: null });
   if (a === "whdcheck") return run("Checking for WHDLoad updates", "/api/whdcheck", {}, async () => {
     $("#ovclose").style.display = ""; await new Promise(res => $("#ovclose").addEventListener("click", res, { once: true }));
@@ -945,8 +945,8 @@ async function addPage() {
   const curWb = e && e.disks && e.disks[0] && e.disks[0].label === "WB" ? (wbs.find(w => w.disks[0].path === e.disks[0].path) || {}).title : "";
   const ownDisks = e ? e.disks.filter(d => d.label !== "WB").length : 0;
   $("#main").innerHTML = `<div class="note" style="max-width:860px;margin-bottom:10px">${e
-    ? `Change what you like. Disks and pictures you leave empty stay as they are (then the Pico is not touched); new disks replace all of its ${ownDisks} disk(s).${e.added ? "" : " The change is kept in web/added.json, so a catalog rebuild from the NAS does not undo it."}`
-    : "Copies the disks to the Pico's card (the Amiga is held in reset meanwhile: a running game stops) and adds the title to the title list on the card; the screens and phones pick it up from there. No card comes out."}</div>
+    ? `Change what you like. Disks and pictures you leave empty stay as they are (then the Pico is not touched); new disks replace all of its ${ownDisks} disk(s).`
+    : "Copies the disks to the board's SD card over WiFi and adds the title to the list there, which the screens and phones use too. The Amiga must be running; what it runs carries on."}</div>
     <form class="add" id="addform" autocomplete="off">
       <label class="k">Section</label><select id="a-sec"${e ? " disabled" : ""}>
         <option value="games">Games</option><option value="demos">Demos</option><option value="utils">Utilities</option></select>
@@ -970,7 +970,7 @@ async function addPage() {
         <label><input type="checkbox" id="a-media"${e ? "" : " checked"}> cover, screenshot, text (games)</label>
         <label><input type="checkbox" id="a-manual"${e ? "" : " checked"}> manual (games)</label></span>
       <div class="full bar"><button type="submit" class="btn primary">${e ? "Save the changes" : "Add to the Pico"}</button>
-        <button type="button" class="btn" data-a="go" data-p="job">Last job / send again</button></div>
+        <button type="button" class="btn" data-a="go" data-p="job">Last job</button></div>
       <div class="full note">Disks: one .adf per disk (880K; .adz too), or a .zip / .lha of them, in name order. A program's archive is made
         into a disk; with a Workbench under Play starts, Play boots it with the program's disk in DF1.</div>
     </form>`;

@@ -13,6 +13,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from .. import paths
+from . import addtitle
 from . import cardlib          # the master title list on the Tang's card
 from . import ftp_put           # tools/ (addtitle put it on the path)
 from . import pictures
@@ -895,6 +896,7 @@ def check_drive(drive):
 
 class Handler(BaseHTTPRequestHandler):
     launcher = None
+    adder = None
 
     def _send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -928,7 +930,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**t, "profile_now": l.profile_of(t), "drives_now": l.drives_of(t), "drives_why": l.drives_why(t)[1],
                                     "plan_now": l.plan_of(t), "plan_own": "plan" in t,
                                     "drives_default": l.drives_of({k: v for k, v in t.items() if k != "drives"}), "overridden": t["key"] in l.overrides,
-                                    "can_revert": False})
+                                    "can_revert": addtitle.Adder.can_revert(t["section"], t.get("entry"))})
         if url.path.startswith("/lib/media/") and l.card:
             # a picture from the title list on the card (kept here once fetched)
             rel = urllib.parse.unquote(url.path)[len("/lib/"):]
@@ -951,6 +953,8 @@ class Handler(BaseHTTPRequestHandler):
                 with open(target, "rb") as f:
                     return self._send(200, f.read(), ctype)
             return self._send(404, {"error": "not found"})
+        if url.path == "/api/addjob":
+            return self._send(200, self.adder.status())
         if url.path == "/api/libgen":                  # the list's version only (the page asks every 5 s): no telnet
             if l.card and l.card.check(every=4):
                 l.reload_catalog()
@@ -1017,12 +1021,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            # another web site's page can't send this type without asking first, so it can't change the card here
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                return self._send(415, {"ok": False, "log": ["JSON only"]})
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             l = self.launcher
             p = self.path
             if p in STARTS_AMIGA:
                 return self._send(200, self._start(p, req))
-            if p == "/api/whdcheck":
+            if p == "/api/addjob":                  # in the background: the page polls GET /api/addjob
+                result = self.adder.start(req)
+            elif p == "/api/addjob/remove":
+                result = self.adder.remove(req)
+            elif p == "/api/addjob/revert":
+                result = self.adder.revert(req)
+            elif p == "/api/whdcheck":
                 result = l.whd_check()
             elif p == "/api/whdpack/find":
                 result = l.whdpack_find(req.get("text", ""))
