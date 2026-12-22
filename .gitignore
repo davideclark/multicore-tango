@@ -40,3 +40,7 @@ __pycache__/
 
 # Holds the WiFi password
 config.ini
+
+# FPGA build output
+/fpga/build-*/
+/fpga/out/

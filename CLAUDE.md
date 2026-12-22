@@ -59,12 +59,13 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. On Multicore-1's Pico since 2026-12-22; Options works (user).
   - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
-- Flash layout: what is known and what must be measured is in `docs/flash-layout.md`. Not decided.
+- **Flash layout (`docs/flash-layout.md`), not decided:** a rescue core without block RAM is 577 KB (measured with a stand-in, `fpga/rescue/measure.py`), and
+  Gowin can't compress our cores. Everything fits only if Kickstart 1.3 is stored once and at least 128 KB of empty Acorn ROM area is left out.
 
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Test `multi1` on Multicore-1 with its Amiga core (compare with `ble2b66`), then with the Acorn cores.
+2. Finish testing `multi2` on Multicore-1 with its Amiga core (hard disk, saving, WiFi/FTP speed), push, then test with the Acorn cores.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
 5. Flash image tool.
