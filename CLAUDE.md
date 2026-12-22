@@ -56,7 +56,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   - **`multi1` runs on Multicore-1's Pico with the Amiga core (2026-12-22):** core recognised, card listings as fast as on `ble2b64`, 0.12 s for the settle step.
     User: Pinball Dreams with the wired PS4 pad and the USB mouse work. The pad's Options button didn't open the menu: most likely this card's `config.ini` has no
     `[MENU] GAMEPAD_TRIGGER=7` (not read; Steve's rebuilt card had the same).
-  - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. On Multicore-1's Pico since 2026-12-22; Options not yet tried by the user.
+  - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. On Multicore-1's Pico since 2026-12-22; Options works (user).
   - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - Flash layout: what is known and what must be measured is in `docs/flash-layout.md`. Not decided.
