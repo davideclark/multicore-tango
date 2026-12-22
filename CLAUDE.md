@@ -15,8 +15,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## Rules
 
-- **Test board: Multicore-1 only** (was Amiga-3; the user's choice, 2026-12-22): Pico Bluetooth `2C:CF:67:EC:51:B0`. Its BOOTSEL serial
-  isn't known yet: write it here at the first BOOTSEL, and check it before every UF2 after that.
+- **Test board: Multicore-1 only** (was Amiga-3; the user's choice, 2026-12-22): Pico Bluetooth `2C:CF:67:EC:51:B0`, BOOTSEL serial
+  `602A305D641C5D8D`. Check the serial before every UF2.
 - **Amiga-1 and Acorn-1 are references: flash nothing on them and don't use their Picos for tests.** Files may be copied from
   their SD cards. To rule them out: Amiga-1's Pico is `88:A2:9E:5B:A9:F7`; Acorn-1's is `2C:CF:67:EC:50:E2`, BOOTSEL serial `98B507D04D7C9155`.
 - **Identify the board before every flash.** Every Tang reports the same USB serial, so read its core back and check the Pico
