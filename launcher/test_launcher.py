@@ -2,6 +2,7 @@
 
 A pretended Pico on this PC runs a machine, changes it as the real one does (drops every connection, is away for a moment) and
 writes down what it is asked. Nothing that touches the card may reach it while an Acorn runs."""
+import concurrent.futures
 import ftplib
 import json
 import shutil
@@ -18,6 +19,7 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 from . import __main__ as launcher, board, paths
+from .amiga import pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
@@ -115,6 +117,74 @@ class NoFtp(ftplib.FTP):
     def connect(self, *a, **k):
         NoFtp.tried.append(self.fake.machine)
         raise ConnectionRefusedError("no FTP in this test")
+
+
+class PictureTests(unittest.TestCase):
+    """The fetcher alone, against an FTP server that drops, cuts and refuses."""
+    JPG = b"\xff\xd8" + bytes(500) + b"\xff\xd9"
+
+    def setUp(self):
+        self.open = self.most = self.reads = self.sessions = 0
+        self.got, self.allowed, self.job = {}, True, threading.Lock()
+        self.p = pictures.Pictures(self.connect, self.read, self.got.__setitem__, self.job.locked)
+        for name, v in (("REST", 0.2), ("FORGET", 3), ("IDLE", 0.3)):
+            patch = mock.patch.object(pictures, name, v)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def connect(self):
+        if not self.allowed:
+            raise board.AcornRuns("an Acorn runs")
+        self.sessions += 1
+        self.open += 1
+        self.most = max(self.most, self.open)
+        s = mock.Mock(sock=None)
+        s.close = lambda: setattr(self, "open", self.open - 1)
+        return s
+
+    def read(self, ftp, rel):
+        self.reads += 1
+        time.sleep(0.005)
+        if "none" in rel:
+            raise ftplib.error_perm("550 no such file")
+        if self.reads % 10 == 3:
+            raise ConnectionResetError("dropped")
+        return self.JPG[:200] if self.reads % 10 == 7 else self.JPG
+
+    def ask(self, rel, seconds=8):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                return self.p.get(rel)
+            except pictures.Pending:
+                time.sleep(0.05)
+        return "pending"
+
+    def test_a_page_full_over_one_connection(self):
+        names = [f"media/{i}.jpg" for i in range(60)]
+        with concurrent.futures.ThreadPoolExecutor(20) as x:
+            self.assertEqual(list(x.map(self.ask, names)), [True] * 60)
+        self.assertEqual(self.got, dict.fromkeys(names, self.JPG))          # none cut short
+        self.assertEqual(self.most, 1)
+        self.assertGreater(self.sessions, 1)                                # it did get dropped
+        time.sleep(1)
+        self.assertEqual(self.open, 0)                                      # given back
+
+    def test_missing_is_asked_once(self):
+        self.assertIs(self.ask("media/none.jpg"), False)
+        n = self.reads
+        self.assertIs(self.ask("media/none.jpg"), False)
+        self.assertEqual(self.reads, n)
+
+    def test_waits_for_the_amiga_and_for_play(self):
+        self.allowed = False
+        self.assertEqual(self.ask("media/1.jpg", 1), "pending")
+        self.assertEqual(self.sessions, 0)
+        self.allowed = True
+        with self.job:
+            time.sleep(0.4)
+            self.assertEqual(self.ask("media/1.jpg", 1), "pending")
+        self.assertIs(self.ask("media/1.jpg"), True)
 
 
 class Tests(unittest.TestCase):

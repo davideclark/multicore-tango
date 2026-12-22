@@ -30,6 +30,7 @@ HERE = paths.AMIGA_DATA
 ROOT = paths.AMIGA_REPO
 from . import ftp_put    # noqa: E402
 from . import librecord  # noqa: E402
+from . import pictures   # noqa: E402
 
 REMOTE = "/Launcher/library"
 SECTIONS = [("workbench", "Workbench"), ("games", "Games"), ("demos", "Demos"), ("utils", "Utilities")]
@@ -57,6 +58,7 @@ class CardLib:
         self._manuals = None
         self._ip = None
         self._backup_lock = threading.Lock()
+        self.pictures = pictures.Pictures(self._ftp, lambda ftp, rel: pictures.read(ftp, f"{REMOTE}/{rel}"), self._write, pico.job.locked)
 
     def _first_copy(self):
         """The first start: the list (not the pictures) as amiga-tango's launcher last read it, so there is one to show
@@ -158,6 +160,7 @@ class CardLib:
                         os.remove(self._letter_path(key))
                 self._write("version.txt", vtext.encode("utf-8"))   # last: a cut-off sync is done again
                 self.version = top
+                self.pictures.forget_missing()
                 return True
             finally:
                 try:
@@ -446,8 +449,8 @@ class CardLib:
 
     # ------------------------------------------------------------------ pictures
     def media(self, rel):
-        """The local path of a picture from the list (rel: "media/..."), fetched from the card when needed; None if
-        there is none."""
+        """The local path of a picture from the list (rel: "media/..."), fetched from the card when needed (pictures.py);
+        None if there is none. Raises pictures.Pending while it is on its way."""
         if ".." in rel.split("/") or not rel.startswith("media/"):
             return None
         p = os.path.join(self.dir, *rel.split("/"))
@@ -457,16 +460,7 @@ class CardLib:
             s = os.path.join(there, *rel.split("/"))
             if os.path.exists(s):
                 return s
-        try:
-            ftp = self._ftp()
-            try:
-                data = self._get(ftp, f"{REMOTE}/{rel}")
-            finally:
-                ftp.quit()
-        except Exception:
-            return None
-        self._write(rel, data)
-        return p
+        return p if self.pictures.get(rel) else None
 
     # ------------------------------------------------------------------ backup
     def backup(self, say=print):

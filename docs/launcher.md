@@ -8,6 +8,8 @@ against a pretended Pico over WiFi and Bluetooth).
   Leaving the Amiga, the Pico restarts before its answer to `machine` is out and the link just goes silent: the launcher then waits for the new machine.
 - **Atom shows its `>` prompt but takes no keys, from the launcher or a keyboard (2026-12-22): a joystick is being pushed.** The Atom core reads both joysticks as rows of its keyboard, and
   its ROM takes a key only when all others are up. Here a joystick lay on the floor, pushed up. The menu still works, and the Pico answers OK to every key. The Beeb and Electron aren't affected.
+- **Step 3 (pictures): built, tested against Multicore-1 as if this PC had none.** `launcher/amiga/pictures.py`: one FTP connection for all, what is on the screen first, again after a failure, only while the
+  Amiga runs and no Play is busy; the page asks again until a picture is there. 60 pictures: 15.9 s, all identical; a full page of 24 in about 15 s. Test: `python -m launcher.test_launcher PictureTests`.
 - Time of a launch without a machine change: a Bluetooth message and its answer take 88 ms (measured on the Atom), and the Atom and Electron need one per key. Finding the board takes seconds more when
   the link has rested (4 minutes unused, so that a phone can have it): opening a title's page connects already. `launcher/data/acorn/actions.log` has each launch's time.
 - **Still missing:** Add title, Edit, Remove, Revert pictures (Amiga) and Add disk (Acorn). The old code for them writes into the old repos' folders.

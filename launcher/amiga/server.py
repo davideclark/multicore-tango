@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler
 from .. import paths
 from . import cardlib          # the master title list on the Tang's card
 from . import ftp_put           # tools/ (addtitle put it on the path)
+from . import pictures
 from . import sysdata
 from . import whdlaunch         # tools/whdlaunch.py: the WHDLoad launch floppy
 from . import whdupdate         # tools/whdupdate.py: the slave update floppy
@@ -932,7 +933,10 @@ class Handler(BaseHTTPRequestHandler):
             # a picture from the title list on the card (kept here once fetched)
             rel = urllib.parse.unquote(url.path)[len("/lib/"):]
             ctype = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}.get(os.path.splitext(rel)[1].lower())
-            p = l.card.media(rel) if ctype else None
+            try:
+                p = l.card.media(rel) if ctype else None
+            except pictures.Pending:
+                return self._send(503, {"error": "on its way"})         # the page asks again
             if p:
                 with open(p, "rb") as f:
                     return self._send(200, f.read(), ctype)

@@ -100,7 +100,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. Put the files that exist only on this PC (`firmware/`, `fpga/out/five-machines/`, `backups/`) on the NAS too.
 5. Flash image tool.
-6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user). Next: pictures, then Add title/Edit/Remove/Revert pictures and Add disk.
+6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection. Next: Add title/Edit/Remove/Revert pictures and Add disk.
 7. Later: C64, updates from a USB stick, the other boards.
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.

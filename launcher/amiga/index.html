@@ -1083,6 +1083,21 @@ async function loadLib() {
   profiles = lib.profiles; kickstarts = lib.kickstarts;
 }
 (async () => {
+  // a picture that isn't on the PC yet comes from the card (503 meanwhile): ask again while it is on the page
+  document.addEventListener("error", async (e) => {
+    const img = e.target, src = img.tagName === "IMG" && (img.dataset.src || img.getAttribute("src"));
+    if (!src || !src.startsWith("/amiga/lib/media/") || img.dataset.src) return;
+    img.dataset.src = src;
+    img.style.visibility = "hidden";       // no broken-picture sign
+    for (let wait = 700; img.isConnected; wait = Math.min(wait * 1.2, 2000)) {
+      await new Promise(r => setTimeout(r, wait));
+      const at = img.getBoundingClientRect();
+      if (at.bottom < 0 || at.top > innerHeight) continue;      // the server fetches what was asked for last: only what is seen
+      const status = await fetch(src).then(r => r.status, () => 0);
+      if (status === 404) return;
+      if (status === 200) { img.src = src + "?again"; img.style.visibility = ""; return; }
+    }
+  }, true);
   await loadLib();
   render();                 // before the favourites: they wait for the board
   loadFavs().then(() => { if (view.name === "list" && !busy) render(); });
