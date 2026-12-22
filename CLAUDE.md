@@ -93,12 +93,13 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## To do
 
-1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
+1. At each milestone: `python tools/backup_nas.py` copies what isn't in git, and the repo as a bundle, to `\\DS1621plus\Development\multicore-tango` and compares every file (user's choice of place;
+   last run 2026-12-22: 625 files). Not copied: the Acorn collection `multi_disk_image.img` (1.8 GB).
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
-4. Put the files that exist only on this PC (`firmware/`, `fpga/out/five-machines/`, `backups/`) on the NAS too.
+4. (done: see 1)
 5. Flash image tool.
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
 7. Later: C64, updates from a USB stick, the other boards.
