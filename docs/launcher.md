@@ -1,6 +1,6 @@
 # Multicore launcher: what is decided
 
-**Status 2026-12-22: not started; the user will say when.** Begin with a short plan for the user to look at.
+**Status 2026-12-22: plan written, waiting for the user's yes; nothing built.**
 
 ## The user's design (2026-12-22)
 
@@ -10,7 +10,29 @@
 - Titles of different systems are not mixed, and there is no search across systems.
 - **Play switches the board to the title's machine when needed**, then sets the title up and starts it.
 
-Not decided: what the Acorn button opens (acorn-tango's launcher page is the obvious candidate); whether the launcher gets a folder here (assumed: `launcher/`) or a repo of its own.
+Assumed, as the user hasn't objected: the Acorn button opens the existing Acorn launcher's page, and the launcher lives in this repo, in `launcher/`.
+
+## Plan (2026-12-22)
+
+One Python program in `launcher/`, one address (port 8090; the old launchers use 8081 and 8082):
+
+| Address | What | From |
+|---|---|---|
+| `/` | landing page: a button per system from one list in the code, and which machine runs now | new |
+| `/amiga/` | the existing Amiga launcher's page and functions | copy of amiga-tango's `web/*.py`, `index.html` and the `tools/` modules they import |
+| `/acorn/` | the existing Acorn launcher's page and functions | copy of acorn-tango's `web/*.py`, `index.html` |
+
+- **Copies, not imports:** both need changes, and the old repos stay as they are. Both have a `server.py` and a `library.py`, so each copy becomes a package of its own. Note the commits copied from.
+- **Data:** pictures (3.8 GB on the Amiga side) are read where they are, in the old repos. What the launcher writes goes into this repo's `launcher/data/` (git-ignored if it isn't ours to publish),
+  never into the old repos.
+- **One guard for the board (`board.py`), used by both sides:** one job at a time; knows the running machine (`machine`, which doesn't touch the card; asked again before a job, as the menu can switch
+  too). Amiga code reaches the card (telnet card commands, FTP) only through it, and it refuses while an Acorn runs. Pages then show their lists and pictures from the PC's copy.
+- **Play:** the guard switches to the title's machine if needed, waits until the Pico says it runs (and is back on WiFi for the Amiga), then the old launcher's own Play does the rest.
+- **Pictures:** from the PC first; what is missing comes over one shared FTP connection with retries, only while the Amiga runs.
+- **Links:** as now, WiFi for the Amiga side, Bluetooth for the Acorn side: both are tested that way. The Acorn side gets Multicore-1's Bluetooth address, never Acorn-1's.
+
+Steps, each tried on Multicore-1 before the next: 1. landing page, guard, Amiga side; 2. Acorn side; 3. pictures. Tests without the board: a pretended Pico that fails the test on any card access while an
+Acorn runs.
 
 ## What it has to deal with
 
