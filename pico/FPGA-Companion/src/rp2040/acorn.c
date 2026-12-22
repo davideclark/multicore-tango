@@ -147,16 +147,21 @@ void acorn_choose(int machine) {
   if(acorn_core() && machine >= 0 && machine < 4 && !save_machine(machine)) debugf("acorn: machine %d not saved", machine);
 }
 
-// the byte behind the status reply: 0xA0 + the core's number, + 8 for a test build that never hands over
-static int running(void) {
+// the byte behind the status reply, or -1 without a valid reply (noise while a core is being loaded)
+static int status_id(void) {
   mcu_hw_spi_begin();
   mcu_hw_spi_tx_u08(SPI_TARGET_SYS);
   mcu_hw_spi_tx_u08(SPI_SYS_STATUS);
   unsigned char b[6];
   for(int i = 0; i < 6; i++) b[i] = mcu_hw_spi_tx_u08(0);
   mcu_hw_spi_end();
-  // the first bytes are the status reply itself: anything else is noise while a core is being loaded
-  return b[1] == 0x5c && b[2] == 0x42 && (b[5] & 0xf0) == 0xa0 ? (b[5] & 15) : -1;
+  return b[1] == 0x5c && b[2] == 0x42 ? b[5] : -1;
+}
+
+// it is 0xA0 + the core's number, + 8 for a test build that never hands over; NanoMig sends 0 there
+static int running(void) {
+  int id = status_id();
+  return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
 }
 
 /* After a power-on the FPGA answers before its clock has settled: the Beeb's and Master's bridge runs on a PLL fed by the
@@ -194,6 +199,20 @@ int acorn_machine(void) {
 
 int acorn_present(void) {
   return running() >= 0;
+}
+
+/* The same answer without asking the FPGA again: sdc.c needs it for every sector, on an Amiga core too. Asked once, when
+ * acorn_hop() has reached the core that stays; another core restarts the Pico, so it can't go stale. Without a valid
+ * reply then it stays unknown, and each call asks. */
+static int known = -1;
+
+void acorn_remember_core(void) {
+  int id = status_id();
+  if(id >= 0) known = (id & 0xf0) == 0xa0;
+}
+
+int acorn_present_cached(void) {
+  return known >= 0 ? known : acorn_present();
 }
 
 // Right after the start, before anything else: step through the chain to the saved machine. Each core holds its reset

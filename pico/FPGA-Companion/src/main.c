@@ -42,6 +42,7 @@ static void com_task(__attribute__((unused)) void *p ) {
 
 #ifdef ACORN_TANGO
     acorn_hop();                      // the machine that was chosen, before anything slow
+    acorn_remember_core();
 #endif
 
 #ifdef ACORN_TANGO

@@ -91,7 +91,7 @@ static void keeper_task(void *p) {
 }
 
 bool acorn_card_need(bool write) {
-  if(!acorn_present()) return false;
+  if(!acorn_present_cached()) return false;
   card_used = xTaskGetTickCount();
   if(write) card_written = true;
   if(card_mine) return false;

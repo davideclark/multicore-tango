@@ -9,6 +9,9 @@
 int acorn_core(void);
 // an acorn-tango core answers (can be asked before its config has been read)
 int acorn_present(void);
+// once, after acorn_hop(): keep that answer; and the kept answer (for sdc.c, which needs it for every sector)
+void acorn_remember_core(void);
+int acorn_present_cached(void);
 // go through the multiboot chain to the saved machine, first thing after the start
 void acorn_hop(void);
 // tell the core which machine is wanted, before it leaves its reset
