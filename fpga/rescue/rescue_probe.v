@@ -41,7 +41,11 @@ always @(posedge sys_clk) count <= count + 1'd1;
 
 `ifdef MINIMAL
 reg go = 0;
+`ifdef PASS       // the stand-in at flash address 0 until there is a rescue core: hands over after 10 ms
+always @(posedge sys_clk) if(count[18]) go <= 1;
+`else
 always @(posedge sys_clk) if(count[27] | btn1_pin) go <= 1;
+`endif
 assign reconfig_n = ~go;
 assign led = ~count[27:22];
 `else

@@ -1,6 +1,7 @@
 """Build fpga/rescue/rescue_probe.v eight ways (minimal; full; without block RAM; without any memory: each plain and compressed) side by side and print the bitstream sizes.
 
-  python fpga/rescue/measure.py        needs Gowin 1.9.11.03 (Windows); work files in git-ignored fpga/build-rescue/"""
+  python fpga/rescue/measure.py [pass]        pass: only the stand-in for flash address 0, which hands over to the Amiga at 0x90000;
+                                              needs Gowin 1.9.11.03 (Windows); work files in git-ignored fpga/build-rescue/"""
 import json, os, random, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -13,15 +14,15 @@ FULL = {"companion_ss": 56, "companion_clk": 54, "companion_din": 41, "companion
 TMDS = {"tmds_d_p[0]": 35, "tmds_d_p[1]": 37, "tmds_d_p[2]": 39, "tmds_clk_p": 33}
 
 
-def build(kind, compress):
-    full = kind != "minimal"
+def build(kind, compress, after="00100000"):
+    full = kind not in ("minimal", "pass")
     name = kind + ("-compressed" if compress else "-plain")
     d = os.path.join(WORK, name)
     if os.path.exists(d):
         shutil.rmtree(d, onexc=lambda f, path, e: (os.chmod(path, 0o600), f(path)))   # Gowin's .bin is read-only
     os.makedirs(d, exist_ok=True)
     src = open(os.path.join(HERE, "rescue_probe.v")).read()
-    open(os.path.join(d, "top.v"), "w").write({"minimal": "`define MINIMAL\n", "nobsram": "`define NOBSRAM\n", "regs": "`define REGS\n", "full": ""}[kind] + src)
+    open(os.path.join(d, "top.v"), "w").write({"minimal": "`define MINIMAL\n", "pass": "`define MINIMAL\n`define PASS\n", "nobsram": "`define NOBSRAM\n", "regs": "`define REGS\n", "full": ""}[kind] + src)
     random.seed(1)      # random dots: the worst case for compression, a real font does better
     font = "".join(f"{random.randrange(256):02x}\n" for _ in range(1024 if kind == "regs" else 2048))
     for p in ("", "impl/gwsynthesis"):
@@ -39,7 +40,7 @@ def build(kind, compress):
     open(os.path.join(d, "top.sdc"), "w").write(sdc)
     opts = {"synthesis_tool": "gowinsynthesis", "output_base_name": "probe", "top_module": "rescue_probe", "verilog_std": "sysv2017",
             "use_mspi_as_gpio": 1, "use_sspi_as_gpio": 1, "bit_format": "bin", "bit_compress": int(compress), "bit_crc_check": 1,
-            "multi_boot": 1, "multiboot_spi_flash_address": "00100000", "gen_text_timing_rpt": 1}
+            "multi_boot": 1, "multiboot_spi_flash_address": after, "gen_text_timing_rpt": 1}
     tcl = "set_device GW2AR-LV18QN88C8/I7 -name GW2AR-18C\nadd_file top.v\nadd_file top.cst\nadd_file top.sdc\n"
     tcl += "".join(f"set_option -{k} {v}\n" for k, v in opts.items()) + "run all\n"
     open(os.path.join(d, "build.tcl"), "w").write(tcl)
@@ -57,6 +58,8 @@ def build(kind, compress):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["pass"]:
+        sys.exit(print(build("pass", False, "00090000")))
     with ThreadPoolExecutor(8) as ex:
         for line in ex.map(lambda a: build(*a), [(k, c) for k in ("minimal", "full", "nobsram", "regs") for c in (False, True)]):
             print(line, flush=True)

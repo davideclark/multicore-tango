@@ -88,8 +88,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     the launcher should switch machine and set up the title in one go.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
-- **Flash layout (`docs/flash-layout.md`): a layout is proposed, not decided:** rescue core, five machines, a C64, all Kickstarts and ROMs, 288 KB free. It needs the Acorn ROMs packed
-  (544 KB; simulated: same memory as today), Kickstart 1.3 once, and cores that start from 64 KB boundaries (to test on the board).
+- **Flash layout (`docs/flash-layout.md`): built as an image, not on a board yet (2026-12-22):** `fpga/out/new-layout/flash.bin` has a stand-in for the rescue core, the five machines, all Kickstarts and the
+  packed Acorn ROMs, with room for a C64 and its ROMs and 288 KB free. The user leaves the layout to us. To prove on Multicore-1: cores starting from 64 KB boundaries.
 
 ## To do
 
@@ -98,9 +98,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Flash layout: the user's yes to the proposal, then build the five cores for it and test on Multicore-1.
+3. Flash layout: write `fpga/out/new-layout/flash.bin` to Multicore-1 (ask first) and test all five machines and switching; then the real rescue core.
 4. (done: see 1)
-5. Flash image tool.
+5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
 7. Later: C64, updates from a USB stick, the other boards.
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free

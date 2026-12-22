@@ -17,14 +17,23 @@ CORES = {"beeb": (0x00000, 0x40000, "FEDCBA9876543210", (4, 7, 8, 14, 15)),
          "electron": (0xC0000, 0x40000, "FEDCBA9876543210", (0, 1, 2, 3, 4, *range(10, 16)))}
 
 
+def settings():
+    """{core: (offset in the packed area, length, map)}; ../patch_roms.py builds them into the cores."""
+    out, at = {}, 0
+    for core, (_, _, _, keep) in CORES.items():
+        # one less than the length: the loader writes the byte at "length" too, into whatever block the map names
+        out[core] = (at, len(keep) * BLOCK - 1, "".join(f"{b:X}" for b in reversed(keep)).rjust(16, "0"))
+        at += len(keep) * BLOCK
+    return out
+
+
 def main():
     old = open(sys.argv[1], "rb").read()
-    new, packed = b"", {}
+    new, packed = b"", settings()
     for core, (at, length, _, keep) in CORES.items():
         for b in set(range(length // BLOCK)) - set(keep):
             assert not any(old[at + b * BLOCK:at + (b + 1) * BLOCK]), f"{core}: block {b} isn't empty"
-        # one less than the length: the loader writes the byte at "length" too, into whatever block the map names
-        packed[core] = (len(new), len(keep) * BLOCK - 1, "".join(f"{b:X}" for b in reversed(keep)).rjust(16, "0"))
+        assert packed[core][0] == len(new)
         new += b"".join(old[at + b * BLOCK:at + (b + 1) * BLOCK] for b in keep)
     # today the Atom's loader spoils the first byte of its bank 0 (SDDOS) that way: the byte after its 128 KB lands there, so
     # the Atom doesn't see that ROM. Kept: the Atom that was tested is the one without it

@@ -1,6 +1,6 @@
 # Flash layout: what is needed to decide it
 
-**Status 2026-12-22: a layout is proposed (next section), waiting for the user's yes and a test on the board.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
+**Status 2026-12-22: the layout below is built as an 8 MB image, not on a board yet.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
 the files on the PC unless marked otherwise.
 
 ## Proposed layout (2026-12-22)
@@ -14,15 +14,22 @@ the files on the PC unless marked otherwise.
 | 0x330000 | 896 KB | Electron |
 | 0x410000 | 896 KB | Atom |
 | 0x4F0000 | 896 KB | C64 (later) |
-| 0x5D0000 | 512 KB | Kickstart 3.1 |
-| 0x650000 | 544 KB | Acorn ROMs, packed |
-| 0x6D8000 | 32 KB | free |
-| 0x6E0000 | 128 KB | C64 ROMs (later): four 1541 DOS versions at most |
+| 0x5D0000 | 544 KB | Acorn ROMs, packed |
+| 0x658000 | 32 KB | free |
+| 0x660000 | 128 KB | C64 ROMs (later): four 1541 DOS versions at most |
+| 0x680000 | 512 KB | Kickstart 3.1 |
 | 0x700000 | 256 KB | Kickstart 1.3, once (where it is now) |
 | 0x740000 | 256 KB | free |
 | 0x780000 | 512 KB | Kickstart 2.04 (where it is now) |
 
-Free: 288 KB. Everything starts on a 64 KB boundary. Kickstart 1.3 and 2.04 stay where the Amiga core reads them now; Kickstart 3.1 moves (a build option, and that build must fit again).
+Free: 288 KB. Everything starts on a 64 KB boundary. Kickstart 1.3 and 2.04 stay where the Amiga core reads them now; Kickstart 3.1 moves to 0x680000. That address was chosen
+for the Amiga core: any new one costs it 160 to 390 cells (0x5D0000: 311 too many), but this one differs from 0x480000 in one address bit that the other two Kickstarts have as well, so the core
+keeps 0x480000 inside and that wire is fixed to 1 (`--kick-ones 0x200000`): 20528 of 20736, fewer than `u8-uc`.
+**Built 2026-12-22** (`python tools/make_image.py u9-one` -> `fpga/out/new-layout/flash.bin`, md5 26145639...): a stand-in at 0 that only hands over to the Amiga (`python fpga/rescue/measure.py pass`),
+Amiga `build_amiga.sh u9-one --next 0x170000 --id-byte --kick13-once clear --define UART_FIFO_BSRAM --kick31 0x480000 --kick-ones 0x200000`, the Acorns with `build_acorn.sh`. Timing: Acorns met; the
+Amiga has the daily core's audio hold (-0.13 ns, daily -0.25) and HDMI reset warnings (-1.08, the same). Order: Amiga, Beeb, Master, Electron, Atom, back to the Amiga.
+Undo on Multicore-1: `fpga/out/five-machines/got.bin` is its whole flash as read back from the test layout.
+
 Not proven yet: cores starting from addresses that aren't whole megabytes, the rescue core itself, and a C64 core on this shield.
 
 **Acorn ROMs, packed from 1024 to 544 KB:** hoglet67's loader clears the 256 KB of memory first, and has a table that says where each 16 KB block goes, so empty blocks needn't be stored: only its

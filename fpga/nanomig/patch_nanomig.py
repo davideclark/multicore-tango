@@ -13,6 +13,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("copy")
 ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--kick31", type=lambda v: int(v, 0))
+ap.add_argument("--kick-ones", type=lambda v: int(v, 0), default=0,
+                help="bits of the Kickstarts' byte address that are wired to 1 at the flash reader (costs no logic; every Kickstart must have them)")
 ap.add_argument("--kick13-once", choices=("mask", "clear"))
 ap.add_argument("--id-byte", action="store_true")
 # NanoMig's own switches; UART_FIFO_BSRAM and DENISE_BITPLANE_EBR move buffers made of logic into 2 and 8 of the 10 free memory blocks
@@ -49,6 +51,18 @@ elif a.kick13_once == "clear":
     top.append(("          flash_addr      <= flash_addr + 23'd1;\n",
                 "          flash_addr      <= flash_addr + 23'd1;\n"
                 "          if(osd_kickstart == 2'b00) flash_addr[17] <= 1'b0;   // Kickstart 1.3: the same 256 KB twice\n"))
+if a.kick_ones:
+    if a.kick13_once == "mask":
+        sys.exit("--kick-ones doesn't go with --kick13-once mask")
+    ones = a.kick_ones // 2
+    for start in (0x380000, 0x3C0000):                      # Kickstart 1.3 and the third one, in words
+        if start & ones != ones:
+            sys.exit(f"--kick-ones {a.kick_ones:#x} would move the Kickstart at {start * 2:#x}")
+    bits = ", ".join("1'b1" if ones >> b & 1 else f"flash_addr[{b}]" for b in range(22, 17, -1))
+    if ones & 0x3FFFF:
+        sys.exit("--kick-ones: only bits 19 to 23")
+    top.append(("    .address   ( flash_addr  ),\n",
+                f"    .address   ( {{{bits}, flash_addr[17:0]}} ),   // multicore-tango: Kickstart 3.1 is at {(a.kick31 // 2 | ones) * 2:#x}\n"))
 patch("top.sv", *top)
 if a.define:
     patch("scripts/build.tcl", ('	lappend defines "ENABLE_RTC"\n    }\n    set nomidi 0', '	lappend defines "ENABLE_RTC"\n'
