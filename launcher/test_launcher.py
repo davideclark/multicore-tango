@@ -78,7 +78,10 @@ class FakeBluetooth(acorn_pico.Pico):
             raise acorn_pico.PicoError("the Pico dropped the connection")
         out, then = self.fake.answer(line, self.fake.machine == "amiga")
         if then:
+            leaving = self.fake.machine
             self.fake.restart(then)
+            if leaving == "amiga":          # as the real one: the answer never gets out, and the link isn't seen to drop
+                raise acorn_pico.PicoError("the Pico did not answer")
         return out
 
     async def _ask_all(self, lines):

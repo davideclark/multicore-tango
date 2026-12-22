@@ -268,12 +268,12 @@ class Pico:
     def _switch(self, machine, log):
         try:
             r = self.command(f"machine {machine}")
+        except PicoError:           # it restarts at once: the link drops or, from the Amiga, just goes silent before the answer
+            log("(no answer: it is restarting)")
+        else:
             if "switching" not in r or "does not switch" in r:
                 raise PicoError(r)
             log(r)
-        except PicoError as e:
-            if "dropped" not in str(e):         # it restarts at once, sometimes before its answer is out
-                raise
         self.machine = None
         self.close()
         end = time.time() + SWITCH_S
