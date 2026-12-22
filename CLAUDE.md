@@ -58,7 +58,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **Acorn cores: the SDRAM's wires (found and fixed 2026-12-22).** The first Beeb core of this layout damaged memory (letters lost bit 6: red and blue text, "Bad program" in Alien 8) though its
   build reported 0 violations: upstream has no timing constraints for the memory chip's pins, and the slowest wires sat at the limit. `fpga/acorn/patch_sdram.py` (always applied by `build_acorn.sh`) sends
   write data a clock earlier, stores read data at the pins and puts the pins in the timing check. **After every Acorn build run `python fpga/acorn/sdram_report.py <core>`; starting and reading the card don't
-  show such a fault.** `sim/sdram.sh` simulates it. On the board the Beeb passed 30 rounds of a ROM and RAM test (user); Master, Electron and Atom have the same fix, not tested on the board yet.
+  show such a fault, then `python tools/acorn_memtest.py <core>` on the board (result on the screen).** `sim/sdram.sh` simulates it. On the board, ROM and RAM without errors (user, 2026-12-22): Beeb 200
+  rounds, Alien 8 and Zalaga play; Master (rounds not noted); Electron 89 rounds seen; Atom 29 rounds seen. The tool itself was put together from those tests afterwards and hasn't run on a board yet.
 - **Reading the flash:** if the loader reports `Jedec ID : ff`, the first 256 KB of what it reads are junk (one page repeated), wherever it starts; the rest is right. Don't take it for a damaged flash. `0b` is right.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
@@ -102,7 +103,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Memory test on Master, Electron and Atom, a game on each (user), one clean read of the flash's first 256 KB, then the real rescue core (576 KB at 0, no block RAM; `docs/usb-stick-updates.md` in acorn-tango, section 6).
+3. A game on Master, Electron and Atom (user), one clean read of the flash's first 256 KB, then the real rescue core (576 KB at 0, no block RAM; `docs/usb-stick-updates.md` in acorn-tango, section 6).
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
