@@ -111,7 +111,7 @@ status reply's fifth byte becomes 0xB0 for "Amiga".
   Real room: NanoMig's switch UART_FIFO_BSRAM moves buffers from logic into 2 of the 10 free memory blocks; DENISE_BITPLANE_EBR would take the other 8 (20375 with both).
 
 - **PPP is in this core** (`ENABLE_AT_MODEM`, part of v0.22; menu "Serial: PPP"; amiga-tango's old `ppp` build option isn't needed). **It must stay:** Workbench's TCP/IP and adding or updating
-  WHDLoad games use it (user, 2026-12-22). UART_FIFO_BSRAM changes the buffers PPP goes through; `run_tests.sh` finds no difference from the ones in logic, but PPP hasn't been tried on the board with it.
+  WHDLoad games use it (user, 2026-12-22). UART_FIFO_BSRAM changes the buffers PPP goes through; `run_tests.sh` finds no difference from the ones in logic, and on Multicore-1 the link and ping work with it (2026-12-22; a large download is still to do).
 
 Build used: `build_amiga.sh u8-uc --next 0x100000 --id-byte --kick31 0x480000 --kick13-once clear --define UART_FIFO_BSRAM`
 

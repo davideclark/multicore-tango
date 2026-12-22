@@ -96,7 +96,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    **Also PPP on the new Amiga core** (Workbench 3.1 Networking, a download of a known size and checksum; amiga-tango measured 9.4 KB/s, `tools/amiga_fetch_test.py` there): its serial buffers
-   moved to block RAM, only simulated so far. PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
+   moved to block RAM. On Multicore-1 the link comes up, ping works (user) and connections go out through the Pico's NAT (2026-12-22); a large download is still to do. PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. Put the files that exist only on this PC (`firmware/`, `fpga/out/five-machines/`, `backups/`) on the NAS too.
 5. Flash image tool.
