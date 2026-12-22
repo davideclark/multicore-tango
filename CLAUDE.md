@@ -39,10 +39,12 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## Current state (2026-12-22)
 
-- Only Multicore-1's Pico has been flashed from here; its Tang is unchanged.
-- **Amiga core that can hand over to the next core: builds and fits (2026-12-22), not run on a board yet.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
+- **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
   Kickstart 3.1 movable and 1.3 stored once; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
-- **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
+- **Multicore-1's Tang since 2026-12-22 17:20 (two-machine test; whole flash read back identical to the plan):** `amiga-l3-mask.bin` at 0, acorn-tango's `atom.bin` at 0x100000,
+  Kickstart 3.1 at 0x480000 (the old copy at 0x400000 is still there), the Atom's ROMs at 0x580000. The Pico says `running: amiga`. Undo: the backup below. Clock chip: all outputs
+  still disabled at 27 MHz, as on Acorn-1 before (`tools/bl616_console.py COM7 pll_clk`). Before every loader call `reset hold`: the loader restarts the Amiga.
+- **Multicore-1 before that (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
   Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list 3694, no Acorn files. The clock chip has presumably not been set for the Acorn cores.
 - Old firmware's card times over Bluetooth, to compare: `ls /Games/P` 0.12-0.13 s, `ls /Games/S` 0.13-0.16 s.
