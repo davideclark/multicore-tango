@@ -83,7 +83,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
-    Choosing the Amiga from an Acorn's menu, or an Acorn from the Amiga's, isn't there yet: `machine <name>` over Bluetooth or telnet only.
+  - `multi4` (md5 ae787b2b...), on Multicore-1's Pico since 2026-12-22: the menu has a Machine page with all five machines, on the Amiga too (`acorn_menu_add()` in `acorn.c`; no core
+    rebuilt). User: swapping between the machines from the menu works; expects little use of it, as a machine usually needs more set up than that (disk, title). So leave the page as it is:
+    the launcher should switch machine and set up the title in one go.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - **Flash layout (`docs/flash-layout.md`), not decided:** a rescue core without block RAM is 577 KB (measured with a stand-in, `fpga/rescue/measure.py`), and
@@ -92,11 +94,11 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Try a Beeb, Master and Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`; Zalaga typed on the Beeb, result not seen yet).
+2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
-4. Menu entries to switch machines, on both sides (now only `machine <name>`).
+4. Done: menu page to switch machines (`multi4`).
 5. Flash image tool.
-6. Merged launcher, web first.
+6. Merged launcher, web first: choosing a title switches to its machine, sets it up and starts it.
 7. Later: C64, updates from a USB stick, the other boards.
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.
