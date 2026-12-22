@@ -1,9 +1,9 @@
 # Flash layout: what is needed to decide it
 
-**Status 2026-12-22: the layout below is built as an 8 MB image, not on a board yet.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
+**Status 2026-12-22: the layout below is on Multicore-1 and all five machines start and switch from it.** The real rescue core is missing (a stand-in is at 0). The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
 the files on the PC unless marked otherwise.
 
-## Proposed layout (2026-12-22)
+## The layout (on Multicore-1 since 2026-12-22)
 
 | Address | Size | Contents |
 |---|---|---|
@@ -30,7 +30,7 @@ Amiga `build_amiga.sh u9-one --next 0x170000 --id-byte --kick13-once clear --def
 Amiga has the daily core's audio hold (-0.13 ns, daily -0.25) and HDMI reset warnings (-1.08, the same). Order: Amiga, Beeb, Master, Electron, Atom, back to the Amiga.
 Undo on Multicore-1: `fpga/out/five-machines/got.bin` is its whole flash as read back from the test layout.
 
-Not proven yet: cores starting from addresses that aren't whole megabytes, the rescue core itself, and a C64 core on this shield.
+Proven on the board: cores start from these 64 KB boundaries, and a core without block RAM at 0 hands over. Not proven yet: the rescue core itself, and a C64 core on this shield.
 
 **Acorn ROMs, packed from 1024 to 544 KB:** hoglet67's loader clears the 256 KB of memory first, and has a table that says where each 16 KB block goes, so empty blocks needn't be stored: only its
 address, length and table (constants in each core's `mem_tang_20k.vhd`) change. The length must be one less than the real one: the loader stops a byte late, and that byte lands in another ROM. (Today
@@ -40,7 +40,7 @@ cores' own loader in a simulator (WSL, 52 s): all four get the same memory as to
 **C64:** the public core for this board (github.com/vossstef/tang_nano_20k_c64) keeps up to four 1541 DOS versions in the flash, 0x200000-0x21FFFF in its own layout: 128 KB with all, 16 KB with the
 standard one; its KERNAL comes from the SD card. From its documents only: not tried.
 
-## The test layout on Multicore-1 now (2026-12-22)
+## The earlier test layout (2026-12-22, replaced)
 
 All five machines start from it and switch both ways. It has no room for a C64 or the rescue core.
 
@@ -108,7 +108,7 @@ So everything fits, with two changes: Kickstart 1.3 once (Amiga core), and part 
 
 1. ~~Rescue core size~~: measured, above. Still open: does a core without block RAM start and hand over on the board (it should: only the size differs)?
 2. ~~Compression of the machine cores~~: ruled out, above.
-3. **Start addresses:** does a core start from 0xE0000, 0x1C0000 and so on? So far the chain has only used whole megabytes.
+3. ~~Start addresses~~: 64 KB boundaries work (Multicore-1, all five).
 4. ~~Does the Amiga core fit with a hand-over?~~ **Yes, on paper (2026-12-22), together with 5 and 6;** see below. Runs and switches on Multicore-1.
 5. ~~Kickstart 3.1 at a new address~~: a build option (`--kick31`).
 6. ~~Kickstart 1.3 stored once~~: a build option (`--kick13-once mask`).
@@ -117,7 +117,7 @@ So everything fits, with two changes: Kickstart 1.3 once (Amiga core), and part 
 9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. ~~Does NanoMig run with it on?~~ Yes, on Multicore-1, where the Acorn values are saved.
 10. **Flash chip:** JEDEC ID 0B 40 17 on Multicore-1 (8 MB; 0B should be XTX). Still to find in its datasheet: erase block size and block lock (for protecting the rescue core).
 
-Item 3 decides the most now; it needs the test board, Multicore-1.
+Nothing here blocks the layout any more; 8 matters when the C64 starts.
 
 ## The Amiga core with a hand-over, built 2026-12-22
 

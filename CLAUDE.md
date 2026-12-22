@@ -52,9 +52,10 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **Multicore-1's card (label AMIGA3) has the Acorn files since 2026-12-22:** `BEEB.MMB` in one piece at cluster 79277 (2.4 GB in), `ASA`, `MENU`, `LIB`, `MANPAGES`, from acorn-tango's
   `multi_disk_image.img`; all compared after the move. `tools/place_beeb.py E <label> [--move]` (administrator) moved 227 .adf files (Games/B, Games/C) up the card for it; copies in git-ignored
   `backups/multicore1-card-moved-adfs`. chkdsk reports duplicate short names (`~2.PAC`) in `Launcher/library/packs`: not from this work, left alone.
-- **ALL FIVE MACHINES are in Multicore-1's Tang and start, each with the card (2026-12-22):** `machine beeb|master|electron|atom|amiga`. Flash: Amiga `u8-uc` at 0, Beeb 0x100000, Master 0x200000,
-  Electron 0x300000, Atom 0x600000 (next: 0), Kickstart 3.1 at 0x400000 (old, unused) and 0x480000, Acorn ROMs 0x500000-0x5fffff (from hoglet67's release 11), Kickstarts 1.3 and 2.04 from
-  0x700000. The files and the read-back are in git-ignored `fpga/out/five-machines/`. No room for the rescue core or a C64 in this test layout.
+- **ALL FIVE MACHINES are in Multicore-1's Tang in the new layout (2026-12-22), each with the card:** `machine beeb|master|electron|atom|amiga` went round once, all five steps, by the Pico's answers; the user
+  saw the Amiga's screen, the Acorns' pictures and games in this layout are still to be looked at. Whole flash = `fpga/out/new-layout/flash.bin` (md5 26145639..., read back identical): stand-in 0, Amiga `u9-one` 0x90000,
+  Beeb 0x170000, Master 0x250000, Electron 0x330000, Atom 0x410000, packed Acorn ROMs 0x5D0000, Kickstarts 3.1 0x680000, 1.3 0x700000, 2.04 0x780000. Undo: `fpga/out/five-machines/got.bin` (the layout before).
+  After writing, the board can't be read back (all ff) and the Pico doesn't know the core: power-cycle it first, then `reset hold` and read.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
@@ -88,8 +89,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     the launcher should switch machine and set up the title in one go.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
-- **Flash layout (`docs/flash-layout.md`): built as an image, not on a board yet (2026-12-22):** `fpga/out/new-layout/flash.bin` has a stand-in for the rescue core, the five machines, all Kickstarts and the
-  packed Acorn ROMs, with room for a C64 and its ROMs and 288 KB free. The user leaves the layout to us. To prove on Multicore-1: cores starting from 64 KB boundaries.
+- **Flash layout: `docs/flash-layout.md`;** room for a C64 with its ROMs, and 288 KB free.
 
 ## To do
 
@@ -98,7 +98,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Flash layout: write `fpga/out/new-layout/flash.bin` to Multicore-1 (ask first) and test all five machines and switching; then the real rescue core.
+3. Look at a game on each machine in the new layout (user), then the real rescue core (576 KB at 0, no block RAM; `docs/usb-stick-updates.md` in acorn-tango, section 6).
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
