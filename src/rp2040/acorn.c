@@ -29,10 +29,15 @@
 #define STORE_OFFSET (PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE)
 #define STORE_PAGES  (FLASH_SECTOR_SIZE / FLASH_PAGE_SIZE)
 #define STORE_MAGIC1 0x314E5241u    /* "ARN1", firmware before the settings: magic, machine, check */
-#define STORE_MAGIC  0x324E5241u    /* "ARN2" */
+#define STORE_MAGIC2 0x324E5241u    /* "ARN2", firmware before the CMOS: the record without cmos_ok and cmos */
+#define STORE_MAGIC  0x334E5241u    /* "ARN3" */
 #define NO_MACHINE   0xff
 
 #define HOP_TIMEOUT_MS 3000
+
+#define CMOS_FIRST 14       // the Master's CMOS bytes 0-49 are RAM bytes 14-63 of its RTC (0-13: clock and registers)
+#define CMOS_BYTES 50
+#define CMOS_TARGET 0x41    // acorn_cmos.vhd
 
 // the co-processor is kept per machine, the video mode belongs to the monitor
 typedef struct {
@@ -41,6 +46,9 @@ typedef struct {
   uint8_t dvi;        // the menu's 'H'
   uint8_t copro;      // the menu's 'C', bit n = machine n
   uint8_t keys;       // acorn_keys.c's settings
+  uint8_t cmos_ok;    // 1: cmos holds the Master's CMOS RAM as it was last
+  uint8_t cmos[CMOS_BYTES];
+  uint8_t spare;
   uint32_t check;
 } record_t;
 
@@ -58,17 +66,30 @@ static bool blank(int n) {
   return true;
 }
 
+static uint32_t check2(uint32_t magic, const uint8_t *b) {
+  return ~(magic ^ (b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24));
+}
+
 static uint32_t check(const record_t *r) {
-  return ~(r->magic ^ (r->machine | r->dvi << 8 | r->copro << 16 | (uint32_t)r->keys << 24));
+  uint32_t h = check2(r->magic, &r->machine) ^ r->cmos_ok;
+  for(int i = 0; i < CMOS_BYTES; i++) h = (h ^ r->cmos[i]) * 16777619u;
+  return h;
 }
 
 // what was saved last; nothing yet = no machine and the menu's defaults
 static record_t load(void) {
-  record_t r = { STORE_MAGIC, NO_MACHINE, 0, 0, 0, 0 };
+  record_t r;
+  memset(&r, 0, sizeof(r));
+  r.magic = STORE_MAGIC;
+  r.machine = NO_MACHINE;
   for(int n = STORE_PAGES - 1; n >= 0; n--) {
     const record_t *p = page(n);
     if(p->magic == STORE_MAGIC && p->check == check(p) && (p->machine < 4 || p->machine == NO_MACHINE)) return *p;
     const uint32_t *old = (const uint32_t *)p;
+    if(old[0] == STORE_MAGIC2 && old[2] == check2(old[0], &p->machine) && (p->machine < 4 || p->machine == NO_MACHINE)) {
+      memcpy(&r.machine, &p->machine, 4);
+      break;
+    }
     if(old[0] == STORE_MAGIC1 && old[1] < 4 && old[2] == ~(old[0] ^ old[1])) {
       r.machine = (uint8_t)old[1];
       break;
@@ -203,6 +224,103 @@ void acorn_hop(void) {
 
 static unsigned start_ms;    // from the Pico's start to the machine's, for the "machine" command
 
+/* ---------------- the Master's CMOS RAM (the shield has no battery-backed one) ----------------
+ * acorn_cmos.vhd keeps a copy of the core's RTC/CMOS RAM and marks the bytes the 6502 changed. At the start, with the
+ * machine still in its reset, the saved bytes are written back; then a task asks for changes once a second and saves the
+ * CMOS bytes 2 s after the last change (a *CONFIGURE is often several). The core then sets the co-processor bits from
+ * the menu at the end of the reset (patch_top.py's patch_rtc). */
+static TaskHandle_t cmos_task_handle;
+static int cmos_saves, cmos_fails;
+
+static bool cmos_id(void) {
+  mcu_hw_spi_begin();
+  mcu_hw_spi_tx_u08(CMOS_TARGET);
+  mcu_hw_spi_tx_u08(0);
+  uint8_t a = mcu_hw_spi_tx_u08(0), b = mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_end();
+  return a == 'C' && b == 64;
+}
+
+// the changed bytes (bit n = RAM byte n) and the whole RAM as the FPGA sees it
+static uint64_t cmos_read(uint8_t ram[64]) {
+  uint8_t b[72];
+  mcu_hw_spi_begin();
+  mcu_hw_spi_tx_u08(CMOS_TARGET);
+  mcu_hw_spi_tx_u08(1);
+  for(int i = 0; i < 72; i++) b[i] = mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_end();
+  uint64_t mask = 0;
+  for(int i = 7; i >= 0; i--) mask = mask << 8 | b[i];
+  memcpy(ram, b + 8, 64);
+  return mask;
+}
+
+static void cmos_write(const uint8_t *cmos) {
+  mcu_hw_spi_begin();
+  mcu_hw_spi_tx_u08(CMOS_TARGET);
+  mcu_hw_spi_tx_u08(2);
+  for(int i = 0; i < CMOS_BYTES; i++) {
+    mcu_hw_spi_tx_u08((uint8_t)(CMOS_FIRST + i));
+    mcu_hw_spi_tx_u08(cmos[i]);
+  }
+  mcu_hw_spi_end();
+}
+
+static void cmos_task(void *p) {
+  (void)p;
+  uint8_t ram[64];
+  TickType_t changed = 0;
+  bool pending = false;
+  for(;;) {
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    uint64_t mask = cmos_read(ram);
+    if(mask >> CMOS_FIRST) {
+      changed = xTaskGetTickCount();
+      pending = true;
+    }
+    if(pending && xTaskGetTickCount() - changed >= pdMS_TO_TICKS(2000)) {
+      pending = false;
+      record_t s = load();
+      s.cmos_ok = 1;
+      memcpy(s.cmos, ram + CMOS_FIRST, CMOS_BYTES);
+      if(save(s)) cmos_saves++;
+      else cmos_fails++;
+      acorn_trace("cmos saved");
+    }
+  }
+}
+
+static void cmos_start(const record_t *s) {
+  if(!cmos_id()) {
+    acorn_trace("no cmos target in this core");
+    return;
+  }
+  if(s->cmos_ok) {
+    cmos_write(s->cmos);
+    uint8_t ram[64];
+    vTaskDelay(pdMS_TO_TICKS(2));
+    cmos_read(ram);            // also clears anything marked before
+    acorn_trace(memcmp(ram + CMOS_FIRST, s->cmos, CMOS_BYTES) ? "cmos restore FAILED" : "cmos restored");
+  }
+  if(!cmos_task_handle) xTaskCreate(cmos_task, "acorn_cmos", 512, NULL, 1, &cmos_task_handle);
+}
+
+// "machine cmos [forget]"
+static void cmos_cmd(const char *arg, char *out, int size) {
+  record_t s = load();
+  if(!strcasecmp(arg, "forget")) {
+    s.cmos_ok = 0;
+    memset(s.cmos, 0, sizeof(s.cmos));
+    snprintf(out, size, save(s) ? "OK: forgotten (the core's defaults after the next power-on)\r\n" : "ERROR: not saved\r\n");
+    return;
+  }
+  int len = snprintf(out, size, "saved: %s, %d saves this start%s\r\n", s.cmos_ok ? "yes" : "no", cmos_saves,
+                     cmos_fails ? ", some FAILED" : "");
+  for(int i = 0; s.cmos_ok && i < CMOS_BYTES && len < size - 8; i++)
+    len += snprintf(out + len, size - len, "%02x%s", s.cmos[i], i % 16 == 15 ? "\r\n" : " ");
+  if(len < size - 3) snprintf(out + len, size - len, "\r\n");
+}
+
 void acorn_boot(void) {
   if(!acorn_core()) return;
   record_t s = load();
@@ -213,6 +331,8 @@ void acorn_boot(void) {
   if(r >= 0) menu_set_value('C', s.copro >> (r & 3) & 1);
   acorn_keys_init(r < 0 ? 0 : r);
   menu_set_value('H', s.dvi & 1);
+  // the Master, or a test build (its number is 0 whatever it is: the CMOS target answers only in the Beeb's or Master's)
+  if(r >= 0 && ((r & 3) == 1 || (r & 8))) cmos_start(&s);
   start_ms = (unsigned)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 }
 
@@ -259,6 +379,10 @@ void acorn_trace(const char *fmt, ...) {
 }
 
 void acorn_machine_cmd(const char *arg, char *out, int size) {
+  if(!strncasecmp(arg, "cmos", 4) && (!arg[4] || arg[4] == ' ')) {
+    cmos_cmd(arg[4] ? arg + 5 : "", out, size);
+    return;
+  }
   if(!strcasecmp(arg, "trace")) {
     snprintf(out, size, "%s", trace_buf[0] ? trace_buf : "(nothing)\r\n");
     return;
@@ -279,7 +403,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
   int m = -1;
   for(int i = 0; i < 4; i++) if(!strcasecmp(arg, names[i])) m = i;
   if(m < 0) {
-    snprintf(out, size, "usage: machine [beeb|master|electron|atom]\r\n");
+    snprintf(out, size, "usage: machine [beeb|master|electron|atom|trace|cmos [forget]]\r\n");
     return;
   }
   if(!save_machine(m)) {
