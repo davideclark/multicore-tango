@@ -41,7 +41,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 - Only Multicore-1's Pico has been flashed from here; its Tang is unchanged.
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22), not run on a board yet.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
-  Kickstart 3.1 movable and 1.3 stored once; details and the fitting tricks in `docs/flash-layout.md`. The Pico doesn't know its hand-over command (`G` = 0xA5) or identity byte (0xB0) yet.
+  Kickstart 3.1 movable and 1.3 stored once; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
 - **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
   Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list 3694, no Acorn files. The clock chip has presumably not been set for the Acorn cores.
@@ -63,8 +63,12 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     `[MENU] GAMEPAD_TRIGGER=7` (not read; Steve's rebuilt card had the same).
   - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. On Multicore-1's Pico since 2026-12-22; Options works (user).
   - WiFi on `multi2` (2026-12-22): on the user's network as `multicore-1.local` (192.168.1.225 then); FTP download of an 880 KB floppy 3.4-3.7 s (about 250 KB/s, 3 runs
-    identical; amiga-tango's notes say 100-200), 15 of 15 pings. The phone app's first sync (2,449 items) completed. Still to test: a WHDLoad game, and saving over a power-off.
-  - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
+    identical; amiga-tango's notes say 100-200), 15 of 15 pings. The phone app's first sync (2,449 items) completed. Alien Breed plays from floppy and as WHDLoad (user);
+    its disks were still set after the Pico's restart.
+  - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
+    board stays on the core it started with. Works with the present Amiga core (which can't switch: the old error reply); switching itself only simulated.
+    Choosing the Amiga from an Acorn's menu, or an Acorn from the Amiga's, isn't there yet: `machine <name>` over Bluetooth or telnet only.
+  - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - **Flash layout (`docs/flash-layout.md`), not decided:** a rescue core without block RAM is 577 KB (measured with a stand-in, `fpga/rescue/measure.py`), and
   Gowin can't compress our cores. Everything fits only if Kickstart 1.3 is stored once and at least 128 KB of empty Acorn ROM area is left out.
@@ -72,7 +76,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Finish testing `multi2` on Multicore-1 with its Amiga core (hard disk, saving, WiFi/FTP speed), push, then test with the Acorn cores.
+2. Two-machine test on Multicore-1: `amiga-l3-mask.bin` at 0, acorn-tango's `atom.bin` at 0x100000, Kickstart 3.1 at 0x480000, the Atom's ROMs at 0x580000, and the clock chip set.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
 5. Flash image tool.
