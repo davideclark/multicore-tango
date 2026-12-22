@@ -53,15 +53,39 @@ So everything fits, with two changes: Kickstart 1.3 once (Amiga core), and part 
 1. ~~Rescue core size~~: measured, above. Still open: does a core without block RAM start and hand over on the board (it should: only the size differs)?
 2. ~~Compression of the machine cores~~: ruled out, above.
 3. **Start addresses:** does a core start from 0xE0000, 0x1C0000 and so on? So far the chain has only used whole megabytes.
-4. **Amiga core in the chain:** it has no hand-over logic today (no `reconfig_n`, no next address) and v0.22+rtc uses 99% of the logic. Does it still fit and meet timing?
-5. **Kickstart 3.1 at a new address:** `DEFAULT_FLASH_ADDR` in NanoMig's `top.sv` (a word address, 0x200000 now). A rebuild of the Amiga core.
-6. **Kickstart 1.3 once:** the copy loop would have to read the same 256 KB twice.
+4. ~~Does the Amiga core fit with a hand-over?~~ **Yes, on paper (2026-12-22), together with 5 and 6;** see below. Not run on a board yet.
+5. ~~Kickstart 3.1 at a new address~~: a build option (`--kick31`).
+6. ~~Kickstart 1.3 stored once~~: a build option (`--kick13-once mask`).
 7. **Acorn ROMs:** which areas each core really reads, and whether they can move.
 8. **C64 core:** which core, does it run on this shield, and how much flash do its ROMs (BASIC, KERNAL, characters, 1541) take beside the bitstream?
 9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. Does NanoMig run with it on?
 10. **Flash chip:** JEDEC ID 0B 40 17 on Multicore-1 (8 MB; 0B should be XTX). Still to find in its datasheet: erase block size and block lock (for protecting the rescue core).
 
-Items 3, 4, 6 and 7 decide the most now. 4, 6 and 7 start on the PC; 3 needs the test board, Multicore-1.
+Items 3 and 7 decide the most now, and trying the new Amiga core. 7 starts on the PC; the others need the test board, Multicore-1.
+
+## The Amiga core with a hand-over, built 2026-12-22
+
+`fpga/nanomig/build_amiga.sh` patches and builds a copy of amiga-tango's v0.22 + RTC core (about 3 minutes; several can run at once). Unpatched it gives
+the core on the Amigas bit for bit. The Pico sets value `G` to 0xA5 and the FPGA loads the next core (`handover.v`; "M" is the stereo mix on an Amiga); the
+status reply's fifth byte becomes 0xB0 for "Amiga".
+
+| Build | Logic (of 20736) | |
+|---|---|---|
+| unchanged | 20460 | |
+| hand-over written into NanoMig's `sysctrl.v` | about 100 LUTs too many | the edit made Gowin rearrange unrelated logic: 300 more |
+| hand-over in a module of its own, without the identity byte | 35 too many | |
+| the same with the identity byte | 20642 | fits |
+| and Kickstart 3.1 at 0x480000 | 20639 | fits |
+| **and Kickstart 1.3 once (`mask`)** | **20543** | **fits: the one to use** |
+
+- The core is full, and a change of one line moves the result by a few hundred LUTs either way: a build that doesn't fit is worth rewording before anything is taken out.
+  A new Kickstart address means a new build that has to fit again.
+- Timing: setup is met everywhere. Gowin reports small hold (-0.10 ns) and recovery (-1.07 ns) violations on audio and HDMI reset signals; the core in daily use has the same
+  ones (-0.25 and -1.08).
+- Leaving MIDI out saves nothing: Gowin already removes it.
+- `handover_tb.v` (iverilog): nothing but that exact message triggers it.
+
+Build used: `build_amiga.sh l3-mask --next 0x100000 --id-byte --kick31 0x480000 --kick13-once mask`
 
 ## Fixed already
 

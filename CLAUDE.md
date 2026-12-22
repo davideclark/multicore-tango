@@ -40,6 +40,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## Current state (2026-12-22)
 
 - Only Multicore-1's Pico has been flashed from here; its Tang is unchanged.
+- **Amiga core that can hand over to the next core: builds and fits (2026-12-22), not run on a board yet.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
+  Kickstart 3.1 movable and 1.3 stored once; details and the fitting tricks in `docs/flash-layout.md`. The Pico doesn't know its hand-over command (`G` = 0xA5) or identity byte (0xB0) yet.
 - **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
   Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list 3694, no Acorn files. The clock chip has presumably not been set for the Acorn cores.
