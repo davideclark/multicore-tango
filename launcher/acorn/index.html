@@ -187,7 +187,16 @@ async function run(heading, path, body) {
   document.activeElement?.blur();     // or Space and Enter on the PC's keyboard would press the same button again, in the middle of a game
   $("#ovh").innerHTML = `<span class="spinner"></span>${esc(heading)}…`; $("#ovs").textContent = ""; $("#ovlog").textContent = "";
   $("#ovclose").style.display = "none"; $("#overlay").classList.add("open");
-  const slow = setTimeout(() => { $("#ovs").textContent = "Finding the board over Bluetooth, or changing the machine, can take 20 seconds."; }, 5000);
+  const step = setInterval(async () => {      // what it is doing now
+    try {
+      const p = await api("/api/progress");
+      if (!busy) return;
+      const now = p.steps[p.steps.length - 1] || "", changing = p.steps.some(s => s.startsWith("machine ")) && !p.steps.some(s => s.startsWith("running:"));
+      $("#ovs").textContent = changing ? "Changing the machine: about 15 seconds" : !p.connected ? "Finding the board over Bluetooth" :
+        /Break|full reset/.test(now) ? "Restarting the machine" : now ? "Typing the start commands" : "";
+      $("#ovlog").textContent = p.steps.join(NL);
+    } catch (e) { /* the request itself reports it */ }
+  }, 400);
   try {
     const r = await api(path, body);
     log([`# ${heading}`, ...(r.log || [])]);
@@ -197,7 +206,7 @@ async function run(heading, path, body) {
     return r;
   } catch (e) {
     $("#ovh").textContent = heading + ": " + e; $("#ovclose").style.display = "";
-  } finally { busy = false; clearTimeout(slow); $("#ovs").textContent = ""; refreshState(false); }
+  } finally { busy = false; clearInterval(step); $("#ovs").textContent = ""; refreshState(false); }
 }
 $("#ovclose").onclick = () => $("#overlay").classList.remove("open");
 $("#logbtn").onclick = () => $("#log").classList.toggle("open");

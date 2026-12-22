@@ -271,6 +271,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.get("/acorn/api/state")["machine"], "atom")
         self.assertEqual(self.get("/acorn/pic/own/../prefs.json")["error"], "no such picture")
 
+    def test_progress_and_early_connection(self):
+        t = self.acorn("beeb", "Zalaga")
+        self.get("/acorn/api/title?id=" + urllib.parse.quote(t["id"]))
+        end = time.time() + 5
+        while not self.get("/acorn/api/progress")["connected"] and time.time() < end:
+            time.sleep(0.05)
+        self.assertEqual(self.get("/acorn/api/progress"), {"connected": True, "steps": []})
+
     def test_acorn_then_amiga(self):
         self.be("amiga")
         self.assertTrue(self.post("/acorn/api/play", id=self.acorn("beeb", "Zalaga")["id"])["ok"])

@@ -148,6 +148,17 @@ class Launcher:
         self.live = None                            # the title whose controls the Pico has
         self.busy = board.job                       # one job at a time, the Amiga side's included
         self.error = ""
+        self.steps = []                             # what the job that runs (or the last one) has done so far
+
+    def connect_early(self):
+        """A title's page is open: Play is likely next, and finding the board over Bluetooth takes seconds."""
+        def work():
+            try:
+                self.pico.connect()
+            except picolink.PicoError:
+                pass                                # Play tries again, and says so
+        if not self.pico.connected() and not self.busy.locked():
+            threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
     def save(path, what):
@@ -274,18 +285,20 @@ class Launcher:
 
     # ---- things that act on the board: one at a time, each answers with what was done
     def act(self, work):
+        t0 = time.time()
         r = self._act(work)
         if r["log"]:                                # when something acted on the board, and what: launcher/data/acorn/actions.log
             path = os.path.join(paths.ACORN_DATA, "actions.log")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "a", encoding="utf-8") as f:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {'ok' if r['ok'] else 'FAILED'}: {' / '.join(r['log'])}\n")
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {'ok' if r['ok'] else 'FAILED'} ({time.time() - t0:.1f} s): {' / '.join(r['log'])}\n")
         return r
 
     def _act(self, work):
         log = []
         if not self.busy.acquire(blocking=False):
             return {"ok": False, "log": ["the board is still busy with the last request"]}
+        self.steps = log
         try:
             with self.pico.lock:
                 work(log.append)
@@ -341,10 +354,11 @@ class Launcher:
                 log("Break" if machine == "atom" else "Ctrl+Break")
                 self.pico.reset(machine)
             time.sleep(BOOT_WAIT[machine])
-            for line in lines:
+            for i, line in enumerate(lines):
                 log(line)
                 self.pico.type(line, machine)
-                time.sleep(LINE_WAIT[machine])
+                if boot or i + 1 < len(lines):      # nothing is typed after the last one
+                    time.sleep(LINE_WAIT[machine])
             if boot:
                 time.sleep(DIN_WAIT * lines[-1].count("DIN "))      # not while it still uses the card
                 log("Shift+Break")
@@ -434,7 +448,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"sections": [{**s, "titles": [{**{k: t[k] for k in keep if k in t}, "pic": l.media.picture(t["id"])} for t in s["titles"]]}
                                                      for s in l.lib.sections()], "favourites": l.prefs["favourites"],
                                          "tested": l.tested})
+            if u.path == "/api/progress":
+                return self._send(200, {"connected": l.pico.connected(), "steps": list(l.steps) if l.busy.locked() else []})
             if u.path == "/api/title":
+                l.connect_early()
                 return self._send(200, l.view(l.title(q.get("id", ""))))
             if u.path == "/api/state":
                 return self._send(200, l.state(q.get("connect") == "1"))
