@@ -1,0 +1,42 @@
+# Local devrag/document-indexing tool state (not authored project content)
+/documents/
+/models/
+/vectors.db
+/config.json
+
+# Copyrighted ROMs, Kickstarts and disk images: never commit (this repo is public on GitHub)
+*.rom
+*.ssd
+*.dsd
+*.mmb
+*.MMB
+*.img
+*.adf
+*.hdf
+*.d64
+*.tap
+*.crt
+/roms/
+/downloads/
+
+# Flash images and backups: they contain ROMs
+*.bin
+*.fs
+/backups/
+
+# Build output and fetched toolchain
+/build/
+/firmware/*.uf2
+/firmware/*.elf
+/toolchain/
+**/build-*/
+**/build/
+**/impl/
+__pycache__/
+
+# The launcher's local state and fetched (copyrighted) pictures
+/web/data/
+/web/media/
+
+# Holds the WiFi password
+config.ini
