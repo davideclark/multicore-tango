@@ -39,7 +39,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## Current state (2026-12-22)
 
-- Nothing flashed from here yet.
+- Only Multicore-1's Pico has been flashed from here; its Tang is unchanged.
 - **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
   Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list, no Acorn files, no WiFi network in its
@@ -53,6 +53,10 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   diverged. Unchanged, it builds to the same firmware as Acorn-1's `clock1` (only version text, build time and the addresses they shift differ).
   - `multi1` (`811c830`, `firmware/multicore_PICO2W+multi1.uf2`, md5 052cdde5...) adds one change: `acorn_remember_core()` asks once which
     core runs, where `sdc.c` asked the FPGA for every SD card sector, on the Amiga too.
+  - **`multi1` runs on Multicore-1's Pico with the Amiga core (2026-12-22):** core recognised, card listings as fast as on `ble2b64`, 0.12 s for the settle step.
+    User: Pinball Dreams with the wired PS4 pad and the USB mouse work. The pad's Options button didn't open the menu: most likely this card's `config.ini` has no
+    `[MENU] GAMEPAD_TRIGGER=7` (not read; Steve's rebuilt card had the same).
+  - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. Built, not flashed yet.
   - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - Flash layout: what is known and what must be measured is in `docs/flash-layout.md`. Not decided.
