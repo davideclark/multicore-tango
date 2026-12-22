@@ -32,21 +32,31 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - Pico firmware: code for one machine runs only when that machine's core is loaded, and telnet/Bluetooth commands keep
   the names and replies the existing launchers use.
 
+## Build
+
+- Pico 2 W: `python tools/build_pico.py --board pico2 --name <suffix>` -> `firmware/multicore_PICO2W+<suffix>.uf2` (about a minute the first time). Commit first: the
+  version string is `git describe`. After a fresh clone: `git submodule update --init -j 4`; the SDK and BTstack are fetched into `toolchain/`.
+
 ## Current state (2026-12-22)
 
-- Repo set up; no code yet. Nothing built or flashed from here.
+- Nothing flashed from here yet.
 - **Multicore-1, as recorded for Amiga-3 on 2026-12-16 (amiga-tango `docs/steve-visit-2026-12-17-rehearsal.md`), not checked since:** Tang with
   NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04; Pico `ble2b64`; 64 GB card labelled AMIGA3, title list 3694, no
   Acorn files. Its Pico still has its old name. The clock chip has presumably not been set for the Acorn cores.
 - Acorn-1 runs acorn-tango's four cores and its Pico firmware `clock1`.
-- FPGA-Companion: amiga-tango's `local/ble` is still at `bfcf5d0`, the commit acorn-tango imported, so the two copies haven't
-  diverged: acorn-tango's is that plus 20 commits. A trial `git subtree split` in a scratch clone gave exactly that history.
+- **Merged Pico firmware, built but not run on a board yet:** `pico/FPGA-Companion` = amiga-tango's `local/ble` at `bfcf5d0` + acorn-tango's
+  20 commits (its `d537568`), imported with full history by `git subtree add` from a `git subtree split` made in a scratch clone. The two copies had not
+  diverged. Unchanged, it builds to the same firmware as Acorn-1's `clock1` (only version text, build time and the addresses they shift differ).
+  - `multi1` (`811c830`, `firmware/multicore_PICO2W+multi1.uf2`, md5 052cdde5...) adds one change: `acorn_remember_core()` asks once which
+    core runs, where `sdc.c` asked the FPGA for every SD card sector, on the Amiga too.
+  - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
+  - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - Flash layout: what is known and what must be measured is in `docs/flash-layout.md`. Not decided.
 
 ## To do
 
 1. Multicore-1, first connection: identify it, back up the whole 8 MB flash and the card's `config.ini`, name the Pico `Multicore-1`.
-2. Merge the FPGA-Companion copies (plan with the user for review).
+2. Test `multi1` on Multicore-1 with its Amiga core (compare with `ble2b66`), then with the Acorn cores.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
 5. Flash image tool.
