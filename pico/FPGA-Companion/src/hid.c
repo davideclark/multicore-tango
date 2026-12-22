@@ -355,11 +355,8 @@ static bool joystick_log_wanted(uint8_t index, uint8_t joy, uint8_t ax, uint8_t 
 
 int hid_gamepad_trigger(void) {
   if(inifile_config_has("menu", "gamepad_trigger")) return inifile_config_get_int("menu", "gamepad_trigger", 0);
-#ifdef ACORN_TANGO
-  // the Pico can't read the card on an Acorn: Options (Start), as amiga-tango's ini sets it
-  if(acorn_core()) return 7;
-#endif
-  return -1;
+  // Options (Start) on every machine, so a new card needs no [MENU] GAMEPAD_TRIGGER=7; -1 there = no menu button
+  return 7;
 }
 
 static void joystick_push(uint8_t index, uint8_t joy, uint8_t ax, uint8_t ay, uint8_t btn_extra, uint8_t dirs) {
