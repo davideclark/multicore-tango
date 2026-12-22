@@ -6,6 +6,8 @@ against a pretended Pico over WiFi and Bluetooth).
 - **Step 1 (landing page, guard, Amiga side): done, tried by the user on Multicore-1:** floppy and WHDLoad games start, the Atom doesn't restart with the Amiga page open, Play switches from the Atom.
 - **Step 2 (Acorn side): built, tests pass; Play Zalaga from the Amiga ran through on Multicore-1 in 23 s (screen not seen yet).** It types over Bluetooth; keys are refused while the Amiga runs.
   Leaving the Amiga, the Pico restarts before its answer to `machine` is out and the link just goes silent: the launcher then waits for the new machine.
+- **Atom shows its `>` prompt but takes no keys, from the launcher or a keyboard (2026-12-22): a joystick is being pushed.** The Atom core reads both joysticks as rows of its keyboard, and
+  its ROM takes a key only when all others are up. Here a joystick lay on the floor, pushed up. The menu still works, and the Pico answers OK to every key. The Beeb and Electron aren't affected.
 - **Still missing:** Add title, Edit, Remove, Revert pictures (Amiga) and Add disk (Acorn). The old code for them writes into the old repos' folders.
 - The Acorn titles come from acorn-tango's `downloads/sdcard/multi_disk_image.img`, which is what went onto Multicore-1's card. A disk added there later would be in the list but not on this card.
 - Acorn notes, controls, descriptions and tested titles: `launcher/acorn/*.json`, in git. The rest of what it writes: `launcher/data/`, not in git.
