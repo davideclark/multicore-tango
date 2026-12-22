@@ -1,0 +1,5 @@
+// GATT database of the Pico's BLE link: the standard name (DYNAMIC: the system name, ble_link.c att_read), and the Nordic UART-style
+// serial service (write to send text in, notifications to get text out).
+PRIMARY_SERVICE, GAP_SERVICE
+CHARACTERISTIC, GAP_DEVICE_NAME, READ | DYNAMIC, ""
+#import <nordic_spp_service.gatt>
