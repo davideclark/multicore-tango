@@ -48,7 +48,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core. acorn-tango's own cores put the card in
   SPI mode, which only a power cycle ends (`sd status 20`, no drives on the Amiga): don't use them in a chain with the Amiga.
   `build_acorn.sh <core>` (WSL, several at once) patches a copy of acorn-tango's `fpga` at `d537568` -> `fpga/out/acorn-<core>.bin`; `sim/run.sh` tests it with each core's timing (24 s).
-  Built, timing met: Atom 66% logic, Beeb 80% (CLS 93%), Master 69%, Electron 37%. Only the Atom has run on a board; Galaxian loads from the card and plays there (user, 2026-12-22). `tools/atom_run.py <title>` starts an Atom title over Bluetooth.
+  Built, timing met: Atom 66% logic, Beeb 80% (CLS 93%), Master 69%, Electron 37%. Only the Atom has run on a board; Galaxian loads from the card and plays there (user, 2026-12-22). `tools/run_title.py <title> [machine]` starts any Acorn title over Bluetooth.
 - **Multicore-1's card (label AMIGA3) has the Acorn files since 2026-12-22:** `BEEB.MMB` in one piece at cluster 79277 (2.4 GB in), `ASA`, `MENU`, `LIB`, `MANPAGES`, from acorn-tango's
   `multi_disk_image.img`; all compared after the move. `tools/place_beeb.py E <label> [--move]` (administrator) moved 227 .adf files (Games/B, Games/C) up the card for it; copies in git-ignored
   `backups/multicore1-card-moved-adfs`. chkdsk reports duplicate short names (`~2.PAC`) in `Launcher/library/packs`: not from this work, left alone.
@@ -92,7 +92,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Try a Beeb, Master and Electron game on Multicore-1 (`tools/beeb_run.py <title>`).
+2. Try a Beeb, Master and Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`; Zalaga typed on the Beeb, result not seen yet).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. Menu entries to switch machines, on both sides (now only `machine <name>`).
 5. Flash image tool.
