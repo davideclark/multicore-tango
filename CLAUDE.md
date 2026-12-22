@@ -22,9 +22,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **Identify the board before every flash.** Every Tang reports the same USB serial, so read its core back and check the Pico
   (a Bluetooth tool may reach another board's Pico first: check `name`). One Tang on USB at a time.
 - **Power from the PSU or USB, never both** (the shield ties the Pico's USB 5 V to the board's 5 V).
-- **Never format an SD card of these boards.** Multicore-1's 64 GB card holds Amiga files and gets the Acorn ones beside them, as Acorn-1's
-  already has. `BEEB.MMB` must lie in one piece in the card's first 4 GB: a plain copy doesn't guarantee that, check its place
-  (acorn-tango's git-ignored `downloads/sdcard/place_beeb.py` did it for Acorn-1).
+- **Never format an SD card of these boards.** Multicore-1's 64 GB card holds Amiga files and the Acorn ones beside them, as Acorn-1's
+  already has. `BEEB.MMB` must lie in one piece in the card's first 4 GB: a plain copy doesn't guarantee that, use
+  `tools/place_beeb.py` (without `--move` it only shows the place).
 - **ROM, Kickstart and disk images are copyrighted: never commit them**, nor flash images that contain them. This repo is public.
 - **Never edit upstream submodules in place.** Patch a copy at build time, or keep patches in this repo.
 - **Push to GitHub when a feature is complete.**
@@ -48,7 +48,10 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core. acorn-tango's own cores put the card in
   SPI mode, which only a power cycle ends (`sd status 20`, no drives on the Amiga): don't use them in a chain with the Amiga.
   `build_acorn.sh <core>` (WSL, several at once) patches a copy of acorn-tango's `fpga` at `d537568` -> `fpga/out/acorn-<core>.bin`; `sim/run.sh` tests it with each core's timing (24 s).
-  Built, timing met: Atom 66% logic, Beeb 80% (CLS 93%), Master 69%, Electron 37%. Only the Atom has run on a board, and its own card access (games) is untested: no Acorn files on the card yet.
+  Built, timing met: Atom 66% logic, Beeb 80% (CLS 93%), Master 69%, Electron 37%. Only the Atom has run on a board, and its own card access (games) is untested.
+- **Multicore-1's card (label AMIGA3) has the Acorn files since 2026-12-22:** `BEEB.MMB` in one piece at cluster 79277 (2.4 GB in), `ASA`, `MENU`, `LIB`, `MANPAGES`, from acorn-tango's
+  `multi_disk_image.img`; all compared after the move. `tools/place_beeb.py E <label> [--move]` (administrator) moved 227 .adf files (Games/B, Games/C) up the card for it; copies in git-ignored
+  `backups/multicore1-card-moved-adfs`. chkdsk reports duplicate short names (`~2.PAC`) in `Launcher/library/packs`: not from this work, left alone.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
@@ -86,7 +89,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Acorn files on Multicore-1's card (BEEB.MMB in one piece in the first 4 GB), then test Atom games; then the other three Acorn cores in the chain.
+2. Test Atom games on Multicore-1 (the Atom's own card access through `fpga/acorn`); then the other three Acorn cores in the chain.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. Menu entries to switch machines, on both sides (now only `machine <name>`).
 5. Flash image tool.
