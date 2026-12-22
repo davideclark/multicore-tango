@@ -44,3 +44,6 @@ config.ini
 # FPGA build output
 /fpga/build-*/
 /fpga/out/
+
+# The new launcher's local state
+/launcher/data/

@@ -1,6 +1,10 @@
 # Multicore launcher: what is decided
 
-**Status 2026-12-22: plan written, waiting for the user's yes; nothing built.**
+**Status 2026-12-22: the user approved the plan ("no are-you-sure message"). Step 1 (landing page, guard, Amiga side) is built; 12 tests pass against a pretended Pico, and lists, state and
+pictures were checked on Multicore-1. Play and the switch from an Acorn haven't been tried on the board yet.** Start it: `python -m launcher` in the repo's folder, http://localhost:8090/.
+Test: `python -m launcher.test_launcher` (12 s).
+
+Still missing on the Amiga side: Add title, Edit, Remove and Revert pictures (amiga-tango's `addtitle.py` and the tools it starts write into that repo's folders).
 
 ## The user's design (2026-12-22)
 

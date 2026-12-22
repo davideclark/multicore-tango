@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multicore Launcher</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #12151c; color: #e8ebf2; font: 17px/1.5 system-ui, sans-serif; }
+  h1 { margin: 40px 0 4px; text-align: center; font-size: 28px; }
+  #now { text-align: center; color: #a3acbd; min-height: 1.5em; }
+  main { flex: 1; display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-content: center; padding: 24px; }
+  a { width: min(320px, 100%); box-sizing: border-box; padding: 44px 20px; border-radius: 16px; border: 2px solid var(--c); background: #1b202b;
+    color: inherit; text-align: center; text-decoration: none; }
+  a[href]:hover, a[href]:focus-visible { background: #252c3a; outline: none; box-shadow: 0 0 0 3px var(--c); }
+  a b { display: block; font-size: 32px; color: var(--c); }
+  a span { color: #a3acbd; }
+  a:not([href]) { opacity: .4; }
+</style>
+</head>
+<body>
+<h1 id="name">Multicore</h1>
+<div id="now">Asking the board…</div>
+<main id="systems"></main>
+<script>
+const $ = (s) => document.querySelector(s);
+(async () => {
+  const r = await (await fetch("/api/systems")).json();
+  $("#name").textContent = document.title = r.name;
+  for (const s of r.systems) {
+    const a = document.createElement("a"), b = document.createElement("b"), t = document.createElement("span");
+    if (s.path) a.href = s.path; a.style.setProperty("--c", s.color); b.textContent = s.name; t.textContent = s.about;
+    a.append(b, t); $("#systems").append(a);
+  }
+})();
+async function now() {
+  try {
+    const r = await (await fetch("/api/board")).json();
+    $("#now").textContent = r.machine ? `Running now: ${r.machine}` : r.switching ? "Changing machine…" : `The board doesn't answer: ${r.error}`;
+  } catch (e) { $("#now").textContent = "The launcher on the PC has stopped"; }
+}
+now();
+setInterval(() => { if (!document.hidden) now(); }, 10000);
+</script>
+</body>
+</html>
