@@ -16,6 +16,11 @@ git -c safe.directory='*' -C "$AT" archive "$COMMIT" fpga | tar -x -C "$W"
 python3 "$HERE/patch_acorn.py" "$W/fpga" "$core"
 sed -i "s#^UP=.*#UP=$AT/upstream/TangNano20KMultiboot#; s#^WORK=.*#WORK=\$HOME/multicore-build/acorn/\$core_name#" "$W/fpga/build_core.sh"
 grep -q "^WORK=\$HOME/multicore-build" "$W/fpga/build_core.sh"
+# the chain with the Amiga (at 0): Beeb 1 MB, Master 2 MB, Electron 3 MB, Atom 6 MB, back to 0. NEXT=<8 hex digits> overrides
+case $core in beeb) n=00200000 ;; master) n=00300000 ;; electron) n=00600000 ;; atom) n=00000000 ;; esac
+n=${NEXT:-$n}
+sed -i "s/^\(  $core) .*next=\)[0-9]*/\1$n/" "$W/fpga/build_core.sh"
+grep -q "^  $core) .*next=$n" "$W/fpga/build_core.sh" || { echo "next address not set" >&2; exit 1; }
 mkdir -p "$HOME/multicore-build/acorn"
 bash "$W/fpga/build_core.sh" "$core" "$@"
 mkdir -p "$REPO/fpga/out"
