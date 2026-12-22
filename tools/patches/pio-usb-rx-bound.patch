@@ -1,0 +1,78 @@
+diff --git a/src/pio_usb.c b/src/pio_usb.c
+index 226fa42..2f06fcb 100644
+--- a/src/pio_usb.c
++++ b/src/pio_usb.c
+@@ -82,6 +82,10 @@ static void __no_inline_not_in_flash_func(send_pre)(pio_port_t *pp) {
+   pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_eop, true);
+ }
+ 
++// amiga-tango: a bound for usb_transfer's waits and how often one was cut short (printed when it changes)
++#define TX_WAIT_US 500u
++volatile uint32_t pio_usb_tx_stuck;
++
+ static_assert(IRQ_TX_EOP == 0, "slot 0 patch needs IRQ_TX_EOP == 0");
+ 
+ static __always_inline void usb_transfer(pio_port_t *pp, uint8_t *data,
+@@ -120,8 +124,12 @@ static __always_inline void usb_transfer(pio_port_t *pp, uint8_t *data,
+   // that misses the brief COMP window would poll the PC forever. Once DMA has
+   // queued every byte, a fresh stall can only follow COMP, not a DMA gap.
+   // Done before the EOP wait to keep it out of the COMP window.
++  // amiga-tango: every wait below is bounded (TX_WAIT_US, far longer than any packet). One that never ended froze
++  // the whole Pico in the 1 ms frame interrupt (2026-11-07, line 135's wait for the reply's start, after the receive
++  // bound had fixed the first freeze); a cut-short transfer just fails and is retried in the next frame.
++  uint32_t const tx_t0 = get_time_us_32();
+   while (dma_channel_is_busy(pp->tx_ch)) {
+-    continue;
++    if (get_time_us_32() - tx_t0 > TX_WAIT_US) { pio_usb_tx_stuck++; break; }
+   }
+   uint32_t const stall_mask = 1u << (PIO_FDEBUG_TXSTALL_LSB + pp->sm_tx);
+   pp->pio_usb_tx->fdebug = stall_mask;
+@@ -134,7 +142,7 @@ static __always_inline void usb_transfer(pio_port_t *pp, uint8_t *data,
+     // still shows that our EOP was sent
+     while ((pp->pio_usb_rx->irq & (IRQ_RX_COMP_MASK | IRQ_RX_START_MASK)) ==
+            IRQ_RX_COMP_MASK) {
+-      continue;
++      if (get_time_us_32() - tx_t0 > TX_WAIT_US) { pio_usb_tx_stuck++; break; }
+     }
+     pp->pio_usb_tx->instr_mem[pp->offset_tx] = pp->fs_tx_program->instructions[0];
+   } else {
+@@ -142,13 +150,13 @@ static __always_inline void usb_transfer(pio_port_t *pp, uint8_t *data,
+     // packet erases its EOP flag; the post-COMP stall still ends the wait
+     while ((pp->pio_usb_tx->irq & IRQ_TX_ALL_MASK) == 0 &&
+            !(pp->pio_usb_tx->fdebug & stall_mask)) {
+-      continue;
++      if (get_time_us_32() - tx_t0 > TX_WAIT_US) { pio_usb_tx_stuck++; break; }
+     }
+     pp->pio_usb_tx->irq = IRQ_TX_ALL_MASK; // clear complete flag
+   }
+ 
+   while (*pc < done_pc && !(pp->pio_usb_tx->fdebug & stall_mask)) {
+-    continue;
++    if (get_time_us_32() - tx_t0 > TX_WAIT_US) { pio_usb_tx_stuck++; break; }
+   }
+ 
+   if (arm_rx && !hw_arm) {
+@@ -244,6 +252,9 @@ uint8_t __no_inline_not_in_flash_func(pio_usb_bus_wait_handshake)(pio_port_t* pp
+   return pp->usb_rx_buffer[1];
+ }
+ 
++// amiga-tango: how often the bound below cut a runaway receive short (the firmware prints it when it changes)
++volatile uint32_t pio_usb_rx_runaway;
++
+ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
+     pio_port_t *pp, uint8_t handshake) {
+   uint16_t crc = 0xffff;
+@@ -293,6 +304,13 @@ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
+         crc_match = ((crc_receive ^ 0xffff) == crc_prev2);
+       }
+       idx++;
++      // amiga-tango: more bytes than any packet holds means the receiver is running free on an idle bus. Every byte
++      // restarts the 7 us timeout, so without this the loop never ended: it froze the whole Pico (it runs in the 1 ms
++      // frame interrupt) and, once idx wrapped round, wrote below usb_rx_buffer (2026-11-07, docs/pico-usb-freeze).
++      if (idx > rx_buf_len) {
++        pio_usb_rx_runaway++;
++        return -1;
++      }
+     } else if ((pio_usb_rx->irq & IRQ_RX_COMP_MASK) != 0) {
+       // Exit since we've gotten an EOP.
+       // Timing critical: per USB specs, handshake must be sent within 2-7 bit-time strictly

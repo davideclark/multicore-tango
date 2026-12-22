@@ -1,0 +1,12 @@
+[submodule "pico/FPGA-Companion/src/u8g2"]
+	path = pico/FPGA-Companion/src/u8g2
+	url = https://github.com/olikraus/u8g2
+[submodule "pico/FPGA-Companion/src/FreeRTOS-Kernel"]
+	path = pico/FPGA-Companion/src/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
+[submodule "pico/FPGA-Companion/src/tusb_xinput"]
+	path = pico/FPGA-Companion/src/tusb_xinput
+	url = https://github.com/Ryzee119/tusb_xinput.git
+[submodule "pico/FPGA-Companion/src/rp2040/FreeRTOS-Kernel"]
+	path = pico/FPGA-Companion/src/rp2040/FreeRTOS-Kernel
+	url = https://github.com/raspberrypi/FreeRTOS-Kernel
