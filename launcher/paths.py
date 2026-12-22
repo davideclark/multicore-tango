@@ -9,6 +9,11 @@ AMIGA_REPO = os.path.join(os.path.dirname(REPO), "amiga-tango")
 AMIGA_WEB = os.path.join(AMIGA_REPO, "web")
 AMIGA_DATA = os.path.join(DATA, "amiga")
 
+ACORN_REPO = os.path.join(os.path.dirname(REPO), "acorn-tango")
+ACORN_WEB = os.path.join(ACORN_REPO, "web")
+ACORN_DATA = os.path.join(DATA, "acorn")
+COLLECTION = os.path.join(ACORN_REPO, "downloads", "sdcard", "multi_disk_image.img")     # what is on Multicore-1's card
+
 
 def amiga(rel):
     """A file of the Amiga side to read: ours if there is one, else amiga-tango's."""

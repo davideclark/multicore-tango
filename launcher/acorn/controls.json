@@ -1,0 +1,37 @@
+{
+ "atom/890": {
+  "1": {
+   "left": "39",
+   "right": "e1",
+   "cross": "e2",
+   "share": "04",
+   "triangle": "05"
+  }
+ },
+ "beeb/ARKANOID|IM1-R1": {
+  "1": {
+   "left": "1d",
+   "right": "1b",
+   "triangle": "2c",
+   "cross": "28"
+  }
+ },
+ "beeb/CHUCKIE EGG|A1-R1": {
+  "1": {
+   "ldown": "1d",
+   "lup": "04",
+   "lleft": "36",
+   "lright": "37",
+   "cross": "2c",
+   "triangle": "16"
+  }
+ },
+ "beeb/ZALAGA|A1-R1": {
+  "1": {
+   "left": "39",
+   "right": "e0",
+   "cross": "28",
+   "share": "2c"
+  }
+ }
+}

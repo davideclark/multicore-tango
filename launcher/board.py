@@ -6,6 +6,7 @@ Acorn runs only the commands in HARMLESS go through; all others, and every FTP s
 Which machine runs is asked once per telnet connection: another core restarts the Pico, which ends the connection. Each new
 connection also checks the Pico's name, so that a changed IP address can't lead to another board.
 """
+import contextlib
 import re
 import socket
 import threading
@@ -47,12 +48,13 @@ class Pico:
     """A telnet session, one command at a time. It is opened when a command needs it and closed when the request is done
     (close()) or after IDLE_CLOSE_S of silence, because the Pico serves one client only."""
 
-    def __init__(self, host, name=None, port=23):
+    def __init__(self, host, name=None, port=23, bluetooth=None):
         """name: the Pico's own host name; any other answer is refused. None: taken from host ("<name>.local")."""
         self.host, self.port = host, port
         self.name = name or (host[:-6] if host.lower().endswith(".local") else None)
         if not self.name:
             raise ValueError("which board? give its name as well as its address")
+        self.bluetooth = bluetooth          # its address, for the Acorn side (acorn/pico.py)
         self.sock = None
         self.lock = threading.RLock()
         self.last_use = time.monotonic()
@@ -232,6 +234,17 @@ class Pico:
             self._refuse(m)
 
     # ---- changing the machine
+    @contextlib.contextmanager
+    def changing(self):
+        """While the machine changes, only this thread may ask the Pico."""
+        self.switcher = threading.get_ident()
+        self.close()
+        try:
+            yield
+        finally:
+            self.seen = (None, 0.0)
+            self.switcher = None
+
     def switch(self, machine, say=lambda line: None):
         """Change to this machine and wait until the Pico, which restarts with it, says it runs. False: it did already."""
         if machine not in MACHINES:
@@ -239,8 +252,7 @@ class Pico:
         before = self.running()
         if before == machine:
             return False
-        self.switcher = threading.get_ident()
-        try:
+        with self.changing():
             say(f"> machine {machine}")
             try:
                 reply = self.command(f"machine {machine}")
@@ -264,5 +276,3 @@ class Pico:
                 except (OSError, RuntimeError) as e:
                     last = str(e)
             raise RuntimeError(f"the {MACHINES[machine]} did not start within {SWITCH_S} s: {last}")
-        finally:
-            self.switcher = None

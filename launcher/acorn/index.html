@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acorn Launcher</title>
+<style>
+  /* Look and page structure from amiga-tango's web/index.html. Server: web/server.py */
+  :root {
+    --bg: #12141a; --panel: #1c1f28; --card: #232733; --line: #343a4a;
+    --text: #e8eaf0; --dim: #9aa1b2; --accent: #ff8a3d; --accent-ink: #1a0f06;
+    --ok: #4cc38a; --bad: #ef5d5d; --warn: #e5b74a; --aga: #7aa7ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0c10; color: var(--text);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { height: 100vh; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px; background: var(--panel);
+    border-bottom: 1px solid var(--line); min-height: 56px; }
+  header h1 { font-size: 18px; margin: 0 6px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header h1.t { color: var(--text); flex: 1; min-width: 0; }
+  header .sp { flex: 1; }
+  button { font: inherit; }
+  .btn { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); font-size: 14px; white-space: nowrap; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  .btn.on { background: #2f6e4c; border-color: var(--ok); }
+  .btn.on.custom { border-color: var(--warn); }
+  .spinner { display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -4px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }   /* a title's own choice (not its default) */
+  .btn.danger { border-color: var(--bad); color: var(--bad); }
+  .btn.armed { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .back { min-width: 48px; font-size: 18px; }
+  main { flex: 1; overflow-y: auto; padding: 10px; }
+  footer { display: flex; gap: 10px; align-items: center; padding: 8px; background: var(--panel);
+    border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+  #dot.ok { background: var(--ok); } #dot.bad { background: var(--bad); }
+  #status { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note { color: var(--dim); font-size: 13px; }
+  .empty { color: var(--dim); padding: 24px; text-align: center; }
+
+  /* landing */
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; height: 100%; }
+  .tile { border-radius: 18px; border: 3px solid var(--text); padding: 22px; display: flex; flex-direction: column;
+    justify-content: center; gap: 8px; cursor: pointer; min-height: 140px; }
+  .tile b { font-size: 32px; } .tile span { font-size: 15px; }
+  .tile:nth-child(1) { background: #0055aa; } .tile:nth-child(2) { background: #ff8800; color: #1a0f06; border-color: #1a0f06; }
+  .tile:nth-child(3) { background: #8844cc; } .tile:nth-child(4) { background: #229955; }
+
+  /* a section's list */
+  #search { flex: 1; min-width: 0; max-width: 360px; font-size: 15px; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .letters { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; background: var(--panel);
+    border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .letters button { flex: 0 0 auto; min-width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .letters button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .letters button.star { color: #ffcc33; } .letters button.star.on { color: var(--accent-ink); }
+  .badge.fav { color: #ffcc33; border-color: #ffcc33; } .btn.fav { color: #ffcc33; border-color: #ffcc33; }
+  .letters button.tick { color: #5fd38d; } .letters button.tick.on { color: var(--accent-ink); }
+  .badge.ok { color: #5fd38d; border-color: #5fd38d; } .btn.ok { color: #5fd38d; border-color: #5fd38d; }
+  .btn.busy { opacity: .6; }   /* sent, the Pico not answered yet */
+  .grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-content: start; }
+  .row { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex;
+    gap: 10px; align-items: center; cursor: pointer; min-height: 68px; }
+  .row:hover { border-color: var(--accent); }
+  .row.off { opacity: .55; }
+  .ico { flex: 0 0 auto; width: 72px; height: 58px; border-radius: 6px; object-fit: cover; background: var(--panel);
+    display: flex; align-items: center; justify-content: center; font: 700 15px/1 ui-monospace, Consolas, monospace; color: var(--dim); }
+  .ico.bbc { background: #2b2b2b; color: #f2e6c8; box-shadow: inset 0 -8px 0 #d23b2e; }
+  .ico.atom { background: #efe9dc; color: #2d2a26; box-shadow: inset 0 -8px 0 #3b5f9a; }
+  .ico.elk { background: #e8dfc4; color: #3a3426; box-shadow: inset 0 -8px 0 #4a9a5b; }
+  .row .t { font-weight: 600; overflow-wrap: anywhere; }
+  .row .s { font-size: 12px; color: var(--dim); }
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .badge.aga { color: var(--aga); border-color: var(--aga); } .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.bad { color: var(--bad); border-color: var(--bad); } .badge.added { color: var(--ok); border-color: var(--ok); }
+
+  /* a title's page */
+  .detail { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .top { display: flex; gap: 16px; align-items: flex-start; }
+  .top { flex-wrap: wrap; } .top > div { flex: 1 1 260px; min-width: 0; }
+  .top figure { margin: 0; flex: 0 0 auto; width: min(400px, 100%); } figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  .desc.long { max-height: 340px; overflow-y: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .desc + .note { margin-top: 8px; } .desc ~ .acts { margin-top: 18px; } .note a { color: var(--accent); }
+  .top img.cover { width: 100%; max-height: 330px; display: block; object-fit: contain; border-radius: 8px; flex: 0 0 auto; background: var(--panel); }
+  .facts { color: var(--dim); font-size: 14px; display: grid; gap: 2px; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { min-height: 36px; padding: 0 10px; font-size: 13px; border: 0; border-right: 1px solid var(--line);
+    background: var(--panel); color: var(--dim); cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.cur { background: #3a4152; color: var(--text); font-weight: 600; }
+  .seg button.cur.custom { background: var(--warn); color: #1a1400; }
+  img.shot { width: 100%; image-rendering: pixelated; border-radius: 8px; border: 1px solid var(--line); }
+  .desc { white-space: pre-line; }
+  .links { display: flex; gap: 6px; flex-wrap: wrap; }
+  .links a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); text-decoration: none; font-size: 13px; }
+  h3 { margin: 4px 0 6px; font-size: 13px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+  /* the overlay while a command runs, the log, a toast */
+  #overlay { display: none; position: absolute; inset: 0; background: rgba(0,0,0,.55); z-index: 20; align-items: center; justify-content: center; }
+  #overlay.open { display: flex; }
+  #overlay .box { background: var(--panel); border: 2px solid var(--accent); border-radius: 14px; padding: 18px; width: min(640px, 92%); }
+  #overlay h2 { margin: 0 0 6px; color: var(--accent); font-size: 18px; }
+  #overlay pre { max-height: 40vh; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--dim); white-space: pre-wrap; }
+  #log { display: none; position: absolute; left: 8px; right: 8px; bottom: 60px; max-height: 45%; z-index: 15;
+    overflow: auto; background: #000; color: #b8f5c8; font: 12px/1.4 ui-monospace, Consolas, monospace;
+    padding: 8px; border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; }
+  #log.open { display: block; }
+  #toast { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink);
+    padding: 10px 18px; border-radius: 10px; font-weight: 700; z-index: 30; display: none; }
+  .pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+  .pin { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  .pin .n { font-weight: 600; font-size: 14px; } .pin .v { color: var(--dim); font-size: 13px; }
+  .pin.mapped .v { color: var(--accent); font-weight: 600; } .pin.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .keys { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+  .krow { display: flex; flex-wrap: wrap; gap: 5px; }
+  .key { min-width: 42px; height: 40px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 13px; }
+  .key.w2 { min-width: 70px; } .key.w3 { min-width: 100px; } .key.sp { min-width: 260px; }
+  .key.cur { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; } .key.joy { border-color: var(--accent); }
+  .btn.on { background: var(--accent); color: var(--accent-ink); }
+  .seg { width: fit-content; max-width: 100%; }
+  @media (max-width: 640px) {
+    header { flex-wrap: wrap; } header .sp { display: none; } header #search { flex: 1 1 100%; max-width: none; order: 3; }
+    header h1.t { flex: 1 1 0; } .tiles { gap: 10px; } .tile { padding: 14px; min-width: 0; } .tile b { font-size: 21px; overflow-wrap: anywhere; }
+    footer .btn { padding: 0 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr"></header>
+  <div id="sub"></div>
+  <main id="main"><div class="empty">Loading…</div></main>
+  <footer>
+    <span id="dot"></span><span id="status">Connecting to the board…</span>
+    <button class="btn" id="joybtn" title="On the BBC Micro or Master: shows on its screen what it sees of the joystick">Test joystick</button>
+    <button class="btn" id="breakbtn" title="The Break key">Break</button>
+    <button class="btn" id="resetbtn" title="Back to the machine's start message (Beeb and Master: with fresh ROMs)">Reset Acorn</button>
+    <button class="btn" id="logbtn">Log</button>
+  </footer>
+  <pre id="log"></pre>
+  <div id="overlay"><div class="box"><h2 id="ovh"></h2><div id="ovs" class="note"></div><pre id="ovlog"></pre>
+    <div style="text-align:right"><button class="btn" id="ovclose">Close</button></div></div></div>
+  <div id="toast"></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NL = String.fromCharCode(10);
+const MAX_ROWS = 400;
+const MACHINES = { beeb: "BBC Micro", master: "Master", electron: "Electron", atom: "Atom" };
+// search-key-begin: title search, the same on every launcher (tools/search_cases.json; tested by tools/test_search_js.js)
+function searchKey(s) {
+  let words = ((s || "").replace(/&/g, " and ").toLowerCase().match(/[a-z0-9]+/g)) || [];
+  if (words.length > 1 && words[0] === "the") words = words.slice(1);
+  if (words.length > 1 && words[words.length - 1] === "the") words = words.slice(0, -1);
+  const roman = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
+  return words.map(w => roman[w] || w).join("");
+}
+function searchMatches(title, queryKey) { return !queryKey || searchKey(title).includes(queryKey); }
+// search-key-end
+
+let lib = null, favs = new Set(), tested = {}, state = {}, busy = false;   // tested: title -> day it was found to work
+let view = { name: "landing" }, stack = [];   // the page shown and where Back goes
+
+// ---------------------------------------------------------------- talking to the server
+async function api(path, body) {
+  const r = await fetch("/acorn" + path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+function log(lines) { const el = $("#log"); el.textContent += lines.join(NL) + NL; el.scrollTop = el.scrollHeight; }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", 2500); }
+function setStatus(t, cls) { $("#status").textContent = t; $("#dot").className = cls; }
+
+// a command with the overlay
+async function run(heading, path, body) {
+  if (busy) return;
+  busy = true;
+  document.activeElement?.blur();     // or Space and Enter on the PC's keyboard would press the same button again, in the middle of a game
+  $("#ovh").innerHTML = `<span class="spinner"></span>${esc(heading)}…`; $("#ovs").textContent = ""; $("#ovlog").textContent = "";
+  $("#ovclose").style.display = "none"; $("#overlay").classList.add("open");
+  const slow = setTimeout(() => { $("#ovs").textContent = "Finding the board over Bluetooth, or changing the machine, can take 20 seconds."; }, 5000);
+  try {
+    const r = await api(path, body);
+    log([`# ${heading}`, ...(r.log || [])]);
+    $("#ovlog").textContent = (r.log || []).join(NL);
+    $("#ovh").textContent = heading + (r.ok ? ": done" : ": failed");
+    if (r.ok) setTimeout(() => $("#overlay").classList.remove("open"), 900); else $("#ovclose").style.display = "";
+    return r;
+  } catch (e) {
+    $("#ovh").textContent = heading + ": " + e; $("#ovclose").style.display = "";
+  } finally { busy = false; clearTimeout(slow); $("#ovs").textContent = ""; refreshState(false); }
+}
+$("#ovclose").onclick = () => $("#overlay").classList.remove("open");
+$("#logbtn").onclick = () => $("#log").classList.toggle("open");
+$("#joybtn").onclick = () => run("Test joystick", "/api/joystick", {});
+$("#breakbtn").onclick = () => run("Break", "/api/reset", { how: "break" });
+$("#resetbtn").onclick = () => run("Reset", "/api/reset", { how: "ctrl" });
+
+// connect: ask the board itself (when the page is opened); else only what the server knows, so Bluetooth can rest
+async function refreshState(connect) {
+  try {
+    const before = state.machine;
+    state = await api("/api/state" + (connect ? "?connect=1" : ""));
+    if (state.busy) setStatus(`${state.system} is busy…`, "");
+    else if (state.error) setStatus(state.error, "bad");
+    else if (state.machine === "amiga") setStatus("The Amiga is running. Play switches the board to the game's machine.", "ok");
+    else if (state.machine) setStatus(`${state.system} · ${MACHINES[state.machine] || state.machine} · Pico ${state.firmware}${state.connected ? "" : " · Bluetooth resting"}`, "ok");
+    else setStatus(`${state.system} not asked yet`, "");
+    if (state.machine !== before && view.name === "landing") render();
+  } catch (e) { setStatus(`The launcher on the PC doesn't answer: ${e}`, "bad"); }
+}
+
+// ---------------------------------------------------------------- navigation
+function go(name, args = {}) { view.scroll = $("#main").scrollTop; stack.push(view); view = { name, ...args }; return render(); }
+async function back() { view = stack.pop() || { name: "landing" }; await render(); $("#main").scrollTop = view.scroll || 0; }
+function header(title, right = "", sub = "") {
+  $("#hdr").innerHTML = (view.name === "landing" ? `<a class="btn back" href="/" title="All systems" style="text-decoration:none">&lt;</a>` : `<button class="btn back" data-a="back" title="Back">&lt;</button>`) +
+    `<h1 class="${view.name === "landing" ? "" : "t"}">${esc(title)}</h1>` + right;
+  $("#sub").innerHTML = sub;
+}
+const section = (id) => lib.sections.find(s => s.id === id);
+function render() {
+  const typing = document.activeElement?.id === "search";
+  $("#main").scrollTop = 0;
+  const r = PAGES[view.name]();
+  if (typing && $("#search")) caret();
+  return r;
+}
+function caret() { const i = $("#search"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+// a search finds titles, and disks by their number too
+const found = (t, q) => searchMatches(t.title, q) || (t.section === "disks" && String(t.disk) === view.q.trim());
+function rows(shown, empty) {
+  const total = shown.length;
+  return total ? `<div class="grid">${shown.slice(0, MAX_ROWS).map(rowHtml).join("")}</div>` +
+    (total > MAX_ROWS ? `<div class="empty">${total - MAX_ROWS} more: search to narrow it</div>` : "") : `<div class="empty">${empty}</div>`;
+}
+function rowHtml(t) {
+  const cls = { beeb: "bbc", electron: "elk", atom: "atom" }[t.section] || "", b = [];
+  if (favs.has(t.id)) b.push('<span class="badge fav">★</span>');
+  if (tested[t.id]) b.push(`<span class="badge ok" title="Works on the board (${esc(tested[t.id])})">✓ tested</span>`);
+  if (t.note) b.push(`<span class="badge warn" title="${esc(t.note)}">note</span>`);
+  if (t.added) b.push('<span class="badge added" title="Put in with Add disk">added</span>');
+  const sub = ["disks", "more"].includes(t.section) ? `Disk ${t.disk}` : t.publisher;
+  return `<div class="row" data-a="open" data-k="${esc(t.id)}">${t.pic ? `<img class="ico" src="${esc(t.pic)}" alt="" loading="lazy">` :
+    `<div class="ico ${cls}">${esc(t.section === "disks" ? t.disk : t.title.slice(0, 2).toUpperCase())}</div>`}
+    <div style="min-width:0"><div class="t">${esc(t.title)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}
+    ${b.length ? `<div class="badges">${b.join("")}</div>` : ""}</div></div>`;
+}
+
+// ---------------------------------------------------------------- the pages
+const PAGES = {
+  landing() {
+    const q = searchKey(view.q);
+    header("ACORN LAUNCHER", `<input id="search" type="search" placeholder="Search all titles" value="${esc(view.q || "")}"><span class="sp"></span>
+      <button class="btn" data-a="adddisk" title="Put an .ssd or .dsd disk image into BEEB.MMB on the card, over WiFi">Add disk</button>
+      <div class="seg" title="The machine that runs now. Press another to change to it">${Object.entries(MACHINES).map(([m, n]) =>
+        `<button data-a="machine" data-m="${m}" class="${m === state.machine ? "cur" : ""}">${n}</button>`).join("")}</div>`);
+    $("#main").innerHTML = q ? rows(lib.sections.flatMap(s => s.titles.filter(t => found(t, q))), "Nothing matches") :
+      `<div class="tiles">${lib.sections.map(s => `<div class="tile" data-a="section" data-s="${s.id}">
+        <b>${esc(s.name)}</b><span>${s.titles.length} entries</span></div>`).join("")}</div>`;
+    $("#search").oninput = (e) => { view.q = e.target.value; render(); };
+  },
+
+  // a disk image into BEEB.MMB: on the card over WiFi, and in the PC's copy (adddisk.py)
+  adddisk() {
+    const d = view.d || {};
+    header("Add a disk");
+    const where = d.preview?.ok ? d.preview.slots.map(x => `disk ${x.n}: ${x.name}`).join(", ") : "";
+    $("#main").innerHTML = `<div class="detail">
+      <div class="note">An .ssd (one side) or .dsd (two sides) goes into free slots of BEEB.MMB on the board's card, over WiFi, and into this PC's
+        copy. The machine is held while the card is written and starts afresh a few seconds later. The new disk shows under More and Disks
+        here, and in the on-screen menu's Disks.</div>
+      <div class="acts"><button class="btn primary" data-a="diskpick">${d.file ? "Another file" : "Choose a file"}</button>
+        ${d.file ? `<span style="align-self:center">${esc(d.file)} (${Math.round(d.size / 1024)} KB)</span>` : ""}</div>
+      ${d.file ? `<div><h3>Name in the collection</h3><input id="diskname" maxlength="12" value="${esc(d.name ?? "")}"
+          placeholder="${esc(d.preview?.name || "")}" style="font-size:15px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);width:16em">
+          <div class="note">At most 12 letters${d.file.toLowerCase().endsWith(".dsd") ? " (11 for a two-sided disk: 0 and 1 are added)" : ""}; empty: the disk's own title.</div></div>
+        <div><h3>Machine</h3><div class="seg" style="display:inline-flex">
+          <button data-a="diskmachine" data-e="0" class="${d.electron ? "" : "cur"}">BBC Micro / Master</button>
+          <button data-a="diskmachine" data-e="1" class="${d.electron ? "cur" : ""}">Electron</button></div></div>
+        <div class="${d.preview?.ok ? "" : "badge warn"}" style="white-space:normal">${d.preview ? (d.preview.ok ? "Goes in as " + esc(where) : esc((d.preview.log || []).join(" "))) : ""}</div>
+        <div class="acts"><button class="btn primary" data-a="diskadd"${d.preview?.ok ? "" : " disabled"}>Add to the card</button></div>` : ""}
+    </div>`;
+    const n = $("#diskname");
+    if (n) n.onchange = () => { d.name = n.value; diskPreview(); };
+  },
+
+  list() {
+    // the star and the tick are filters over the letters: on, only favourites / tested titles, and only the letters that have some
+    const s = section(view.s), q = searchKey(view.q);
+    const pool = s.titles.filter(t => (!view.fav || favs.has(t.id)) && (!view.tested || tested[t.id]));
+    const of = (t) => s.id === "disks" ? String(Math.floor(t.disk / 100) * 100) : t.folder;
+    const letters = [...new Set(pool.map(of))];
+    if (!letters.includes(view.letter)) view.letter = letters.includes("A") ? "A" : letters[0];
+    header(s.name, `<input id="search" type="search" placeholder="Search ${esc(s.name.toLowerCase())}" value="${esc(view.q || "")}">`,
+      `<nav class="letters"><button data-a="favmode" class="star${view.fav ? " on" : ""}" title="Favourites only">★</button><button data-a="testmode" class="tick${view.tested ? " on" : ""}" title="Tested titles only">✓</button>${letters.map(l =>
+        `<button data-a="letter" data-l="${esc(l)}" class="${!q && l === view.letter ? "on" : ""}">${esc(l)}</button>`).join("")}</nav>`);
+    $("#main").innerHTML = rows(pool.filter(t => q ? found(t, q) : of(t) === view.letter),
+      q ? "Nothing matches" : view.fav || view.tested ? `No ${[view.fav && "favourites", view.tested && "tested titles"].filter(Boolean).join(" that are also ")} here yet` : "Nothing here yet");
+    $("#search").oninput = (e) => { view.q = e.target.value; render(); };
+  },
+
+  async title() {
+    const k = view.k, t = await api(`/api/title?id=${encodeURIComponent(k)}`);
+    if (view.k !== k) return;                  // left the page meanwhile
+    if (t.error) { header("Not found"); $("#main").innerHTML = `<div class="empty">${esc(t.error)}</div>`; return; }
+    view.t = t;
+    header(t.title);
+    const game = !!t.program, fav = favs.has(t.id), ok = tested[t.id];
+    const facts = [["Publisher", t.publisher], ["Kind", t.genre], ["Collection", (t.collections || []).join(", ")], ["Disk", t.disk != null ? `${t.disk} (${t.disk_name})` : ""],
+      ["Second side", t.second != null ? `disk ${t.second}, in drive 2` : ""], ["First side", t.first != null ? `disk ${t.first}, in drive 0` : ""],
+      ["Program", t.disk != null ? t.program : ""]].filter(([, v]) => v).map(([n, v]) => `<div>${n}: ${esc(v)}</div>`).join("");
+    const notes = [t.note, !game && !t.starts ? "This disk doesn't start by itself: pick a program below." : ""].filter(Boolean);
+    // a fetched picture of an Electron title is of the BBC game of the same name
+    const caption = t.pic && !t.pic_own && (t.section === "electron" || t.machine_default === "electron") ? "Picture: BBC Micro version" : "";
+    $("#main").innerHTML = `<div class="detail">
+      <div class="top">${t.pic ? `<figure><img class="cover" src="${esc(t.pic)}" alt="">${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>` : ""}
+       <div><div class="facts">${facts}</div>
+        ${notes.map(n => `<div class="badge warn" style="display:inline-block;margin-top:6px;white-space:normal">${esc(n)}</div>`).join("")}
+        <div class="acts" style="margin-top:12px">
+          <button class="btn primary" data-a="play">${game || t.starts ? "Play" : "Insert and list"}</button>
+          ${game && t.starts ? `<button class="btn" data-a="playdisk" title="Start the disk itself">Disk's own menu</button>` : ""}
+          <button class="btn" data-a="controls" title="What the controller's buttons do in this title">Controls${Object.keys(t.controls).length ? " ✓" : ""}</button>
+          <button class="btn${fav ? " fav" : ""}" data-a="fav">${fav ? "★ Favourite" : "☆ Favourite"}</button>
+          <button class="btn${ok ? " ok" : ""}" data-a="tested" title="${ok ? `Marked as working on the board on ${esc(ok)}: press to take it off` : "Mark it as working on the board"}">${ok ? "✓ Tested" : "Mark tested"}</button>
+        </div></div></div>
+      <div><h3>How to start and play</h3>${view.edit ?
+        `<textarea id="note" rows="4" maxlength="2000" style="width:100%" placeholder="For example: press Space, then J, then fire">${esc(t.howto)}</textarea>
+         <div class="acts" style="margin-top:8px"><button class="btn primary" data-a="notesave">Save note</button><button class="btn" data-a="noteedit">Cancel</button></div>` :
+        `${t.howto ? `<div class="desc" style="margin-bottom:8px">${esc(t.howto)}</div>` : ""}<button class="btn" data-a="noteedit">${t.howto ? "Edit note" : "Add note"}</button>`}</div>
+      <div><h3>About</h3>${view.editAbout ?
+        `<textarea id="about" rows="7" maxlength="4000" style="width:100%" placeholder="What kind of game is it?">${esc(t.about)}</textarea>
+         <div class="acts" style="margin-top:8px"><button class="btn primary" data-a="aboutsave">Save description</button><button class="btn" data-a="aboutedit">Cancel</button></div>` :
+        `${t.about ? `<div class="desc">${esc(t.about)}</div>` : ""}
+         ${t.about_url ? `<div class="note">From <a href="${esc(t.about_url)}" target="_blank" rel="noopener">${esc(t.about_page)}</a> on Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</div>` : ""}
+         <div class="acts"><button class="btn" data-a="aboutedit">${t.about ? "Edit description" : "Add description"}</button>
+           <button class="btn" data-a="picpick">${t.pic ? "Change picture" : "Add picture"}</button>
+           ${t.pic ? `<button class="btn" data-a="picnone" title="When it shows another game">Remove picture</button>` : ""}
+           ${t.pic_own && t.pic_fetched ? `<button class="btn" data-a="picback">Original picture</button>` : ""}</div>`}</div>
+      ${t.instructions ? `<div><h3>Instructions from the disk</h3><div class="desc long">${esc(t.instructions)}</div></div>` : ""}
+      ${t.disk == null ? "" : `<div><h3>Machine</h3><div class="seg">${["beeb", "master", "electron"].map(m =>
+        `<button data-a="choose" data-m="${m}" class="${m === t.machine_now ? "cur" + (m !== t.machine_default ? " custom" : "") : ""}">${MACHINES[m]}</button>`).join("")}</div></div>`}
+      ${t.others.length ? `<div><h3>Also on this disk</h3><div class="links">${t.others.map(o =>
+        `<a href="#" data-a="open" data-k="${esc(o.id)}">${esc(o.title)}</a>`).join("")}</div></div>` : ""}
+      ${t.disk == null ? "" : `<div><h3>Programs on the disk</h3><div class="links">${t.files.filter(f => f.runs).map(f =>
+        `<a href="#" data-a="runfile" data-f="${esc(f.name)}" title="${f.how === "chain" ? "BASIC" : "Machine code"}, ${f.size} bytes">${esc(f.name.replace(/^\$\./, ""))}</a>`).join("") || '<span class="note">none</span>'}</div></div>`}
+    </div>`;
+  },
+
+  // what the controller's buttons do in this title; the server keeps it and sends it to the Pico with Play
+  async controls() {
+    const t = await api(`/api/title?id=${encodeURIComponent(view.k)}`);
+    if (view.name !== "controls") return;
+    view.t = t; view.player = view.player || "1";
+    header(`Controls: ${t.title}`, `<span class="sp"></span>` + ["1", "2"].map(p =>
+      `<button class="btn${p === view.player ? " on" : ""}" data-a="ctlplayer" data-p="${p}">Controller ${p}</button>`).join(""));
+    const map = t.controls[view.player] || {}, sel = view.sel, keys = ACORN_KEYS[t.machine_now];
+    const name = (v) => (JOY_ACTIONS.find(a => a[0] === v) || [])[1] || "key " + ((keys.flat().find(k => k[0] === v) || [])[1] || `${v}, not on this machine`);
+    const apart = Object.keys(STICK).some(i => map[i]);
+    const pins = PAD_INPUTS.map(([id, n]) => `<div class="pin${map[id] ? " mapped" : ""}${sel === id ? " sel" : ""}" data-a="ctlpick" data-i="${id}">
+      <span class="n">${esc(n)}</span><span class="v">${esc(map[id] ? name(map[id]) : !apart && id in STICK ? "as the D-pad" : PAD_DEFAULTS[id] || "nothing")}</span></div>`).join("");
+    const button = ([v, n, w], joy) => `<button class="key${w ? " " + w : ""}${joy ? " joy" : ""}${map[sel] === v ? " cur" : ""}" data-a="ctlset" data-v="${v}">${esc(n)}</button>`;
+    const picker = sel ? `<h3 style="margin-top:14px">${esc(PAD_INPUTS.find(x => x[0] === sel)[1])}: choose a key of the ${MACHINES[t.machine_now]} or a joystick action</h3>
+      <div class="krow">${JOY_ACTIONS.map(a => button([...a, "w2"], true)).join("")}
+        <button class="btn" data-a="ctlset" data-v=""${map[sel] ? "" : " disabled"}>Clear (back to ${esc(PAD_DEFAULTS[sel] || "nothing")})</button></div>
+      <div class="keys">${keys.map(row => `<div class="krow">${row.map(k => button(k)).join("")}</div>`).join("")}</div>` :
+      `<div class="note">Press a button here to map it to a key or a joystick action.</div>`;
+    $("#main").innerHTML = `<div class="detail" style="max-width:1000px">
+      <div class="note">${t.live ? "This game was started last: changes work straight away." : "Saved for this game: they work the next time you Play it."}
+        Until a left-stick direction is mapped, the D-pad's mappings work from the stick too.</div>
+      <div class="pins">${pins}</div>${picker}
+      <div class="acts" style="margin-top:12px"><button class="btn" data-a="ctlsend" title="After a power-off, without starting the game again">Send to the controller now</button>
+        <button class="btn" data-a="ctlclear"${Object.keys(t.controls).length ? "" : " disabled"}>Clear all (both controllers)</button></div></div>`;
+  },
+};
+
+// the controller's inputs (the Pico's names, PS4 labels) and what one does that isn't mapped
+const PAD_INPUTS = [["up", "D-pad up"], ["down", "D-pad down"], ["left", "D-pad left"], ["right", "D-pad right"],
+  ["lup", "Stick up"], ["ldown", "Stick down"], ["lleft", "Stick left"], ["lright", "Stick right"], ["cross", "Cross ✕"],
+  ["circle", "Circle ○"], ["square", "Square □"], ["triangle", "Triangle △"], ["l1", "L1"], ["r1", "R1"], ["l2", "L2"],
+  ["r2", "R2"], ["l3", "L3 (stick)"], ["r3", "R3 (stick)"], ["share", "Share"]];
+const PAD_DEFAULTS = { up: "joystick up", down: "joystick down", left: "joystick left", right: "joystick right",
+  lup: "joystick up", ldown: "joystick down", lleft: "joystick left", lright: "joystick right", cross: "fire" };
+const STICK = { lup: 1, ldown: 1, lleft: 1, lright: 1 };
+const JOY_ACTIONS = [["up", "Joy ↑"], ["down", "Joy ↓"], ["left", "Joy ←"], ["right", "Joy →"], ["fire", "Fire"]];
+// each machine's keyboard as USB usage codes, at the places its core has the keys (as in pico.py)
+const hex = (n) => n.toString(16).padStart(2, "0");
+const letters = (s) => [...s].map(c => [hex(4 + c.charCodeAt(0) - 65), c]);
+const DIGITS = [..."1234567890"].map((c, i) => [hex(0x1e + i), c]);
+const BBC_KEYS = [
+  [..."0123456789"].map((c, i) => [hex(i ? 0x39 + i : 0x43), "f" + c]),
+  [["29", "Escape", "w2"], ...DIGITS, ["2d", "-"], ["2e", "^"], ["64", "\\"], ["50", "←"], ["4f", "→"]],
+  [["2b", "Tab", "w2"], ...letters("QWERTYUIOP"), ["35", "@"], ["2f", "["], ["31", "_"], ["52", "↑"], ["51", "↓"]],
+  [["39", "Caps Lock", "w2"], ["e0", "Ctrl", "w2"], ...letters("ASDFGHJKL"), ["33", ";"], ["34", ":"], ["30", "]"], ["28", "Return", "w2"]],
+  [["e2", "Shift Lock", "w2"], ["e1", "Shift", "w2"], ...letters("ZXCVBNM"), ["36", ","], ["37", "."], ["38", "/"], ["2a", "Delete", "w2"], ["4d", "Copy", "w2"]],
+  [["2c", "Space", "sp"]]];
+const ACORN_KEYS = { beeb: BBC_KEYS, master: BBC_KEYS,
+  electron: [
+    [["29", "Escape", "w2"], ...DIGITS, ["2d", "-"], ["50", "←"], ["4f", "→"]],
+    [...letters("QWERTYUIOP"), ["52", "↑"], ["51", "↓"], ["4d", "Copy", "w2"]],
+    [["39", "Caps Lk/Func", "w3"], ["e0", "Ctrl", "w2"], ...letters("ASDFGHJKL"), ["33", ";"], ["34", ":"], ["28", "Return", "w2"]],
+    [["e1", "Shift", "w2"], ...letters("ZXCVBNM"), ["36", ","], ["37", "."], ["38", "/"], ["2a", "Delete", "w2"]],
+    [["2c", "Space", "sp"]]],
+  atom: [
+    [["29", "Esc", "w2"], ...DIGITS, ["2d", "-"], ["34", ":"], ["2b", "^"], ["4d", "Copy", "w2"]],
+    [["4f", "↔"], ["52", "↕"], ...letters("QWERTYUIOP"), ["2e", "@"], ["31", "\\"], ["2a", "Delete", "w2"]],
+    [["e0", "Ctrl", "w2"], ...letters("ASDFGHJKL"), ["33", ";"], ["2f", "["], ["30", "]"], ["28", "Return", "w2"]],
+    [["39", "Lock", "w2"], ["e1", "Shift", "w2"], ...letters("ZXCVBNM"), ["36", ","], ["37", "."], ["38", "/"], ["e2", "Rept", "w2"]],
+    [["2c", "Space", "sp"]]] };
+
+// Add disk: the file as base64, then what would happen
+function pickDisk() {
+  const i = document.createElement("input"); i.type = "file"; i.accept = ".ssd,.dsd";
+  i.onchange = () => {
+    const f = i.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      view.d = { file: f.name, size: f.size, data: r.result.split(",")[1], electron: /elk|electron/i.test(f.name), name: "" };
+      diskPreview();
+    };
+    r.readAsDataURL(f);
+  };
+  i.click();
+}
+async function diskPreview() {
+  const d = view.d;
+  d.preview = await api("/api/disk/preview", { file: d.file, data: d.data, electron: d.electron, name: d.name });
+  if (view.name === "adddisk") render();
+}
+
+// the user's own picture, made small here: at most 640 pixels
+function pickPicture(t) {
+  const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
+  i.onchange = async () => {
+    try {
+      const b = await createImageBitmap(i.files[0]), k = Math.min(1, 640 / Math.max(b.width, b.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
+      c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+      await setPicture(t, c.toDataURL("image/webp", 0.85), "Picture saved");
+    } catch (e) { toast("That file can't be read as a picture"); }
+  };
+  i.click();
+}
+async function setPicture(t, data, done) {
+  const r = await api("/api/picture", { id: t.id, data });
+  if (!r.ok) return toast("Not saved: " + (r.log || []).join(" "));
+  for (const s of lib.sections) for (const x of s.titles) if (x.id === t.id) x.pic = r.pic;
+  toast(done);
+  if (view.name === "title" && view.k === t.id) render();
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]");
+  if (!b) return;
+  if (b.tagName === "A") e.preventDefault();
+  const a = b.dataset.a, t = view.t;
+  if (a === "back") return back();
+  if (a === "section") return go("list", { s: b.dataset.s });
+  if (a === "letter") { view.letter = b.dataset.l; view.q = ""; return render(); }
+  if (a === "favmode") { view.fav = !view.fav; return render(); }
+  if (a === "testmode") { view.tested = !view.tested; return render(); }
+  if (a === "open") return go("title", { k: b.dataset.k });
+  if (a === "machine") return run(`Start the ${MACHINES[b.dataset.m]}`, "/api/machine", { machine: b.dataset.m });
+  if (a === "play") return run(`Play ${t.title}`, "/api/play", { id: t.id });
+  if (a === "playdisk") return run(`Start disk ${t.disk_name}`, "/api/play", { id: t.id, mode: "disk" });
+  if (a === "runfile") return run(`Run ${b.dataset.f}`, "/api/play", { id: t.id, file: b.dataset.f });
+  if (a === "choose") { await api("/api/choose", { id: t.id, machine: b.dataset.m }); return render(); }
+  if (a === "controls") return go("controls", { k: t.id });
+  if (a === "ctlplayer") { view.player = b.dataset.p; view.sel = null; return render(); }
+  if (a === "ctlpick") { view.sel = view.sel === b.dataset.i ? null : b.dataset.i; return render(); }
+  if (a === "ctlsend") return run("Send the controls", "/api/controls/send", { id: t.id });
+  if (a === "ctlset" || a === "ctlclear") {
+    const r = await api("/api/control", a === "ctlclear" ? { id: t.id } : { id: t.id, player: view.player, input: view.sel, target: b.dataset.v || null });
+    log([`# Controls: ${t.title}`, ...(r.log || [])]);
+    if (!r.ok) toast((r.log || ["not saved"]).slice(-1)[0]);
+    view.sel = null;
+    return render();
+  }
+  if (a === "noteedit") { view.edit = !view.edit; await render(); $("#note")?.focus(); return; }
+  if (a === "notesave") {
+    const r = await api("/api/note", { id: t.id, text: $("#note").value });
+    if (r.ok) { view.edit = false; render(); }
+    return toast(r.ok ? "Note saved" : "Not saved: " + (r.log || []).join(" "));
+  }
+  if (a === "adddisk") return toast("Not in this launcher yet");
+  if (a === "diskpick") return pickDisk();
+  if (a === "diskmachine") { view.d.electron = b.dataset.e === "1"; return diskPreview(); }
+  if (a === "diskadd") {
+    const d = view.d, name = $("#diskname")?.value ?? d.name;
+    const r = await run(`Add ${d.file}`, "/api/disk/add", { file: d.file, data: d.data, electron: d.electron, name });
+    if (r?.ok && r.added?.length) {
+      lib = await api("/api/sections");
+      view.d = null;
+      stack.pop();                       // Back from the new disk goes to the start, not to this form
+      view = { name: "landing" };
+      return go("title", { k: r.added[0].id });
+    }
+    return;
+  }
+  if (a === "picpick") return pickPicture(t);
+  if (a === "picnone") return setPicture(t, "", "Picture removed");
+  if (a === "picback") return setPicture(t, null, "Original picture is back");
+  if (a === "aboutedit") { view.editAbout = !view.editAbout; await render(); $("#about")?.focus(); return; }
+  if (a === "aboutsave") {
+    const r = await api("/api/about", { id: t.id, text: $("#about").value });
+    if (r.ok) { view.editAbout = false; render(); }
+    return toast(r.ok ? "Description saved" : "Not saved: " + (r.log || []).join(" "));
+  }
+  if (a === "tested") {
+    const on = !tested[t.id], r = await api("/api/tested", { id: t.id, on });
+    if (r.ok) { tested = r.tested; render(); }
+    return toast(r.ok ? (on ? "Marked as tested" : "No longer marked as tested") : "Not changed: " + (r.log || []).join(" "));
+  }
+  if (a === "fav") {
+    const on = !favs.has(t.id), r = await api("/api/fav", { id: t.id, on });
+    if (r.ok) { favs = new Set(r.favourites); render(); }
+    toast(r.ok ? (on ? "Added to favourites" : "Taken out of favourites") : "Not changed: " + (r.log || []).join(" "));
+  }
+});
+
+(async () => {
+  lib = await api("/api/sections");
+  favs = new Set(lib.favourites);
+  tested = lib.tested || {};
+  render();
+  refreshState(true);
+  setInterval(() => { if (!busy) refreshState(false); }, 10000);
+})();
+</script>
+</body>
+</html>

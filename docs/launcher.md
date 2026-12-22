@@ -1,10 +1,13 @@
 # Multicore launcher: what is decided
 
-**Status 2026-12-22: the user approved the plan ("no are-you-sure message"). Step 1 (landing page, guard, Amiga side) is built; 12 tests pass against a pretended Pico, and lists, state and
-pictures were checked on Multicore-1. Play and the switch from an Acorn haven't been tried on the board yet.** Start it: `python -m launcher` in the repo's folder, http://localhost:8090/.
-Test: `python -m launcher.test_launcher` (12 s).
+**Status 2026-12-22:** the user approved the plan ("no are-you-sure message"). Start it: `python -m launcher` in the repo's folder, http://localhost:8090/. Test: `python -m launcher.test_launcher` (20 s,
+against a pretended Pico over WiFi and Bluetooth).
 
-Still missing on the Amiga side: Add title, Edit, Remove and Revert pictures (amiga-tango's `addtitle.py` and the tools it starts write into that repo's folders).
+- **Step 1 (landing page, guard, Amiga side): done, tried by the user on Multicore-1:** floppy and WHDLoad games start, the Atom doesn't restart with the Amiga page open, Play switches from the Atom.
+- **Step 2 (Acorn side): built, tests pass; the user hasn't tried it yet.** It types over Bluetooth; keys are refused while the Amiga runs.
+- **Still missing:** Add title, Edit, Remove, Revert pictures (Amiga) and Add disk (Acorn). The old code for them writes into the old repos' folders.
+- The Acorn titles come from acorn-tango's `downloads/sdcard/multi_disk_image.img`, which is what went onto Multicore-1's card. A disk added there later would be in the list but not on this card.
+- Acorn notes, controls, descriptions and tested titles: `launcher/acorn/*.json`, in git. The rest of what it writes: `launcher/data/`, not in git.
 
 ## The user's design (2026-12-22)
 

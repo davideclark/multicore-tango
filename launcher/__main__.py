@@ -2,7 +2,7 @@
 
   python -m launcher [--pico multicore-1.local] [--port 8090] [--lan]
 
-/ has a button per system, /amiga/ is the Amiga launcher. One board (board.py) serves them all.
+/ has a button per system, /amiga/ and /acorn/ are their launchers. One board (board.py) serves them all.
 """
 import argparse
 import json
@@ -12,12 +12,14 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import board, paths
+from .acorn import server as acorn
 from .amiga import cardlib, ftp_put, server as amiga, sysdata
 
 # the first page's buttons, in order; a new system is a line here and a part in ROUTES
 SYSTEMS = [{"name": "Amiga", "path": "/amiga/", "color": "#ff9d3c", "about": "Games, demos, Workbench"},
-           {"name": "Acorn", "path": "", "color": "#5cc8a0", "about": "Not here yet"}]
-ROUTES = {"amiga": amiga.Handler}
+           {"name": "Acorn", "path": "/acorn/", "color": "#5cc8a0", "about": "BBC Micro, Master, Electron, Atom"}]
+ROUTES = {"amiga": amiga.Handler, "acorn": acorn.Handler}
+BLUETOOTH = {"multicore-1": "2C:CF:67:EC:51:B0"}           # the boards this launcher may type on; never a search by name
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -104,6 +106,7 @@ def make(pico, settle_ms=1500):
         print(f"title list: the copy on this PC ({e})")
     pico.close()
     amiga.Handler.launcher = amiga.Launcher(pico, card, settle_ms)
+    acorn.Handler.launcher = acorn.Launcher(paths.COLLECTION, pico)
     Handler.pico, Handler.name = pico, sysdata.name or pico.name
     return card
 
@@ -115,14 +118,18 @@ def main():
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--lan", action="store_true", help="listen on the network, not just this PC")
     args = ap.parse_args()
-    card = make(board.Pico(args.pico, args.name))
+    pico = board.Pico(args.pico, args.name)
+    pico.bluetooth = BLUETOOTH.get(pico.name.lower())
+    if not pico.bluetooth:
+        ap.error(f"{pico.name}: no Bluetooth address known (BLUETOOTH in launcher/__main__.py)")
+    card = make(pico)
     threading.Thread(target=card.backup, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), Handler)
     try:
         threading.Thread(target=Server6(("::" if args.lan else "::1", args.port), Handler).serve_forever, daemon=True).start()
     except OSError as e:
         print(f"no IPv6 ({e}): pages may load slowly")
-    print(f"{amiga.Handler.launcher.count} Amiga titles: http://{socket.gethostname() if args.lan else 'localhost'}:{args.port}/", flush=True)
+    print(f"{amiga.Handler.launcher.count} Amiga and {len(acorn.Handler.launcher.lib.titles)} Acorn titles: http://{socket.gethostname() if args.lan else 'localhost'}:{args.port}/", flush=True)
     server.serve_forever()
 
 

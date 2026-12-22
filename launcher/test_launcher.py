@@ -12,11 +12,13 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
 from . import __main__ as launcher, board, paths
+from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
 SAFE = ("machine", "name", "version", "quiet", "wifi status")
@@ -28,18 +30,59 @@ class FakePico(socketserver.ThreadingTCPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Session)
         self.machine, self.host, self.away, self.log, self.bad, self.socks = "atom", "multicore-1", 0, [], [], set()
-        self.dead = False
+        self.dead, self.links = False, []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def restart(self, machine):
         if not self.dead:
             self.machine = machine
         self.away = time.time() + 1.5
+        for c in self.links:
+            c.is_connected = False
+        self.links.clear()
         for s in list(self.socks):
             try:
                 s.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
+
+
+    def answer(self, line, forbidden):
+        """forbidden: only harmless questions may come this way now."""
+        self.log.append((self.machine, line))
+        if forbidden and line not in SAFE and not line.startswith("machine "):
+            self.bad.append(line)
+        if line == "machine":
+            return f"running: {self.machine}\r\nsaved: {self.machine}\r\n0 steps", None
+        if line.startswith("machine "):
+            return "OK: switching", line.split()[1]
+        return {"name": f"name: Multicore-1\r\nhost: {self.host}", "version": "firmware: test",
+                "set": "T=1 C=3 K=1 Y=1 X=1 Q=1 D=0 P=1 I=1"}.get(line, "OK"), None
+
+
+class FakeBluetooth(acorn_pico.Pico):
+    """The Acorn side's link: no radio, the same pretended Pico. A restart of it ends the connection."""
+    fake = None
+
+    async def _open(self, find):
+        if time.time() < self.fake.away:
+            raise acorn_pico.PicoError("not found over Bluetooth")
+        self.here, self.client, self.buf = None, mock.Mock(is_connected=True), bytearray()
+        self.fake.links.append(self.client)
+
+    async def _close(self):
+        self.client = None
+
+    async def _ask(self, line):
+        if not self.connected():
+            raise acorn_pico.PicoError("the Pico dropped the connection")
+        out, then = self.fake.answer(line, self.fake.machine == "amiga")
+        if then:
+            self.fake.restart(then)
+        return out
+
+    async def _ask_all(self, lines):
+        return [await self._ask(c) for c in lines]
 
 
 class Session(socketserver.StreamRequestHandler):
@@ -52,20 +95,7 @@ class Session(socketserver.StreamRequestHandler):
             self.wfile.write(b"hello\r\n> ")
             for raw in self.rfile:
                 line = raw.decode().strip()
-                p.log.append((p.machine, line))
-                if p.machine != "amiga" and line not in SAFE and not line.startswith("machine "):
-                    p.bad.append(line)
-                out, then = "OK", None
-                if line == "machine":
-                    out = f"running: {p.machine}\r\nsaved: {p.machine}\r\n0 steps"
-                elif line.startswith("machine "):
-                    out, then = "OK: switching", line.split()[1]
-                elif line == "name":
-                    out = f"name: Multicore-1\r\nhost: {p.host}"
-                elif line == "version":
-                    out = "firmware: test"
-                elif line == "set":
-                    out = "T=1 C=3 K=1 Y=1 X=1 Q=1 D=0 P=1 I=1"
+                out, then = p.answer(line, p.machine != "amiga")
                 self.wfile.write(f"{line}\r\n{out}\r\n> ".encode())
                 if then:
                     return p.restart(then)
@@ -88,9 +118,13 @@ class Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
-        cls.fake = NoFtp.fake = FakePico()
+        cls.fake = NoFtp.fake = FakeBluetooth.fake = FakePico()
+        none = {m: 0 for m in acorn_pico.MACHINES}
         cls.patches = [mock.patch.object(ftplib, "FTP", NoFtp), mock.patch("launcher.amiga.cardlib.HERE", cls.dir),
-                       mock.patch("launcher.amiga.sysdata.SYSTEMS", cls.dir + "/systems"), mock.patch.object(paths, "AMIGA_DATA", cls.dir)]
+                       mock.patch("launcher.amiga.sysdata.SYSTEMS", cls.dir + "/systems"), mock.patch.object(paths, "AMIGA_DATA", cls.dir),
+                       mock.patch.object(paths, "ACORN_DATA", cls.dir + "/acorn"), mock.patch.object(acorn_pico, "Pico", FakeBluetooth),
+                       mock.patch.object(acorn_server, "BOOT_WAIT", none), mock.patch.object(acorn_server, "LINE_WAIT", none),
+                       mock.patch.object(acorn_server, "DIN_WAIT", 0), mock.patch.object(acorn_server, "FULL_RESET_WAIT", 0)]
         for p in cls.patches:
             p.start()
         cls.pico = board.Pico("127.0.0.1", "multicore-1", cls.fake.server_address[1])
@@ -193,6 +227,60 @@ class Tests(unittest.TestCase):
         self.assertFalse(r["ok"])                           # no FTP here
         self.assertIn("amiga", NoFtp.tried)
         self.assertEqual([c for _, c in self.fake.log if c.startswith("reset")][-1], "reset release")
+
+    # ---- the Acorn side
+    def acorn(self, section, title):
+        return next(t for s in self.get("/acorn/api/sections")["sections"] if s["id"] == section for t in s["titles"] if t["title"] == title)
+
+    def test_acorn_play_switches_from_the_amiga(self):
+        self.be("amiga")
+        r = self.post("/acorn/api/play", id=self.acorn("beeb", "Zalaga")["id"])
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(self.fake.machine, "beeb")
+        self.assertGreater(sum(c.startswith("key ") for m, c in self.fake.log if m == "beeb"), 20)
+        self.assertNotIn(("beeb", "reset"), self.fake.log)               # just loaded: its ROMs are fresh
+        self.assertTrue(self.post("/acorn/api/play", id=self.acorn("beeb", "Zalaga")["id"])["ok"])
+        self.assertIn(("beeb", "reset"), self.fake.log)                  # a second game: afresh
+
+    def test_acorn_play_between_acorns(self):
+        r = self.post("/acorn/api/play", id=self.acorn("electron", "Chuckie Egg")["id"])
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(self.fake.machine, "electron")
+
+    def test_atom_title_on_the_atom_doesnt_switch(self):
+        t = next(t for s in self.get("/acorn/api/sections")["sections"] if s["id"] == "atom" for t in s["titles"] if "galaxian" in t["title"].lower())
+        self.assertTrue(self.post("/acorn/api/play", id=t["id"])["ok"])
+        self.assertFalse([c for _, c in self.fake.log if c.startswith("machine ")])
+        self.assertTrue([c for _, c in self.fake.log if c.startswith("key ")])
+
+    def test_no_keys_into_the_amiga(self):
+        self.be("amiga")
+        t = self.acorn("beeb", "Zalaga")
+        for path, body in (("reset", {"how": "break"}), ("reset", {"how": "ctrl"}), ("controls/send", {"id": t["id"]})):
+            r = self.post("/acorn/api/" + path, **body)
+            self.assertFalse(r["ok"], path)
+            self.assertIn("Amiga is running", " ".join(r["log"]))
+
+    def test_acorn_pages(self):
+        t = next(t for s in self.get("/acorn/api/sections")["sections"] for t in s["titles"] if t["pic"])
+        self.assertEqual(self.get(t["pic"], raw=True)[:4], b"RIFF")
+        self.assertEqual(self.get("/acorn/api/title?id=" + urllib.parse.quote(t["id"]))["id"], t["id"])
+        self.assertEqual(self.get("/acorn/api/state")["machine"], "atom")
+        self.assertEqual(self.get("/acorn/pic/own/../prefs.json")["error"], "no such picture")
+
+    def test_acorn_then_amiga(self):
+        self.be("amiga")
+        self.assertTrue(self.post("/acorn/api/play", id=self.acorn("beeb", "Zalaga")["id"])["ok"])
+        t = self.game(lambda t: t.get("disks") and "unsupported" not in t)
+        self.assertTrue(self.post("/amiga/api/play", section="games", key=t["key"])["ok"])
+        self.assertEqual(self.fake.machine, "amiga")
+
+    def test_other_board_over_bluetooth(self):
+        self.be("beeb")
+        self.fake.host = "acorn-1"
+        r = self.post("/acorn/api/reset", how="break")
+        self.assertFalse(r["ok"])
+        self.assertFalse([c for _, c in self.fake.log if c.startswith("key ")])
 
     def test_unknown_title_doesnt_switch(self):
         self.assertFalse(self.post("/amiga/api/play", section="games", key="nothing")["ok"])
