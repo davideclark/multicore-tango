@@ -1,0 +1,47 @@
+// NanoMig's flash reader against a model of the flash chip: right data, and can a plain 0x03 read (what the FPGA does to load the
+// next core) still get through afterwards? Run by run_tests.sh, on the original and the patched flash_dspi.v.
+`timescale 1ns/1ps
+module chip(input cs, input clk, inout di, inout d_o);
+  function [7:0] at(input [23:0] a); at = a[7:0] ^ a[15:8] ^ {a[19:16], a[23:20]} ^ 8'h5a; endfunction
+  reg cont = 0, oe2 = 0, oe1 = 0; reg [1:0] q; integer n; reg [7:0] cmd; reg [23:0] a; reg [7:0] m; reg [7:0] b;
+  assign di = oe2 ? q[0] : 1'bz; assign d_o = oe2 ? q[1] : oe1 ? q[1] : 1'bz;
+  always @(negedge cs) begin n = cont ? 8 : 0; if(cont) cmd = 8'hbb; end
+  always @(posedge cs) begin oe2 = 0; oe1 = 0; end
+  always @(posedge clk) if(!cs) begin
+    if(n < 8) cmd = {cmd[6:0], di};
+    else if(cmd == 8'hbb) begin
+      if(n < 20) a = {a[21:0], d_o, di}; else if(n < 24) m = {m[5:0], d_o, di};
+      if(n == 23) cont = m[5:4] == 2'b10;
+    end else if(cmd == 8'h03 && n < 32) a = {a[22:0], di};
+    n = n + 1;
+  end
+  always @(negedge clk) if(!cs) begin
+    if(cmd == 8'hbb && n >= 24) begin oe2 = 1; b = at(a + (n - 24) / 4); case((n - 24) % 4) 0: q = b[7:6]; 1: q = b[5:4]; 2: q = b[3:2]; 3: q = b[1:0]; endcase end
+    if(cmd == 8'h03 && n >= 32) begin oe1 = 1; b = at(a + (n - 32) / 8); q = {b[7 - (n - 32) % 8], 1'b0}; end
+  end
+endmodule
+module tb;
+  reg clk = 0, resetn = 0, cs = 0, ldr = 0, lcs = 1, lck = 0, ldi = 0; reg [22:0] addr = 0; wire ready, busy, fcs, di, d_o, h, w; wire [15:0] dout;
+  // the hand-over, on its own clock (the phase varies from run to run)
+  reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
+  always #17.5 c28 = ~c28;
+  handover ho(c28, r28, hs, hb, hd, fo, rn);
+  task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
+  pullup(fcs);
+  integer i, k, wrong = 0; reg [31:0] c; reg [7:0] got; reg [15:0] e;
+  always #5.84 clk = ~clk;
+  flash dut(clk, resetn && !(resets != 0 && fo), ready, addr, cs, dout, fcs, di, h, w, d_o, busy);
+  assign di = ldr ? ldi : 1'bz;
+  chip u(ldr ? lcs : fcs, ldr ? lck : ~clk, di, d_o);
+  initial begin
+    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
+    for(i = 0; i < 100; i = i + 1) begin
+      addr = $random; @(negedge clk) cs = 1; wait(busy); @(negedge clk) cs = 0; wait(!busy); #60;
+      e = {u.at({addr, 1'b0}), u.at({addr, 1'b1})}; if(dout !== e) wrong = wrong + 1;
+    end
+    $display("100 reads, %0d wrong", wrong);
+    msg(1, 4); msg(0, "G"); msg(0, 8'ha5); wait(!rn); #(3 * ph) resetn = 0; ldr = 1; #50 lcs = 0; c = {8'h03, 24'h100000}; got = 0;
+    for(k = 0; k < 40; k = k + 1) begin ldi = k < 32 ? c[31 - k] : 0; #20 lck = 1; if(k >= 32) got = {got[6:0], d_o}; #20 lck = 0; end
+    if(got === u.at(24'h100000)) $display("the FPGA can load the next core"); else $display("THE FPGA CAN'T LOAD THE NEXT CORE: read %h", got); $finish;
+  end
+endmodule

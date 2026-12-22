@@ -40,10 +40,16 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## Current state (2026-12-22)
 
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
-  Kickstart 3.1 movable and 1.3 stored once; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
-- **Multicore-1's Tang since 2026-12-22 17:20 (two-machine test; whole flash read back identical to the plan):** `amiga-l3-mask.bin` at 0, acorn-tango's `atom.bin` at 0x100000,
-  Kickstart 3.1 at 0x480000 (the old copy at 0x400000 is still there), the Atom's ROMs at 0x580000. The Pico says `running: amiga`. Undo: the backup below. Clock chip: all outputs
-  still disabled at 27 MHz, as on Acorn-1 before (`tools/bl616_console.py COM7 pll_clk`). Before every loader call `reset hold`: the loader restarts the Amiga.
+  Kickstart 3.1 movable and 1.3 stored once; in use: `u8-uc`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
+- **SWITCHING WORKS BOTH WAYS on Multicore-1 (2026-12-22): Amiga -> Atom -> Amiga -> Atom with `machine atom` / `machine amiga`;** after a power-on the board goes to the saved machine
+  through the Amiga by itself (user saw the Atom). Tang flash: `amiga-u8-uc.bin` at 0 (md5 45df0d4a...), acorn-tango's `atom.bin` at 0x100000, Kickstart 3.1 at 0x480000 (old copy
+  still at 0x400000), the Atom's ROMs at 0x580000. Clock chip set to the Acorn values and saved (`tools/bl616_console.py COM7 pll_clk`; before: all off at 27 MHz). Undo: the backup below.
+- **Problem: from an Acorn back to the Amiga the SD card doesn't start (`sd status 20`, no drives) until a power cycle.** The Acorn cores put the card in SPI mode, NanoMig needs
+  SD mode, and a card only leaves SPI mode when its power goes. Ideas: the Acorn bridge talks SD mode to the card and plays an SPI card to the core (those cores have room;
+  the Amiga core has none), or a power cycle after `machine amiga`.
+- **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
+  Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
+- An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
 - **Multicore-1 before that (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
   Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list 3694, no Acorn files. The clock chip has presumably not been set for the Acorn cores.
@@ -68,7 +74,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     identical; amiga-tango's notes say 100-200), 15 of 15 pings. The phone app's first sync (2,449 items) completed. Alien Breed plays from floppy and as WHDLoad (user);
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
-    board stays on the core it started with. Works with the present Amiga core (which can't switch: the old error reply); switching itself only simulated.
+    board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
     Choosing the Amiga from an Acorn's menu, or an Acorn from the Amiga's, isn't there yet: `machine <name>` over Bluetooth or telnet only.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
@@ -78,9 +84,11 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. Two-machine test on Multicore-1: `amiga-l3-mask.bin` at 0, acorn-tango's `atom.bin` at 0x100000, Kickstart 3.1 at 0x480000, the Atom's ROMs at 0x580000, and the clock chip set.
+2. Amiga test on the new core (games, sound, pads), then the SD card problem between Acorn and Amiga (see Current state).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
 5. Flash image tool.
 6. Merged launcher, web first.
 7. Later: C64, updates from a USB stick, the other boards.
+8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
+   nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.

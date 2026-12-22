@@ -15,6 +15,8 @@ ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--kick31", type=lambda v: int(v, 0))
 ap.add_argument("--kick13-once", choices=("mask", "clear"))
 ap.add_argument("--id-byte", action="store_true")
+# NanoMig's own switches; UART_FIFO_BSRAM and DENISE_BITPLANE_EBR move buffers made of logic into 2 and 8 of the 10 free memory blocks
+ap.add_argument("--define", action="append", default=[])
 a = ap.parse_args()
 
 
@@ -33,9 +35,10 @@ if a.id_byte:
     patch("misc/sysctrl.v", ("                if(state == 4'd2) data_out <= 8'h00;   // core id 0 = Generic core\n",
                              "                if(state == 4'd2) data_out <= 8'h00;   // core id 0 = Generic core\n"
                              "                if(state == 4'd4) data_out <= 8'hb0;   // multicore-tango: this is the Amiga\n"))
-top = [("  output							 ws2812,\n", "  output							 ws2812,\n  output							 reconfig_n,	// multicore-tango\n"),
-       ("sysctrl #(\n", "handover handover (.clk(clk_28m), .reset(rst_28m), .strobe(mcu_sys_strobe), .start(mcu_start), .data(mcu_data_out),\n"
-                       "                   .reconfig_n(reconfig_n));   // multicore-tango\n\nsysctrl #(\n")]
+top = [("    .resetn    ( rst_85m_n   ),\n    .ready     ( flash_ready ),\n", "    .resetn    ( rst_85m_n && !flash_off ),\n    .ready     ( flash_ready ),\n"),
+       ("  output							 ws2812,\n", "  output							 ws2812,\n  output							 reconfig_n,	// multicore-tango\n"),
+       ("sysctrl #(\n", "wire flash_off;\nhandover handover (.clk(clk_28m), .reset(rst_28m), .strobe(mcu_sys_strobe), .start(mcu_start), .data(mcu_data_out),\n"
+                       "                   .flash_off(flash_off), .reconfig_n(reconfig_n));   // multicore-tango\n\nsysctrl #(\n")]
 if a.kick31 is not None:
     top.append((" `define DEFAULT_FLASH_ADDR 23'h200000\n", f" `define DEFAULT_FLASH_ADDR 23'h{a.kick31 // 2:06x}\n"))
 if a.kick13_once == "mask":
@@ -47,6 +50,9 @@ elif a.kick13_once == "clear":
                 "          flash_addr      <= flash_addr + 23'd1;\n"
                 "          if(osd_kickstart == 2'b00) flash_addr[17] <= 1'b0;   // Kickstart 1.3: the same 256 KB twice\n"))
 patch("top.sv", *top)
+if a.define:
+    patch("scripts/build.tcl", ('	lappend defines "ENABLE_RTC"\n    }\n    set nomidi 0', '	lappend defines "ENABLE_RTC"\n'
+          + "".join(f'	lappend defines "{d}"\n' for d in a.define) + '    }\n    set nomidi 0'))
 patch("scripts/build.tcl", ("add_file_v misc/sysctrl.v\n", "add_file_v misc/sysctrl.v\nadd_file_v misc/handover.v\n"),
       ("set_option_int -multi_boot 0\n", f"set_option_int -multi_boot 1\nset_option -multiboot_spi_flash_address {a.next:08x}\n"))
 with open(os.path.join(a.copy, "src", "tang/nano20k/nanomig_hdmi.cst"), "a", newline="") as f:

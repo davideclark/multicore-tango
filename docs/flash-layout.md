@@ -76,7 +76,8 @@ status reply's fifth byte becomes 0xB0 for "Amiga".
 | hand-over in a module of its own, without the identity byte | 35 too many | |
 | the same with the identity byte | 20642 | fits |
 | and Kickstart 3.1 at 0x480000 | 20639 | fits |
-| **and Kickstart 1.3 once (`mask`)** | **20543** | **fits: the one to use** |
+| and Kickstart 1.3 once (`mask`) | 20543 | fits, but can't load the next core on the board (below) |
+| **with the flash chip reset, `clear`, UART_FIFO_BSRAM (`u8-uc`)** | **20566** | **fits; switches on the board** |
 
 - The core is full, and a change of one line moves the result by a few hundred LUTs either way: a build that doesn't fit is worth rewording before anything is taken out.
   A new Kickstart address means a new build that has to fit again.
@@ -85,7 +86,12 @@ status reply's fifth byte becomes 0xB0 for "Amiga".
 - Leaving MIDI out saves nothing: Gowin already removes it.
 - `handover_tb.v` (iverilog): nothing but that exact message triggers it.
 
-Build used: `build_amiga.sh l3-mask --next 0x100000 --id-byte --kick31 0x480000 --kick13-once mask`
+- **The flash chip's read mode:** NanoMig leaves the chip in "continuous read", where it ignores commands, and the FPGA can't load the next core (no picture until a power cycle). `handover.v`
+  resets NanoMig's flash reader at the right moment first; `run_tests.sh` checks it against a model of the chip at 60 clock phases.
+- Finding a build that fits: `syn` stops after synthesis and counts the cells; up to 17462 fitted, 17501 and more didn't. `opt_goal=area` and `map_option=2` gain nothing.
+  Real room: NanoMig's switch UART_FIFO_BSRAM moves buffers from logic into 2 of the 10 free memory blocks; DENISE_BITPLANE_EBR would take the other 8 (20375 with both).
+
+Build used: `build_amiga.sh u8-uc --next 0x100000 --id-byte --kick31 0x480000 --kick13-once clear --define UART_FIFO_BSRAM`
 
 ## Fixed already
 
