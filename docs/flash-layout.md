@@ -1,7 +1,37 @@
 # Flash layout: what is needed to decide it
 
-**Status 2026-12-22: facts and open questions, no decision.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
+**Status 2026-12-22: a layout is proposed (next section), waiting for the user's yes and a test on the board.** The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
 the files on the PC unless marked otherwise.
+
+## Proposed layout (2026-12-22)
+
+| Address | Size | Contents |
+|---|---|---|
+| 0x000000 | 576 KB | Rescue core |
+| 0x090000 | 896 KB | Amiga |
+| 0x170000 | 896 KB | Beeb |
+| 0x250000 | 896 KB | Master |
+| 0x330000 | 896 KB | Electron |
+| 0x410000 | 896 KB | Atom |
+| 0x4F0000 | 896 KB | C64 (later) |
+| 0x5D0000 | 512 KB | Kickstart 3.1 |
+| 0x650000 | 544 KB | Acorn ROMs, packed |
+| 0x6D8000 | 32 KB | free |
+| 0x6E0000 | 128 KB | C64 ROMs (later): four 1541 DOS versions at most |
+| 0x700000 | 256 KB | Kickstart 1.3, once (where it is now) |
+| 0x740000 | 256 KB | free |
+| 0x780000 | 512 KB | Kickstart 2.04 (where it is now) |
+
+Free: 288 KB. Everything starts on a 64 KB boundary. Kickstart 1.3 and 2.04 stay where the Amiga core reads them now; Kickstart 3.1 moves (a build option, and that build must fit again).
+Not proven yet: cores starting from addresses that aren't whole megabytes, the rescue core itself, and a C64 core on this shield.
+
+**Acorn ROMs, packed from 1024 to 544 KB:** hoglet67's loader clears the 256 KB of memory first, and has a table that says where each 16 KB block goes, so empty blocks needn't be stored: only its
+address, length and table (constants in each core's `mem_tang_20k.vhd`) change. The length must be one less than the real one: the loader stops a byte late, and that byte lands in another ROM. (Today
+it spoils the first byte of the Atom's bank 0, SDDOS, which the Atom therefore doesn't see; the packed image keeps that byte.) `fpga/acorn/sim/rom_layout.py` makes the packed image and runs the
+cores' own loader in a simulator (WSL, 52 s): all four get the same memory as today. No core reads 0x5A0000-0x5C0000, but for that one byte. The Beeb and the Master each read only their own 256 KB.
+
+**C64:** the public core for this board (github.com/vossstef/tang_nano_20k_c64) keeps up to four 1541 DOS versions in the flash, 0x200000-0x21FFFF in its own layout: 128 KB with all, 16 KB with the
+standard one; its KERNAL comes from the SD card. From its documents only: not tried.
 
 ## The test layout on Multicore-1 now (2026-12-22)
 
@@ -75,12 +105,12 @@ So everything fits, with two changes: Kickstart 1.3 once (Amiga core), and part 
 4. ~~Does the Amiga core fit with a hand-over?~~ **Yes, on paper (2026-12-22), together with 5 and 6;** see below. Runs and switches on Multicore-1.
 5. ~~Kickstart 3.1 at a new address~~: a build option (`--kick31`).
 6. ~~Kickstart 1.3 stored once~~: a build option (`--kick13-once mask`).
-7. **Acorn ROMs:** which areas each core really reads, and whether they can move.
+7. ~~Acorn ROMs~~: packed to 544 KB, above; not on a board yet.
 8. **C64 core:** which core, does it run on this shield, and how much flash do its ROMs (BASIC, KERNAL, characters, 1541) take beside the bitstream?
 9. **Clock chip:** the Acorn cores need the MS5351 programmed (135 and 24.576 MHz); it was off under NanoMig. ~~Does NanoMig run with it on?~~ Yes, on Multicore-1, where the Acorn values are saved.
 10. **Flash chip:** JEDEC ID 0B 40 17 on Multicore-1 (8 MB; 0B should be XTX). Still to find in its datasheet: erase block size and block lock (for protecting the rescue core).
 
-Items 3 and 7 decide the most now. 7 starts on the PC; the others need the test board, Multicore-1.
+Item 3 decides the most now; it needs the test board, Multicore-1.
 
 ## The Amiga core with a hand-over, built 2026-12-22
 

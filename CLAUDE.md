@@ -88,17 +88,17 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     the launcher should switch machine and set up the title in one go.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
-- **Flash layout (`docs/flash-layout.md`), not decided:** a rescue core without block RAM is 577 KB (measured with a stand-in, `fpga/rescue/measure.py`), and
-  Gowin can't compress our cores. Everything fits only if Kickstart 1.3 is stored once and at least 128 KB of empty Acorn ROM area is left out.
+- **Flash layout (`docs/flash-layout.md`): a layout is proposed, not decided:** rescue core, five machines, a C64, all Kickstarts and ROMs, 288 KB free. It needs the Acorn ROMs packed
+  (544 KB; simulated: same memory as today), Kickstart 1.3 once, and cores that start from 64 KB boundaries (to test on the board).
 
 ## To do
 
 1. At each milestone: `python tools/backup_nas.py` copies what isn't in git, and the repo as a bundle, to `\\DS1621plus\Development\multicore-tango` and compares every file (user's choice of place;
-   last run 2026-12-22: 625 files). Not copied: the Acorn collection `multi_disk_image.img` (1.8 GB).
+   last run 2026-12-22: 625 files). The Acorn collection `multi_disk_image.img` is there too, copied by hand (`acorn-collection`).
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
+3. Flash layout: the user's yes to the proposal, then build the five cores for it and test on Multicore-1.
 4. (done: see 1)
 5. Flash image tool.
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
