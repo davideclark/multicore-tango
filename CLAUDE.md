@@ -45,8 +45,10 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   through the Amiga by itself (user saw the Atom). Tang flash: `amiga-u8-uc.bin` at 0 (md5 45df0d4a...), acorn-tango's `atom.bin` at 0x100000, Kickstart 3.1 at 0x480000 (old copy
   still at 0x400000), the Atom's ROMs at 0x580000. Clock chip set to the Acorn values and saved (`tools/bl616_console.py COM7 pll_clk`; before: all off at 27 MHz). Undo: the backup below.
 - **Problem: from an Acorn back to the Amiga the SD card doesn't start (`sd status 20`, no drives) until a power cycle.** The Acorn cores put the card in SPI mode, NanoMig needs
-  SD mode, and a card only leaves SPI mode when its power goes. Ideas: the Acorn bridge talks SD mode to the card and plays an SPI card to the core (those cores have room;
-  the Amiga core has none), or a power cycle after `machine amiga`.
+  SD mode, and a card only leaves SPI mode when its power goes. **Fix built, not on a board yet (2026-12-22):** `fpga/acorn/`: the Acorn
+  bridge always drives the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core.
+  `build_acorn.sh <core>` (WSL) patches a copy of acorn-tango's `fpga` at `d537568` and builds with its script -> `fpga/out/acorn-<core>.bin`; `sim/run.sh` tests it with
+  each core's timing (24 s, all pass). Atom: 66% logic (was 59%), timing met. A card already in SPI mode (after an old Acorn core) still needs one power cycle.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
