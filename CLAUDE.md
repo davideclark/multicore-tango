@@ -52,6 +52,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **Multicore-1's card (label AMIGA3) has the Acorn files since 2026-12-22:** `BEEB.MMB` in one piece at cluster 79277 (2.4 GB in), `ASA`, `MENU`, `LIB`, `MANPAGES`, from acorn-tango's
   `multi_disk_image.img`; all compared after the move. `tools/place_beeb.py E <label> [--move]` (administrator) moved 227 .adf files (Games/B, Games/C) up the card for it; copies in git-ignored
   `backups/multicore1-card-moved-adfs`. chkdsk reports duplicate short names (`~2.PAC`) in `Launcher/library/packs`: not from this work, left alone.
+- **ALL FIVE MACHINES are in Multicore-1's Tang and start, each with the card (2026-12-22):** `machine beeb|master|electron|atom|amiga`. Flash: Amiga `u8-uc` at 0, Beeb 0x100000, Master 0x200000,
+  Electron 0x300000, Atom 0x600000 (next: 0), Kickstart 3.1 at 0x400000 (old, unused) and 0x480000, Acorn ROMs 0x500000-0x5fffff (from hoglet67's release 11), Kickstarts 1.3 and 2.04 from
+  0x700000. The files and the read-back are in git-ignored `fpga/out/five-machines/`. No room for the rescue core or a C64 in this test layout.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
@@ -89,7 +92,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. The other three Acorn cores in the chain (built; the flash places are in `docs/flash-layout.md`).
+2. Try a Beeb, Master and Electron game on Multicore-1 (`tools/beeb_run.py <title>`).
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
 4. Menu entries to switch machines, on both sides (now only `machine <name>`).
 5. Flash image tool.
