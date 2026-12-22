@@ -286,7 +286,7 @@ const PAGES = {
     const where = d.preview?.ok ? d.preview.slots.map(x => `disk ${x.n}: ${x.name}`).join(", ") : "";
     $("#main").innerHTML = `<div class="detail">
       <div class="note">An .ssd (one side) or .dsd (two sides) goes into free slots of BEEB.MMB on the board's card, over WiFi, and into this PC's
-        copy. The machine is held while the card is written and starts afresh a few seconds later. The new disk shows under More and Disks
+        copy. A running Acorn is held while the card is written and starts afresh a few seconds later; a running Amiga carries on. The new disk shows under More and Disks
         here, and in the on-screen menu's Disks.</div>
       <div class="acts"><button class="btn primary" data-a="diskpick">${d.file ? "Another file" : "Choose a file"}</button>
         ${d.file ? `<span style="align-self:center">${esc(d.file)} (${Math.round(d.size / 1024)} KB)</span>` : ""}</div>
@@ -500,7 +500,7 @@ document.addEventListener("click", async (e) => {
     if (r.ok) { view.edit = false; render(); }
     return toast(r.ok ? "Note saved" : "Not saved: " + (r.log || []).join(" "));
   }
-  if (a === "adddisk") return toast("Not in this launcher yet");
+  if (a === "adddisk") return go("adddisk");
   if (a === "diskpick") return pickDisk();
   if (a === "diskmachine") { view.d.electron = b.dataset.e === "1"; return diskPreview(); }
   if (a === "diskadd") {

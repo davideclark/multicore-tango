@@ -107,7 +107,7 @@ def make(pico, settle_ms=1500):
     pico.close()
     amiga.Handler.launcher = amiga.Launcher(pico, card, settle_ms)
     amiga.Handler.adder = amiga.addtitle.Adder(amiga.Handler.launcher)
-    acorn.Handler.launcher = acorn.Launcher(paths.COLLECTION, pico)
+    acorn.Handler.launcher = acorn.Launcher(paths.collection(), pico)
     Handler.pico, Handler.name = pico, sysdata.name or pico.name
     return card
 

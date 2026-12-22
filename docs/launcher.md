@@ -14,6 +14,8 @@ against a pretended Pico over WiFi and Bluetooth).
   the link has rested (4 minutes unused, so that a phone can have it): opening a title's page connects already. `launcher/data/acorn/actions.log` has each launch's time.
 - **Add title, Edit, Remove, Revert pictures (Amiga): built and tried on Multicore-1's card with a throwaway title (2026-12-22):** the list was the same afterwards. `launcher/amiga/addtitle.py`,
   `titlepics.py`, `manual.py`, `fetch_media.py`; the card's list is the only master. Remove takes the title out first, then deletes its disks unless another title uses them. Needs the Amiga running.
+- **Add disk (Acorn): built and tried on Multicore-1's card with the Amiga and with the Beeb running (2026-12-22);** the test disk's slot was put back byte for byte. `launcher/acorn/adddisk.py`.
+  The first added disk makes our own copy of the collection, `launcher/data/acorn/multi_disk_image.img` (1.9 GB, git-ignored); acorn-tango's stays as it is. There is no Remove for an Acorn disk.
 - The Acorn titles come from acorn-tango's `downloads/sdcard/multi_disk_image.img`, which is what went onto Multicore-1's card. A disk added there later would be in the list but not on this card.
 - Acorn notes, controls, descriptions and tested titles: `launcher/acorn/*.json`, in git. The rest of what it writes: `launcher/data/`, not in git.
 

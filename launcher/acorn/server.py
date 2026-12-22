@@ -1,10 +1,13 @@
 """The Acorn side: acorn-tango's web/server.py (at d537568) as a part of the multicore launcher, under /acorn/.
 
 Changed from the original: one lock with the Amiga side (board.job), the machine that runs is asked over WiFi, files are found
-through ../paths.py, and adding a disk isn't here yet (it writes into acorn-tango's copy of the collection).
+through ../paths.py. The first added
+disk makes a copy of the collection here: acorn-tango's stays as it is.
 Notes, controls, descriptions and tested titles are kept beside this file, in git as they were there; favourites, machine
 choices and own pictures in launcher/data/acorn (the first time: acorn-tango's).
 """
+import base64
+import ftplib
 import json
 import os
 import re
@@ -15,6 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from .. import paths
+from . import adddisk
 from . import atom
 from . import instructions
 from . import library
@@ -391,6 +395,45 @@ class Launcher:
                 self.pico.type(line, machine)
         return self.act(work)
 
+    # ---- adding a disk image to the collection (adddisk.py)
+    def disk_preview(self, filename, data, electron, name):
+        """What adding would do, from the PC's copy alone (nothing written, the board not asked)."""
+        try:
+            raw = base64.b64decode(data)
+            slots = adddisk.plan(filename, raw, electron, name, None, adddisk.tables(adddisk.Local(self.path)))
+            return {"ok": True, "name": adddisk.default_name(filename, slots[0][2]) if not name else adddisk.clean(name),
+                    "slots": [{"n": n, "name": nm} for n, nm, _ in slots]}
+        except adddisk.Problem as e:
+            return {"ok": False, "log": [str(e)]}
+
+    def add_disk(self, filename, data, electron, name):
+        raw = base64.b64decode(data)
+        added = []
+
+        def work(log):
+            try:
+                acorn = self.board.running() != "amiga"         # (this also checks that it is our board)
+                host = self.board.addr()
+                self.board.close()
+                if self.path != paths.OUR_COLLECTION:
+                    log("making this launcher's own copy of the disk collection")
+                    shutil.copyfile(self.path, paths.OUR_COLLECTION + ".new")
+                    os.replace(paths.OUR_COLLECTION + ".new", paths.OUR_COLLECTION)
+                    self.path = paths.OUR_COLLECTION
+                added.extend(adddisk.add(filename, raw, electron, name, host, self.path, True, log))
+            except (adddisk.Problem, OSError, RuntimeError, ftplib.Error) as e:
+                raise picolink.PicoError(str(e))
+            for n, nm in added:
+                self.added[str(n)] = {"name": nm, "machine": "electron" if electron else "beeb", "file": filename,
+                                      "day": time.strftime("%Y-%m-%d")}
+            self.save(self.added_path, dict(sorted(self.added.items(), key=lambda x: int(x[0]))))
+            self.lib = library.Library(self.path, self.added)
+            log("the disk is in the launcher's More and Disks lists" + ("; the machine starts afresh in a few seconds" if acorn else ""))
+        r = self.act(work)
+        ids = {t["disk"]: t["id"] for t in self.lib.titles.values() if t.get("added")}
+        r["added"] = [{"n": n, "name": nm, "id": ids.get(n, f"disks/disk{n}")} for n, nm in added]
+        return r
+
     def reset(self, how):
         label, modifier = BREAKS[how]
 
@@ -466,7 +509,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self._send(415, {"ok": False, "log": ["JSON only"]})
             path = urlparse(self.path).path
-            most = 4000000 if path == "/api/picture" else 65536
+            most = 4000000 if path in ("/api/picture", "/api/disk/add", "/api/disk/preview") else 65536
             b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), most)) or b"{}")
             if path == "/api/play":
                 r = l.start(b["id"], b.get("mode", "play"), b.get("file"))
@@ -493,6 +536,10 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/note":
                 l.set_note(b["id"], b["text"])
                 r = {"ok": True}
+            elif path == "/api/disk/preview":
+                r = l.disk_preview(b["file"], b["data"], bool(b.get("electron")), b.get("name", ""))
+            elif path == "/api/disk/add":
+                r = l.add_disk(b["file"], b["data"], bool(b.get("electron")), b.get("name", ""))
             elif path == "/api/choose":
                 l.choose(b["id"], b["machine"])
                 r = {"ok": True}
