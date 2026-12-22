@@ -42,11 +42,14 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - Only Multicore-1's Pico has been flashed from here; its Tang is unchanged.
 - **Multicore-1 (checked 2026-12-22):** Tang with NanoMig v0.22+rtc (md5 ce26e329...) and Kickstarts 3.1, 1.3 (twice) and 2.04, all identical to
   amiga-tango's files. Whole flash backed up: git-ignored `backups/multicore1-was-amiga3-flash-8MB-2026-12-22.bin` (md5 137b2406..., the same as
-  Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list, no Acorn files, no WiFi network in its
-  `config.ini`. The clock chip has presumably not been set for the Acorn cores.
+  Acorn-1's backup from when it was Amiga-4). Pico: `ble2b64` (`73f3cc9`), renamed from Amiga-3. 64 GB Amiga card with title list 3694, no Acorn files. The clock chip has presumably not been set for the Acorn cores.
 - Old firmware's card times over Bluetooth, to compare: `ls /Games/P` 0.12-0.13 s, `ls /Games/S` 0.13-0.16 s.
 - Tools: `tools/pico_cmd.py <command> ...` (Bluetooth, this board only). Reading or writing the Tang: `toolchain/openfpgaloader/bin/openFPGALoader.exe`
   with WinLibs' `mingw64/bin` on the PATH; the whole 8 MB reads in 41 s.
+- **amiga-tango's web launcher works with Multicore-1:** in `../amiga-tango/web`: `python server.py --pico multicore-1.local --port 8081 --system multicore-1` (it adds
+  data there under `web/systems/multicore-1` and `web/cache/multicore-1`, no code). It opens an FTP connection per picture and the Pico takes 3 at once, so on a new board most
+  pictures stayed blank until all 7,680 were copied into its cache from `sd-staging/steve-list-2026-12-16`. The merged launcher should fetch
+  them over one shared connection and retry. 100 games have no picture in the list at all (Malta Storm).
 - Acorn-1 runs acorn-tango's four cores and its Pico firmware `clock1`.
 - **Merged Pico firmware, built but not run on a board yet:** `pico/FPGA-Companion` = amiga-tango's `local/ble` at `bfcf5d0` + acorn-tango's
   20 commits (its `d537568`), imported with full history by `git subtree add` from a `git subtree split` made in a scratch clone. The two copies had not
@@ -57,6 +60,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     User: Pinball Dreams with the wired PS4 pad and the USB mouse work. The pad's Options button didn't open the menu: most likely this card's `config.ini` has no
     `[MENU] GAMEPAD_TRIGGER=7` (not read; Steve's rebuilt card had the same).
   - `multi2` (`8061ebc`, md5 7867a670...): Options opens the menu on every machine without that line. On Multicore-1's Pico since 2026-12-22; Options works (user).
+  - WiFi on `multi2` (2026-12-22): on the user's network as `multicore-1.local` (192.168.1.225 then); FTP download of an 880 KB floppy 3.4-3.7 s (about 250 KB/s, 3 runs
+    identical; amiga-tango's notes say 100-200), 15 of 15 pings. The phone app's first sync (2,449 items) completed. Still to test: a WHDLoad game, and saving over a power-off.
   - Known limits: `machine` knows only the four Acorns; `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
 - **Flash layout (`docs/flash-layout.md`), not decided:** a rescue core without block RAM is 577 KB (measured with a stand-in, `fpga/rescue/measure.py`), and
