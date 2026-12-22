@@ -10,6 +10,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <strings.h>
 
 #include "FreeRTOS.h"
@@ -266,13 +267,44 @@ static void cmos_write(const uint8_t *cmos) {
   mcu_hw_spi_end();
 }
 
+static uint8_t bcd(int v) { return (uint8_t)((v / 10) << 4 | (v % 10)); }
+
+/* The clock: the core's RTC doesn't run (with the Dock, upstream's cmos_rtc_bridge copies the time from its battery-backed
+ * PCF8583 all the time). Here the Pico writes the network time (local, with config.ini's [NTP] TIMEZONE and DST) into
+ * the 146818's registers once a second, in BCD as the core's defaults are: 0 seconds, 2 minutes, 4 hours, 6 day of week
+ * (1 = Sunday), 7 date, 8 month, 9 year. Written as the Pico's, so they are no change to save. */
+bool mcu_hw_local_time(time_t *t);     /* mcu_hw.c: from SNTP, false until it is known */
+static bool clock_set;
+
+static void cmos_clock(void) {
+  time_t t;
+  if(!mcu_hw_local_time(&t)) return;
+  struct tm tm;
+  gmtime_r(&t, &tm);              // already local time
+  const uint8_t reg[7] = { 0, 2, 4, 6, 7, 8, 9 };
+  const uint8_t val[7] = { bcd(tm.tm_sec), bcd(tm.tm_min), bcd(tm.tm_hour), (uint8_t)(tm.tm_wday + 1), bcd(tm.tm_mday),
+                           bcd(tm.tm_mon + 1), bcd(tm.tm_year % 100) };
+  mcu_hw_spi_begin();
+  mcu_hw_spi_tx_u08(CMOS_TARGET);
+  mcu_hw_spi_tx_u08(2);
+  for(int i = 0; i < 7; i++) {
+    mcu_hw_spi_tx_u08(reg[i]);
+    mcu_hw_spi_tx_u08(val[i]);
+  }
+  mcu_hw_spi_end();
+  if(!clock_set) acorn_trace("clock set: %04d-%02d-%02d %02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                             tm.tm_hour, tm.tm_min, tm.tm_sec);
+  clock_set = true;
+}
+
 static void cmos_task(void *p) {
   (void)p;
   uint8_t ram[64];
   TickType_t changed = 0;
   bool pending = false;
   for(;;) {
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    vTaskDelay(pdMS_TO_TICKS(clock_set ? 1000 : 250));   // the first time as soon as the network has it
+    cmos_clock();
     uint64_t mask = cmos_read(ram);
     if(mask >> CMOS_FIRST) {
       changed = xTaskGetTickCount();
@@ -314,8 +346,8 @@ static void cmos_cmd(const char *arg, char *out, int size) {
     snprintf(out, size, save(s) ? "OK: forgotten (the core's defaults after the next power-on)\r\n" : "ERROR: not saved\r\n");
     return;
   }
-  int len = snprintf(out, size, "saved: %s, %d saves this start%s\r\n", s.cmos_ok ? "yes" : "no", cmos_saves,
-                     cmos_fails ? ", some FAILED" : "");
+  int len = snprintf(out, size, "saved: %s, %d saves this start%s\r\nclock: %s\r\n", s.cmos_ok ? "yes" : "no", cmos_saves,
+                     cmos_fails ? ", some FAILED" : "", clock_set ? "set from the network" : "not set (no network time yet)");
   for(int i = 0; s.cmos_ok && i < CMOS_BYTES && len < size - 8; i++)
     len += snprintf(out + len, size - len, "%02x%s", s.cmos[i], i % 16 == 15 ? "\r\n" : " ");
   if(len < size - 3) snprintf(out + len, size - len, "\r\n");
