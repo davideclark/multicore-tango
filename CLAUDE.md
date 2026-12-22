@@ -42,13 +42,13 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
   Kickstart 3.1 movable and 1.3 stored once; in use: `u8-uc`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
 - **SWITCHING WORKS BOTH WAYS on Multicore-1 (2026-12-22): Amiga -> Atom -> Amiga -> Atom with `machine atom` / `machine amiga`;** after a power-on the board goes to the saved machine
-  through the Amiga by itself (user saw the Atom). Tang flash: `amiga-u8-uc.bin` at 0 (md5 45df0d4a...), acorn-tango's `atom.bin` at 0x100000, Kickstart 3.1 at 0x480000 (old copy
+  through the Amiga by itself (user saw the Atom). Tang flash: `amiga-u8-uc.bin` at 0 (md5 45df0d4a...), `acorn-atom.bin` (md5 51c3a805...) at 0x100000, Kickstart 3.1 at 0x480000 (old copy
   still at 0x400000), the Atom's ROMs at 0x580000. Clock chip set to the Acorn values and saved (`tools/bl616_console.py COM7 pll_clk`; before: all off at 27 MHz). Undo: the backup below.
-- **Problem: from an Acorn back to the Amiga the SD card doesn't start (`sd status 20`, no drives) until a power cycle.** The Acorn cores put the card in SPI mode, NanoMig needs
-  SD mode, and a card only leaves SPI mode when its power goes. **Fix built, not on a board yet (2026-12-22):** `fpga/acorn/`: the Acorn
-  bridge always drives the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core.
-  `build_acorn.sh <core>` (WSL) patches a copy of acorn-tango's `fpga` at `d537568` and builds with its script -> `fpga/out/acorn-<core>.bin`; `sim/run.sh` tests it with
-  each core's timing (24 s, all pass). Atom: 66% logic (was 59%), timing met. A card already in SPI mode (after an old Acorn core) still needs one power cycle.
+- **Amiga <-> Acorn without a power cycle works (2026-12-22, Multicore-1, Atom):** the SD card and drives are there after every switch. `fpga/acorn/`: our Acorn bridge always drives
+  the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core. acorn-tango's own cores put the card in
+  SPI mode, which only a power cycle ends (`sd status 20`, no drives on the Amiga): don't use them in a chain with the Amiga.
+  `build_acorn.sh <core>` (WSL, several at once) patches a copy of acorn-tango's `fpga` at `d537568` -> `fpga/out/acorn-<core>.bin`; `sim/run.sh` tests it with each core's timing (24 s).
+  Built, timing met: Atom 66% logic, Beeb 80% (CLS 93%), Master 69%, Electron 37%. Only the Atom has run on a board, and its own card access (games) is untested: no Acorn files on the card yet.
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
@@ -86,9 +86,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 1. Copy Multicore-1's flash backup to the NAS (the same contents are there as Acorn-1's backup).
-2. The SD card problem between Acorn and Amiga (see Current state). The Amiga on the new core `u8-uc`: a WHDLoad and a floppy game work (user, 2026-12-22).
+2. Acorn files on Multicore-1's card (BEEB.MMB in one piece in the first 4 GB), then test Atom games; then the other three Acorn cores in the chain.
 3. Measure what `docs/flash-layout.md` lists, then fix the 8 MB layout with the user.
-4. The Amiga core in the multiboot chain with the Acorn cores, on Multicore-1 (the main risk).
+4. Menu entries to switch machines, on both sides (now only `machine <name>`).
 5. Flash image tool.
 6. Merged launcher, web first.
 7. Later: C64, updates from a USB stick, the other boards.
