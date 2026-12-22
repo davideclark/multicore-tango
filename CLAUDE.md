@@ -40,10 +40,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## Current state (2026-12-22)
 
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
-  Kickstart 3.1 movable and 1.3 stored once; in use: `u8-uc`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
+  Kickstart 3.1 movable and 1.3 stored once; in use: `u9-one`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
 - **SWITCHING WORKS BOTH WAYS on Multicore-1 (2026-12-22): Amiga -> Atom -> Amiga -> Atom with `machine atom` / `machine amiga`;** after a power-on the board goes to the saved machine
-  through the Amiga by itself (user saw the Atom). Tang flash: `amiga-u8-uc.bin` at 0 (md5 45df0d4a...), `acorn-atom.bin` (md5 51c3a805...) at 0x100000, Kickstart 3.1 at 0x480000 (old copy
-  still at 0x400000), the Atom's ROMs at 0x580000. Clock chip set to the Acorn values and saved (`tools/bl616_console.py COM7 pll_clk`; before: all off at 27 MHz). Undo: the backup below.
+  through the Amiga by itself (user saw the Atom). Clock chip set to the Acorn values and saved (`tools/bl616_console.py COM7 pll_clk`; before: all off at 27 MHz). Undo: the backup below.
 - **Amiga <-> Acorn without a power cycle works (2026-12-22, Multicore-1, Atom):** the SD card and drives are there after every switch. `fpga/acorn/`: our Acorn bridge always drives
   the card in SD mode (one data line; the Atom's and Electron's mouse port has the other pins) and pretends to be an SPI card to the core. acorn-tango's own cores put the card in
   SPI mode, which only a power cycle ends (`sd status 20`, no drives on the Amiga): don't use them in a chain with the Amiga.
