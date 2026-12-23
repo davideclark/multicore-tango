@@ -2261,20 +2261,34 @@ static SemaphoreHandle_t msc_lock, msc_done;
 static volatile uint32_t msc_number;      // of the read that is running; an answer to an older one is not wanted any more
 static volatile bool msc_ok, msc_dead;    // dead: not to be read even after several tries; nothing more until the stick has been out
 
+static volatile int msc_status;                 // of the last command: 0 good, 1 refused, 2 lost; -1 no answer
+
 static bool disk_io_complete(uint8_t dev_addr, tuh_msc_complete_data_t const * cb_data) {
   (void) dev_addr;
   if(cb_data->user_arg != msc_number) return true;
+  msc_status = cb_data->csw->status;
   msc_ok = cb_data->csw->status == MSC_CSW_STATUS_PASSED && cb_data->csw->data_residue == 0;
   xSemaphoreGive(msc_done);
   return true;
 }
 
-static bool msc_read(uint32_t sector, int count) {
-  if(msc_dev_addr < 0) return false;
+static void msc_new(void) {
   xSemaphoreTake(msc_done, 0);
   msc_ok = false;
+  msc_status = -1;
   msc_number++;
+}
+
+static bool msc_wait(void);
+
+static bool msc_read(uint32_t sector, int count) {
+  if(msc_dev_addr < 0) return false;
+  msc_new();
   if(!tuh_msc_read10((uint8_t)msc_dev_addr, 0, msc_buf, sector, (uint16_t)count, disk_io_complete, msc_number)) return false;
+  return msc_wait();
+}
+
+static bool msc_wait(void) {
   TickType_t t0 = xTaskGetTickCount();
   // If the pio task is not running, then actively call the usb host task handler
   while(xSemaphoreTake(msc_done, pio_usb_task_handle ? pdMS_TO_TICKS(50) : 0) != pdTRUE) {
@@ -2293,9 +2307,7 @@ static void msc_control_done(tuh_xfer_t *xfer) {
 
 static bool msc_control(uint8_t type, uint8_t request, uint16_t index) {
   tusb_control_request_t r = { .bmRequestType = type, .bRequest = request, .wValue = 0, .wIndex = index, .wLength = 0 };
-  xSemaphoreTake(msc_done, 0);
-  msc_ok = false;
-  msc_number++;
+  msc_new();
   tuh_xfer_t x = { .daddr = (uint8_t)msc_dev_addr, .ep_addr = 0, .setup = &r, .buffer = NULL, .complete_cb = msc_control_done, .user_data = msc_number };
   return tuh_control_xfer(&x) && xSemaphoreTake(msc_done, pdMS_TO_TICKS(1000)) == pdTRUE && msc_ok;
 }
@@ -2304,7 +2316,7 @@ static bool msc_control(uint8_t type, uint8_t request, uint16_t index) {
  * the "reset recovery" of USB's mass storage class: reset, clear both endpoints; after that both sides start at DATA0. */
 static void msc_recover(void) {
   uint8_t in, out, itf;
-  int dev = msc_dev_addr;
+  int dev = msc_dev_addr, was = msc_status;
   if(dev < 0 || !pio_usb_task_handle || !tuh_msc_endpoints((uint8_t)dev, &in, &out, &itf)) return;
   msc_number++;                                                                         // a late answer is not wanted any more
   tuh_edpt_abort_xfer((uint8_t)dev, in);
@@ -2315,8 +2327,21 @@ static void msc_recover(void) {
   if(b) pio_usb_host_endpoint_restart(0, (uint8_t)dev, in);
   if(c) pio_usb_host_endpoint_restart(0, (uint8_t)dev, out);
   msc_recovered++;
+
+  // a disk that was reset refuses the next command, until it has been asked why
+  int ready = 0, sense = -1;
+  for(int i = 0; i < 5 && !ready && msc_dev_addr >= 0; i++) {
+    msc_new();
+    ready = tuh_msc_test_unit_ready((uint8_t)dev, 0, disk_io_complete, msc_number) && msc_wait();
+    if(ready) break;
+    msc_new();
+    memset(msc_buf, 0, 18);
+    if(tuh_msc_request_sense((uint8_t)dev, 0, msc_buf, disk_io_complete, msc_number)) msc_wait();
+    if(sense < 0) sense = (msc_buf[2] & 15) << 16 | msc_buf[12] << 8 | msc_buf[13];
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
 #ifdef ACORN_TANGO
-  acorn_trace("usb stick: read again (%d%d%d)", a, b, c);
+  acorn_trace("usb stick: read again (%d, %d%d%d, sense %x, ready %d)", was, a, b, c, sense, ready);
 #endif
 }
 
