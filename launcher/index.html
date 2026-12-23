@@ -15,12 +15,18 @@
   a b { display: block; font-size: 32px; color: var(--c); }
   a span { color: #a3acbd; }
   a:not([href]) { opacity: .4; }
+  footer { padding: 16px 24px 32px; text-align: center; color: #a3acbd; }
+  footer p { margin: 0 0 10px; }
+  button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid #56607a; background: #1b202b; color: #e8ebf2; cursor: pointer; }
+  button:hover, button:focus-visible { background: #252c3a; outline: none; border-color: #a3acbd; }
+  button:disabled { opacity: .5; cursor: default; }
 </style>
 </head>
 <body>
 <h1 id="name">Multicore</h1>
 <div id="now">Asking the board…</div>
 <main id="systems"></main>
+<footer><p id="upd" role="status"></p><button id="look">Update from USB stick</button> <button id="go" hidden>Install now</button></footer>
 <script>
 const $ = (s) => document.querySelector(s);
 (async () => {
@@ -39,6 +45,39 @@ async function now() {
   } catch (e) { $("#now").textContent = "The launcher on the PC has stopped"; }
 }
 now();
+let release = 0;
+const say = (t) => { $("#upd").textContent = t; };
+$("#look").onclick = async () => {
+  $("#look").disabled = true; $("#go").hidden = true; say("Looking at the stick in the board…");
+  try {
+    const r = await (await fetch("/api/update")).json();
+    if (r.state === "running") return follow();
+    if (r.release) { release = r.release; say(`Update ${r.release}: ${r.text} (${r.parts.join(", ")})`); $("#go").hidden = false; }
+    else say(r.error);
+  } catch (e) { say("The launcher on the PC has stopped"); }
+  $("#look").disabled = false;
+};
+$("#go").onclick = async () => {
+  $("#go").hidden = true; $("#look").disabled = true;
+  try {
+    const r = await (await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ release }) })).json();
+    if (r.state === "running") return follow();
+    say(r.error);
+  } catch (e) { say("The launcher on the PC has stopped"); }
+  $("#look").disabled = false;
+};
+async function follow() {
+  $("#look").disabled = true;
+  let r = { state: "running" };
+  while (r.state === "running") {
+    say("Installing. The board's screen shows how far it is. Don't switch it off.");
+    await new Promise((f) => setTimeout(f, 2000));
+    try { r = await (await fetch("/api/update/state")).json(); } catch (e) { r = { state: "failed", error: "The launcher on the PC has stopped" }; }
+  }
+  say(r.state === "done" ? `Update ${r.release} is installed. Running: ${r.machine}` : `Update: ${r.error}`);
+  $("#look").disabled = false; now();
+}
+fetch("/api/update/state").then((r) => r.json()).then((r) => { if (r.state === "running") follow(); });
 setInterval(() => { if (!document.hidden) now(); }, 10000);
 </script>
 </body>

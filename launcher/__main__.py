@@ -25,6 +25,7 @@ BLUETOOTH = {"multicore-1": "2C:CF:67:EC:51:B0"}           # the boards this lau
 class Handler(BaseHTTPRequestHandler):
     pico = None
     name = ""
+    updating = {"state": "none"}        # the last update started here: none, running, done, failed
 
     def _json(self, code, body):
         self._body(code, json.dumps(body).encode(), "application/json")
@@ -69,13 +70,47 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"switching": True})
             except Exception as e:
                 return self._json(200, {"error": str(e)})
+        if path == "/api/update":
+            if Handler.updating["state"] == "running":
+                return self._json(200, Handler.updating)
+            try:
+                return self._json(200, {**self.pico.update_info(), "last": Handler.updating})
+            except Exception as e:
+                return self._json(200, {"error": str(e), "last": Handler.updating})
+        if path == "/api/update/state":
+            return self._json(200, Handler.updating)
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
         h = self._part()
         if h:
             return h.do_POST()
+        if self.path == "/api/update":
+            return self._update()
         self._json(404, {"error": "not found"})
+
+    def _update(self):
+        """Start the update whose release the page showed; it goes on in the background."""
+        try:
+            if self.headers.get_content_type() != "application/json":      # another site's form can't send this
+                raise ValueError
+            release = int(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["release"])
+        except (ValueError, KeyError, TypeError):
+            return self._json(400, {"error": "which release?"})
+        if not self.pico.job.acquire(blocking=False):
+            return self._json(409, {"error": "the board is busy with something else"})
+        Handler.updating = {"state": "running", "release": release}
+
+        def work():
+            try:
+                m = self.pico.update(release)
+                Handler.updating = {"state": "done", "release": release, "machine": board.MACHINES[m]}
+            except Exception as e:
+                Handler.updating = {"state": "failed", "release": release, "error": str(e)}
+            finally:
+                self.pico.job.release()
+        threading.Thread(target=work, daemon=True).start()
+        self._json(200, Handler.updating)
 
     def log_message(self, fmt, *args):
         pass

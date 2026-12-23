@@ -14,10 +14,12 @@ import time
 
 IAC = 255
 IDLE_CLOSE_S = 3.0          # hang up when the session has been silent this long
+UPDATE_AWAY_S = 5           # until it has surely left the machine
+UPDATE_S = 300              # all cores and ROMs take a minute or two
 SWITCH_S = 75               # the Pico restarts, the machine starts, the WiFi joins again
 KEEP_S = 2.0                # require() and running() believe an answer this long
 MACHINES = {"amiga": "Amiga", "beeb": "BBC Micro", "master": "BBC Master", "electron": "Electron", "atom": "Atom"}
-HARMLESS = re.compile(r"(machine( [a-z]+)?|name|version|quiet|wifi status)$")  # none touches the card, or the machine without being asked to
+HARMLESS = re.compile(r"(machine( [a-z]+)?|name|version|quiet|wifi status|update( start [0-9]+)?)$")  # none touches the card, or the machine without being asked to
 
 
 class AcornRuns(RuntimeError):
@@ -276,3 +278,36 @@ class Pico:
                 except (OSError, RuntimeError) as e:
                     last = str(e)
             raise RuntimeError(f"the {MACHINES[machine]} did not start within {SWITCH_S} s: {last}")
+
+    # ---- updates of the board's flash from the USB stick in it (docs/updates.md)
+    def update_info(self):
+        """What the stick has: {"release", "text", "parts"} or {"error"}."""
+        reply = self.command("update", 15)
+        if not reply or not reply[0].startswith("release "):
+            return {"error": (" ".join(reply) or "no answer").replace("ERROR: ", "")}
+        return {"release": int(reply[0].split()[1]), "text": next((l[5:] for l in reply if l.startswith("text ")), ""),
+                "parts": [l.split()[1] for l in reply if l.startswith("part ")]}
+
+    def update(self, release):
+        """Install it and wait until a machine runs again. The board does it alone; in its rescue core it has no WiFi. It comes
+        back by itself only when all is written: after a fault its screen says what to do."""
+        with self.changing():
+            try:
+                reply = self.command(f"update start {release}", 15)
+                if not any(l.startswith("OK: installing") for l in reply):
+                    raise RuntimeError(" ".join(reply).replace("ERROR: ", "") or "no answer to the update command")
+            except (ConnectionError, TimeoutError):
+                pass                                    # it restarts at once, sometimes before its answer is out
+            self.close()
+            time.sleep(UPDATE_AWAY_S)
+            end = time.monotonic() + UPDATE_S
+            while time.monotonic() < end:
+                self.close()
+                time.sleep(1)
+                try:
+                    return self.running()
+                except WrongBoard:
+                    raise
+                except (OSError, RuntimeError):
+                    pass
+            raise RuntimeError("the board has not come back: see what its screen says")

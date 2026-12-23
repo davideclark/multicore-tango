@@ -30,7 +30,7 @@ from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
-SAFE = ("machine", "name", "version", "quiet", "wifi status")
+SAFE = ("machine", "name", "version", "quiet", "wifi status", "update")
 
 
 class FakePico(socketserver.ThreadingTCPServer):
@@ -39,7 +39,7 @@ class FakePico(socketserver.ThreadingTCPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Session)
         self.machine, self.host, self.away, self.log, self.bad, self.socks = "atom", "multicore-1", 0, [], [], set()
-        self.dead, self.links = False, []
+        self.dead, self.links, self.stick = False, [], True
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def restart(self, machine):
@@ -59,12 +59,16 @@ class FakePico(socketserver.ThreadingTCPServer):
     def answer(self, line, forbidden):
         """forbidden: only harmless questions may come this way now."""
         self.log.append((self.machine, line))
-        if forbidden and line not in SAFE and not line.startswith("machine "):
+        if forbidden and line not in SAFE and not line.startswith(("machine ", "update start ")):
             self.bad.append(line)
         if line == "machine":
             return f"running: {self.machine}\r\nsaved: {self.machine}\r\n0 steps", None
         if line.startswith("machine "):
             return "OK: switching", line.split()[1]
+        if line == "update":
+            return "release 2\r\ntext All of it\r\npart beeb 907418\r\npart atom 907418" if self.stick else "ERROR: no stick", None
+        if line.startswith("update start "):
+            return ("OK: installing release 2", self.machine) if self.stick and line.endswith(" 2") else ("ERROR: the stick has release 2", None)
         return {"name": f"name: Multicore-1\r\nhost: {self.host}", "version": "firmware: test",
                 "set": "T=1 C=3 K=1 Y=1 X=1 Q=1 D=0 P=1 I=1"}.get(line, "OK"), None
 
@@ -457,6 +461,42 @@ class Tests(unittest.TestCase):
         self.assertIn(b"Multicore Launcher", self.get("/", raw=True))
         self.assertEqual(self.get("/api/board"), {"machine": "Atom"})
         self.assertIn(b"All systems", self.get("/amiga", raw=True))         # sent on to /amiga/
+
+    def update(self, release):
+        r = self.post("/api/update", release=release)
+        end = time.time() + 20
+        while r.get("state") == "running" and time.time() < end:
+            time.sleep(0.1)
+            r = self.get("/api/update/state")
+        return r
+
+    def test_update(self):
+        with mock.patch.object(board, "UPDATE_AWAY_S", 0.3), mock.patch.object(board, "UPDATE_S", 3):
+            for m, name in (("atom", "Atom"), ("amiga", "Amiga")):
+                self.be(m)
+                r = self.get("/api/update")
+                self.assertEqual((r["release"], r["text"], r["parts"]), (2, "All of it", ["beeb", "atom"]))
+                self.assertEqual(self.update(2), {"state": "done", "release": 2, "machine": name})
+            r = self.update(3)
+            self.assertEqual((r["state"], r["error"]), ("failed", "the stick has release 2"))
+            self.fake.stick = False
+            try:
+                self.assertEqual(self.get("/api/update")["error"], "no stick")
+            finally:
+                self.fake.stick = True
+            with mock.patch.object(self.fake, "restart", lambda m: (type(self.fake).restart(self.fake, m), setattr(self.fake, "away", time.time() + 60))):
+                self.assertIn("screen", self.update(2)["error"])        # it stays in the rescue core
+            self.fake.away = 0
+
+    def test_update_refused(self):
+        self.assertIn("error", self.post("/api/update", release="x"))
+        self.assertIn("error", self.post("/api/update"))
+        q = urllib.request.Request(self.url + "/api/update", b'{"release": 2}', {"Content-Type": "text/plain"})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(q, timeout=5)
+        with self.pico.job:
+            self.assertIn("busy", self.post("/api/update", release=2)["error"])
+        self.assertFalse([l for m, l in self.fake.log if l.startswith("update start")])
 
     def test_browsing_while_an_acorn_runs(self):
         t = self.game(lambda t: t.get("cover"))

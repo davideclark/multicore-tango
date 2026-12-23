@@ -55,5 +55,7 @@ void menu_joystick_state(unsigned char state);
 void menu_button_state(unsigned char state);
 void menu_run_current_image_action(void);
 void menu_draw_dialog(const char *title, const char *msg);
+void menu_draw_dialog_for(const char *title, const char *msg, TickType_t duration);
+void menu_goto(const config_menu_t *menu);
 
 #endif // MENU_H

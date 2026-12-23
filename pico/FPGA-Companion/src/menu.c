@@ -790,7 +790,7 @@ static void menu_dialog_close(void) {
   menu_dialog_timeout(NULL);
 }
   
-static void menu_draw_dialog_for(const char *title, const char *msg,
+void menu_draw_dialog_for(const char *title, const char *msg,
                                   TickType_t duration) {
   // check if osd is already visible
   if(!menu_dialog_is_open()) {

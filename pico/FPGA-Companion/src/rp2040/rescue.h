@@ -19,6 +19,8 @@ int usbstick_mount(bool again);
 const char *usbstick_put(void *file, uint32_t addr, uint32_t len, uint8_t *buf, uint32_t *crc, void (*progress)(uint32_t done, uint32_t len));
 // update.c: "update", "update start <release>"; true: go to the rescue core now
 bool update_cmd(const char *args, char *out, int size);
+// what is on the stick, for the menu (text: 81 bytes); NULL or what is wrong with it
+const char *update_look(int *release, char *text);
 void update_run(void *);        // a task, in the rescue core
 bool update_busy(void);
 void usbstick_cmd(const char *args, char *out, int size);      // usbstick.c

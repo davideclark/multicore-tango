@@ -216,6 +216,19 @@ void update_run(__attribute__((unused)) void *p) {
   }
 }
 
+const char *update_look(int *release, char *text) {
+  if(busy) return "an update is being written";
+  work_t *w = pvPortMalloc(sizeof(*w));
+  const char *wrong = w ? open_file(w, false) : "no memory";
+  if(!wrong) {
+    f_close(&w->file);
+    *release = w->h.release;
+    strcpy(text, w->h.text);
+  }
+  vPortFree(w);
+  return wrong;
+}
+
 bool update_cmd(const char *args, char *out, int size) {
   char what[8] = { 0 };
   int release = 0;

@@ -1,7 +1,7 @@
 # Updates from a USB stick
 
 **Status 2026-12-23: works on Multicore-1.** Three updates installed from a stick: one undisturbed, one with the stick pulled out and one with the power switched off (user) while a core was being written; the flash was right each time. On the PC (`pico/tests/test_update.py`): bad files refused;
-power cut, stick out and faults at every step end in a complete update or an untouched flash. Not done yet: starting one from the menu and the launcher, and updating the Pico itself. The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
+power cut, stick out and faults at every step end in a complete update or an untouched flash. Starting one from the menu (last line of the first page, "Update from USB stick", then "Install now") and from the launcher's first page is built (`multi10`) but not tried on the board yet. Not done: updating the Pico itself. The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
 
 - One file, `*.tup`, in the top folder of a FAT32 stick; only one such file on the stick, so there is never a choice to get wrong.
 - `update` (Bluetooth or telnet) shows what is in it. `update start <release>` goes to the rescue core and installs it; the number must be the file's.

@@ -611,7 +611,7 @@ static volatile bool switching;
 // a task of its own: leaving the Amiga waits for the card, and the menu task must not
 static void switch_task(void *p) {
   int m = (int)(intptr_t)p;
-  if(save_machine(m)) acorn_machine_switch();
+  if(m < 0 || save_machine(m)) acorn_machine_switch();      // -1: to the rescue core, for an update
   else acorn_trace("machine %d not saved", m);
   switching = false;
   vTaskDelete(NULL);
@@ -635,6 +635,90 @@ static const struct { const char *label; void (*go)(void); int machine; } choice
   { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }
 };
 
+/* the last line of the first page: what update is on the USB stick, and a button that installs it (update.c) */
+#define UPDATE_LINES 6
+static int update_release;
+
+static void update_install(void) {
+  char cmd[24], out[100];
+  if(switching) return;
+  snprintf(cmd, sizeof(cmd), "start %d", update_release);
+  if(!update_cmd(cmd, out, sizeof(out))) {
+    out[strcspn(out, "\r\n")] = 0;
+    menu_draw_dialog_for("Update", out, pdMS_TO_TICKS(6000));
+    return;
+  }
+  switching = true;
+  if(xTaskCreate(switch_task, "machine", 1024, (void *)(intptr_t)-1, 2, NULL) != pdPASS) {
+    switching = false;
+    acorn_rescue_set(0);
+    menu_draw_dialog_for("Update", "not started: no memory", pdMS_TO_TICKS(6000));
+  }
+}
+
+static void update_page(void) {
+  static char title[24], lines[UPDATE_LINES][24];
+  static config_action_command_t hide, go;
+  static config_action_t install;
+  static config_button_t buttons[UPDATE_LINES + 1];
+  static config_menu_entry_t entries[UPDATE_LINES + 1];
+  static config_menu_t page;
+  char text[81];
+
+  const char *wrong = update_look(&update_release, text);
+  if(wrong) {
+    menu_draw_dialog_for("Update", wrong, pdMS_TO_TICKS(6000));
+    return;
+  }
+  snprintf(title, sizeof(title), "Update %d", update_release);
+  hide.code = CONFIG_ACTION_COMMAND_HIDE;
+  hide.next = &go;
+  go.code = CONFIG_ACTION_COMMAND_EXEC;
+  go.exec = update_install;
+  install.name = (char *)"update";
+  install.commands = &hide;
+  buttons[0].label = (char *)"Install now";
+  buttons[0].action = &install;
+
+  // below it the text, broken at spaces; these lines do nothing
+  int n = 1;
+  for(const char *s = text; *s && n <= UPDATE_LINES; n++) {
+    int cut = (int)strlen(s);
+    if(cut > 22) for(cut = 22; cut > 0 && s[cut] != ' '; cut--);
+    if(cut == 0) cut = 22;
+    snprintf(lines[n - 1], sizeof(lines[0]), "%.*s", cut, s);
+    buttons[n].label = lines[n - 1];
+    s += cut;
+    while(*s == ' ') s++;
+  }
+  for(int i = 0; i < n; i++) {
+    entries[i].type = CONFIG_MENU_ENTRY_BUTTON;
+    entries[i].button = &buttons[i];
+    entries[i].next = i + 1 < n ? &entries[i + 1] : NULL;
+  }
+  page.label = title;
+  page.entries = entries;
+  menu_goto(&page);
+}
+
+static void update_menu_add(void) {
+  static config_action_command_t open;
+  static config_action_t action;
+  static config_button_t button;
+  static config_menu_entry_t entry;
+  open.code = CONFIG_ACTION_COMMAND_EXEC;
+  open.exec = update_page;
+  action.name = (char *)"update";
+  action.commands = &open;
+  button.label = (char *)"Update from USB stick";
+  button.action = &action;
+  entry.type = CONFIG_MENU_ENTRY_BUTTON;
+  entry.button = &button;
+  config_menu_entry_t **at = &cfg->menu->entries;
+  while(*at) at = &(*at)->next;
+  *at = &entry;
+}
+
 // once, after the core's menu has been read
 void acorn_menu_add(void) {
   static config_action_command_t hide[MACHINES], go[MACHINES];
@@ -646,6 +730,7 @@ void acorn_menu_add(void) {
   int r = running_any();
   if(!cfg || !cfg->menu || r < 0 || r >= 8) return;
   menu_machine = r;
+  update_menu_add();
 
   for(int i = 0; i < MACHINES; i++) {
     hide[i].code = CONFIG_ACTION_COMMAND_HIDE;
