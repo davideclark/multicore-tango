@@ -33,7 +33,7 @@ part beeb 170000 dd89a 3b1f0c22 1000        name, flash address, length, CRC-32,
 end 5e0f11aa                                CRC-32 of everything above this line
 ```
 
-`python tools/make_update.py make <image> <release> "<text>" beeb,atom` makes `fpga/out/updates/multicore-<release>.tup`; `check` checks one. With ROMs in it the name says `-private`: never publish those.
+`python tools/make_update.py make <image> <release> "<text>" beeb,atom` makes `fpga/out/updates/multicore-<release>.tup`; `check` checks one. With ROMs in it the name says `-private`: never publish those. Everyone who has one of these boards has licensed ROMs (user, 2026-12-23), so a `-private` file may go to them directly; it still never goes into this public repo or on a public page.
 
 ## A read that got lost (2026-12-23)
 
