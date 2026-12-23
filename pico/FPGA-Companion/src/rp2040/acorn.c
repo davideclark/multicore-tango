@@ -278,7 +278,7 @@ void acorn_hop(void) {
       rescue = false;
       if(want < 0 || r == want) return;
     }
-    if(first < 0) first = r;
+    if(first < 0 && r != RESCUE) first = r;      // the rescue core goes on by itself: never stop there
     leave(r, want < 0 || rescue ? (r + 1) & 3 : want);
     // the next core is there within about a quarter of a second
     int wait = HOP_TIMEOUT_MS / 10, now;

@@ -16,9 +16,12 @@ It sits at flash address 0 (576 KB), so it runs at every power-on. It is the onl
 - `python fpga/rescue/build.py --font`, then `run_tests.sh` (WSL, 2 s): the core against a model of the flash chip that starts in NanoMig's continuous read mode: commands, every refusal, a command cut off half-way,
   a chip that never finishes, the hand-over, no Pico; and one frame of the screen as `fpga/build-rescue/screen.pbm`.
 - Pico: `rp2040/rescue.c`; the chain in `rp2040/acorn.c` (`acorn_hop()`).
+- `pico/tests/test_hop.py`: the stepping through the chain against a simulated one, also with cores missing or damaged.
+- `tools/make_image.py u9-one <output> trial|rescue`: the flash image. An address is one field in a bitstream without a checksum, so the tested Atom core only gets another next address.
 - `rescue_probe.v` and `measure.py` are the earlier size measurement and the stand-in (`measure.py pass`).
 
 ## Trying it, in this order
 
-1. The Pico firmware with these commands: works as before with the stand-in.
-2. The Atom core with the new next address, then the rescue core at 0. Undo: `fpga/out/sdram-fix/flash.bin`.
+1. The Pico firmware `multi5` with these commands: works as before with the stand-in.
+2. `trial`: the rescue core in the empty C64 space (0x4F0000), between the Atom and the Amiga; a power-on does not depend on it. Then `flash` commands.
+3. `rescue`: at address 0. Undo: `fpga/out/sdram-fix/flash.bin`.
