@@ -104,11 +104,11 @@ void usbstick_cmd(const char *args, char *out, int size) {
   FRESULT r = usbstick_mount(false);
   uint16_t vid = 0, pid = 0;
   uint32_t sectors = mcu_hw_usb_msc_info(&vid, &pid);
-  if(!strcasecmp(what, "fault")) {              // a test: lose so many packets of the next read
-    int n = 0;
-    sscanf(name, "%d", &n);
-    mcu_hw_usb_msc_fault(n);
-    snprintf(out, size, "OK: %d\r\n", n);
+  if(!strcasecmp(what, "fault")) {              // a test: lose so many packets of 64 bytes, after so many good ones
+    int n = 0, after = 0;
+    sscanf(name, "%d %d", &n, &after);
+    mcu_hw_usb_msc_fault(n, after);
+    snprintf(out, size, "OK: %d after %d\r\n", n, after);
   } else if(!sectors) {
     snprintf(out, size, "ERROR: no stick\r\n");
   } else if(r != FR_OK) {

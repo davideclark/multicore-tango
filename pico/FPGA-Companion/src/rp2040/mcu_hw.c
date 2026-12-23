@@ -2252,7 +2252,7 @@ static volatile int msc_dev_addr = -1;
 #define MSC_TRIES      4
 #define MSC_BULK_US    600        // of every ms, for the stick while it is read (tools/patches/pio-usb-bulk.patch)
 extern volatile uint32_t pio_usb_bulk_us;
-extern volatile int pio_usb_bulk_fault;   // these two and tuh_msc_endpoints(): tools/patches
+extern volatile int pio_usb_bulk_fault, pio_usb_bulk_fault_after;   // these two and tuh_msc_endpoints(): tools/patches
 void pio_usb_host_endpoint_restart(uint8_t root_idx, uint8_t device_address, uint8_t ep_address);
 bool tuh_msc_endpoints(uint8_t dev_addr, uint8_t *ep_in, uint8_t *ep_out, uint8_t *itf_num);
 static uint32_t msc_recovered;            // how often a read had to be repeated
@@ -2347,8 +2347,12 @@ static void msc_recover(void) {
 
 uint32_t mcu_hw_usb_msc_recovered(void) { return msc_recovered; }
 
-// for tests: lose the next n packets of the stick
-void mcu_hw_usb_msc_fault(int n) { pio_usb_bulk_fault = n; }
+// for tests: lose n packets of the stick, after so many good ones
+void mcu_hw_usb_msc_fault(int n, int after) {
+  pio_usb_bulk_fault = 0;
+  pio_usb_bulk_fault_after = after;
+  pio_usb_bulk_fault = n;
+}
 
 // This should never be called from the USB task itself. False: not read
 bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count) {

@@ -1,5 +1,5 @@
 diff --git a/src/pio_usb_host.c b/src/pio_usb_host.c
-index d135c0f..7eb1e61 100644
+index d135c0f..a5e637f 100644
 --- a/src/pio_usb_host.c
 +++ b/src/pio_usb_host.c
 @@ -592,9 +592,36 @@ static void __no_inline_not_in_flash_func(park_receiver)(const pio_port_t *pp) {
@@ -13,8 +13,8 @@ index d135c0f..7eb1e61 100644
 +  return ++ep->failed_count >= ((ep->attr & 0x03) == EP_ATTR_BULK ? BULK_MAX_RETRY : TRANSACTION_MAX_RETRY);
 +}
 +
-+// for tests: so many of the next packets from a stick are lost
-+volatile int pio_usb_bulk_fault = 0;
++// for tests: after so many good packets from a stick, so many are lost
++volatile int pio_usb_bulk_fault = 0, pio_usb_bulk_fault_after = 0;
 +
 +// after the stick's endpoint was reset, both sides start with DATA0
 +void pio_usb_host_endpoint_restart(uint8_t root_idx, uint8_t device_address, uint8_t ep_address) {
@@ -29,7 +29,7 @@ index d135c0f..7eb1e61 100644
                                                               endpoint_t *ep) {
    int res = 0;
 +
-+  if (pio_usb_bulk_fault > 0 && (ep->attr & 0x03) == EP_ATTR_BULK) {
++  if (pio_usb_bulk_fault > 0 && (ep->attr & 0x03) == EP_ATTR_BULK && (pio_usb_bulk_fault_after <= 0 || --pio_usb_bulk_fault_after <= 0)) {
 +    pio_usb_bulk_fault--;
 +    if (out_of_retries(ep)) {
 +      pio_usb_ll_transfer_complete(ep, PIO_USB_INTS_ENDPOINT_ERROR_BITS);
