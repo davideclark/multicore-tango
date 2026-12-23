@@ -94,7 +94,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
   - `multi9` (`fed1f3c`, md5 16066761...), on Multicore-1's Pico since 2026-12-23: the user's wording on the update screen. Release 2 (all five machines, only the Beeb differed) with the stick pulled out while the Beeb core was being
-    written: stopped, went on when it was back, started the Beeb; flash checked: `fpga/out/rescue-sticktest/flash.bin` again, so the tested Beeb core. Still to do: a power cut while writing.
+    written: stopped, went on when it was back, started the Beeb; flash checked: `fpga/out/rescue-sticktest/flash.bin` again, so the tested Beeb core. Then release 1 again with the
+    power switched off while writing: finished by itself. **Whole flash now: `fpga/out/update-1/flash.bin`** (its Beeb core is the build `acorn-beeb-s2p1`, not memory-tested; release 2 brings the tested one back).
   - `multi8` (`cd56c51`, md5 2b0ca7d2...), on Multicore-1's Pico since 2026-12-23: `update` and `update start <release>` (`docs/updates.md`). Release 1 (the Beeb core as another build, `acorn-beeb-s2p1`) was installed
     from the stick: flash right, machine starts. Whole flash then: `fpga/out/update-1/flash.bin`.
   - `multi7` (`16db12c`, md5 c08bb93e...), on Multicore-1's Pico since 2026-12-23: `usb` (what is on a FAT32 stick in the hat's socket), `usb read <file>` (474 KB/s, checksums right, 8 MB in 17 s), and in the rescue core
@@ -115,7 +116,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 is done too (2026-12-23): the stick reads right through the hub beside keyboard, mouse and PS4 pad (450 KB/s,
-   controls fine: user), and pulled out half-way it gives an error at once and is found again when put back. Next: the update file, its tool, and the Pico's code that checks it. The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
+   controls fine: user), and pulled out half-way it gives an error at once and is found again when put back. The update file, its tool and the Pico's side work (`docs/updates.md`), also after a
+   power cut. Next: starting an update from the on-screen menu and the launcher; then the Pico's own firmware from the stick (section 10). The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
