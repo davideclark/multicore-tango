@@ -93,6 +93,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
+  - `multi7` (`16db12c`, md5 c08bb93e...), on Multicore-1's Pico since 2026-12-23: `usb` (what is on a FAT32 stick in the hat's socket), `usb read <file>` (474 KB/s, checksums right, 8 MB in 17 s), and in the rescue core
+    `usb write <address> <file>` into the empty areas only (a core of 907 KB: 7.6 s with erasing and comparing). Sticks are only read. Stock Pico-PIO-USB gives 60 KB/s (one packet per ms): `tools/patches/pio-usb-bulk.patch`.
   - `multi5` (`8b5894b`, md5 168e69f3...), on Multicore-1's Pico since 2026-12-23: the commands `rescue` and `flash`, and the rescue core as a stop in the chain. Amiga and Atom switch as before.
   - `multi4` (md5 ae787b2b...), on Multicore-1's Pico since 2026-12-22: the menu has a Machine page with all five machines, on the Amiga too (`acorn_menu_add()` in `acorn.c`; no core
     rebuilt). User: swapping between the machines from the menu works; expects little use of it, as a machine usually needs more set up than that (disk, title). So leave the page as it is:
@@ -108,7 +110,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): next is step 2, whether the Pico reads a stick in the hat's socket and hub, and how fast; then the update file and its tool.
+3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 works with the stick alone in the hat's socket. Next: the stick through the hub with keyboard and pad, and pulled out half-way
+   (must give an error, not hang); then the update file and its tool. The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.

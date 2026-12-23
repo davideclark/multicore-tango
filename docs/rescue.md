@@ -8,7 +8,9 @@ It sits at flash address 0 (576 KB), so it runs at every power-on. It is the onl
   a power cycle, or `rescue end`, brings the machines back. There is no SD card and so no WiFi in the rescue core: Bluetooth only.
 - For that the Atom core hands over to address 0, not to the Amiga: the chain is rescue, Amiga, Beeb, Master, Electron, Atom, rescue.
 - **`flash info`**, **`flash crc <address> <length>`** (zlib's CRC-32; compares the flash with a file without the PC's loader), **`flash test <740000|750000|760000|770000>`** (erases, writes, reads and erases one
-  unused 64 KB block, with times), **`flash refuse`** (asks the core to erase its own first and last block: it must say no). All in hex. Nothing else writes yet: updates from a stick come next.
+  unused 64 KB block, with times), **`flash refuse`** (asks the core to erase its own first and last block: it must say no). All in hex. 
+- **`usb`**, **`usb read <file>`**, and in the rescue core **`usb write <address> <file>`**: a FAT32 stick in the hat's socket, only ever read. Writing goes 64 KB at a time (erase, write, compare) and only into
+  0x4F0000-0x5CFFFF and 0x740000-0x77FFFF. A read that never ends gives an error after 5 s. Next: the update file.
 
 ## Files
 
