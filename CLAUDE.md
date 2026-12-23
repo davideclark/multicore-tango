@@ -93,6 +93,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
+  - `multi8` (`cd56c51`, md5 2b0ca7d2...), on Multicore-1's Pico since 2026-12-23: `update` and `update start <release>` (`docs/updates.md`). Release 1 (the Beeb core as another build, `acorn-beeb-s2p1`) was installed
+    from the stick: flash right, machine starts. Whole flash then: `fpga/out/update-1/flash.bin`.
   - `multi7` (`16db12c`, md5 c08bb93e...), on Multicore-1's Pico since 2026-12-23: `usb` (what is on a FAT32 stick in the hat's socket), `usb read <file>` (474 KB/s, checksums right, 8 MB in 17 s), and in the rescue core
     `usb write <address> <file>` into the empty areas only (a core of 907 KB: 7.6 s with erasing and comparing). Sticks are only read. Stock Pico-PIO-USB gives 60 KB/s (one packet per ms): `tools/patches/pio-usb-bulk.patch`.
   - `multi5` (`8b5894b`, md5 168e69f3...), on Multicore-1's Pico since 2026-12-23: the commands `rescue` and `flash`, and the rescue core as a stop in the chain. Amiga and Atom switch as before.
