@@ -93,7 +93,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
-  - `multi18` (`2918ef3`, md5 e6bf29a5...), on Multicore-1's Pico since 2026-12-23, **in half B of its flash; it was installed from the USB stick** (`docs/pico-updates.md`). Half A holds `multi17`; the higher image version starts. The flash is divided into
+  - `multi18` (`2918ef3`, md5 e6bf29a5...), on Multicore-1's Pico since 2026-12-23, **installed from the USB stick** (`docs/pico-updates.md`): image 1.733 in half A (the one in use), the same code as 1.732 in half B; the higher image version starts. The flash is divided into
     two halves since `multi14`. **Don't copy a UF2 to this Pico in BOOTSEL mode without reading that file first**: `python tools/pico_split.py split <uf2>` backs up and writes half A (it then only starts if its image version is higher than half B's). `version` shows both halves.
     Whole-flash backups: `backups/pico-602A305D641C5D8D-*.bin`.
   - `multi13` (`36ab32a`, md5 2c0465cc...), on Multicore-1's Pico since 2026-12-23: one button starts an update, in the on-screen menu and on the launcher's first page, both used (user); the installed number is shown. A lost read of the stick is
