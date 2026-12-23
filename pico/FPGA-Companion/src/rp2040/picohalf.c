@@ -83,10 +83,12 @@ bool pico_image_version(const uint8_t *first, int *major, int *minor) {
 typedef struct { uint32_t at; const uint8_t *data; } job_t;
 static void erase_piece(void *p) { flash_range_erase(((const job_t *)p)->at, PIECE); }
 static void write_page(void *p) { flash_range_program(((const job_t *)p)->at, ((const job_t *)p)->data, FLASH_PAGE_SIZE); }
+static uint8_t page[FLASH_PAGE_SIZE];      // always from memory: data that lies in the flash itself can't be read during the writing, the Pico hangs
 
 static bool write_pages(uint32_t at, const uint8_t *data, uint32_t len) {
   for(uint32_t i = 0; i < len; i += FLASH_PAGE_SIZE) {
-    job_t j = { at + i, data + i };
+    memcpy(page, data + i, sizeof(page));
+    job_t j = { at + i, page };
     if(flash_safe_execute(write_page, &j, 2000) != PICO_OK) return false;
   }
   return !memcmp(READ(at), data, len);

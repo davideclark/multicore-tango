@@ -62,7 +62,7 @@ bool bluetooth_running(void) { return now - born > 1500; } void watchdog_disable
 void mcu_hw_reset(void) { longjmp(off, 3); }
 int flash_safe_execute(void (*f)(void *), void *p, uint32_t t) { f(p); return PICO_OK; }
 void flash_range_erase(uint32_t a, size_t n) { if(a & 4095 || n != 4096 || a < HALF_A || a >= 0x3e2000 || (a >= HALF_B) == pico_half()) { printf("bad Pico erase %x\n", a); exit(7); } asleep = 1; memset(pflash + a, 0x5a, n / 2); tick(); memset(pflash + a, 0xff, n); if(step == flash_at) pflash[a + 9] = 0; }
-void flash_range_program(uint32_t a, const uint8_t *p, size_t n) { if(n > 256) asleep = 1; tick(); for(size_t i = 0; i < n; i++) { if(i == 128 && a % 4096 == 256) tick(); pflash[a + i] &= p[i]; } }
+void flash_range_program(uint32_t a, const uint8_t *p, size_t n) { if(p != page) { printf("page not from memory\n"); exit(3); } if(n > 256) asleep = 1; tick(); for(size_t i = 0; i < n; i++) { if(i == 128 && a % 4096 == 256) tick(); pflash[a + i] &= p[i]; } }
 static int valid(int h) { int a, b; uint8_t *p = pflash + (h ? HALF_B : HALF_A); uint32_t f = find(p, &a, &b); return f && !(p[f + 1] & 0x80) ? a * 65536 + b : 0; }
 static void normal_start(void) { int a = valid(0), b = valid(1); if(!a && !b) { printf("THE PICO HAS NO FIRMWARE\n"); exit(4); } qmi.atrans[0] = (b > a ? HALF_B : HALF_A) / 4096; on_trial = limit = 0; born = now; }
 int rom_reboot(uint32_t f, uint32_t d, uint32_t p0, uint32_t p1) { tick(); int h = p0 == XIP_BASE + HALF_B; if(!h && p0 != XIP_BASE + HALF_A) exit(3); if(pico_half() == h) exit(3); if(pbad == 1) longjmp(off, 3); qmi.atrans[0] = (h ? HALF_B : HALF_A) / 4096; on_trial = limit = 1; born = now; longjmp(off, 4); }

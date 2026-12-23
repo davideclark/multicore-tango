@@ -39,6 +39,8 @@ Code: `rp2040/picohalf.c` (the halves), `update.c` (`install_pico`, `trial`). `v
 3 ms without a sign of life a USB device sleeps; the stick answered nothing more, not even a reset, until the Pico restarted. So: erase what isn't empty, restart, and only then read the stick and write page by page (under 1 ms each). Confirming erases too, so
 a restart follows it. Saving a setting erases every 16th time (`acorn.c`): `update.c` restarts then as well. This may be why update 2 once stopped with "reading the stick" (2026-12-23), not proven.
 
+`multi16` hangs at `update start` when an unconfirmed firmware is in the other half: what is written must come from memory, never from the flash itself (its wiping zeros were a constant). Fixed in `multi17`.
+
 ## Steps, each tried on Multicore-1 before the next
 1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
 2. **Back up the Pico's whole flash** (4 MB, by picotool in BOOTSEL mode; git-ignored, it holds the pairing keys), and compare a second read.
