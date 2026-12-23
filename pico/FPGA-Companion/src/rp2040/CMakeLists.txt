@@ -213,6 +213,8 @@ endif()
 target_link_libraries(${PROJECT} PRIVATE tinyusb_host tinyusb_board u8g2)
 target_link_libraries(${PROJECT} PRIVATE pico_lwip_sntp)
 
+# the image's version number: a place for it, tools/build_pico.py fills it in (the chip starts the half with the higher one)
+target_compile_definitions(${PROJECT} PRIVATE PICO_CRT0_VERSION_MAJOR=1 PICO_CRT0_VERSION_MINOR=1)
 pico_add_extra_outputs(${PROJECT})
 pico_enable_stdio_usb(${PROJECT} 0)
 pico_enable_stdio_uart(${PROJECT} 1)

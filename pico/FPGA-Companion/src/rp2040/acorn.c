@@ -68,8 +68,15 @@ static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom
 
 extern char __flash_binary_end;
 
+// by its real address: running from half B of the flash, XIP_BASE is where that half starts (docs/pico-updates.md)
+#ifdef XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE
+#define FLASH_READ_BASE XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE
+#else
+#define FLASH_READ_BASE XIP_BASE
+#endif
+
 static const record_t *page(int n) {
-  return (const record_t *)(XIP_BASE + STORE_OFFSET + n * FLASH_PAGE_SIZE);
+  return (const record_t *)(FLASH_READ_BASE + STORE_OFFSET + n * FLASH_PAGE_SIZE);
 }
 
 static bool blank(int n) {

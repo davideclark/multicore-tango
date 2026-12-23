@@ -112,9 +112,11 @@ def ensure_btstack():
 #   pio-usb-bulk.patch      more than one packet per frame from a USB stick, only while the firmware reads it (mcu_hw.c)
 #   pio-usb-retry.patch     3 disturbed packets in a row ended a stick's read for good (it stopped an update, 2026-12-23): more tries
 #   tinyusb-msc-lost.patch  a lost transfer is reported at once; before, the reader waited for ever or got the status of the last one
+#   btstack-bank-partition.patch  the Bluetooth pairings are read by their real address, also when the firmware runs from a flash partition
 PATCHES = [("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-rx-bound.patch"),
            ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-bulk.patch"),
-           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-retry.patch"), ("lib/tinyusb", "tinyusb-msc-lost.patch")]
+           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-retry.patch"), ("lib/tinyusb", "tinyusb-msc-lost.patch"),
+           ("", "btstack-bank-partition.patch")]
 
 
 def ensure_patches():
@@ -138,6 +140,19 @@ def install_shim(build):
     subprocess.run([find_gcc(), "-O1", "-o", exe, os.path.join(ROOT, "tools", "picotool_shim.c")], check=True)
     print("installed the picotool stand-in in", d)
     return True
+
+
+def set_version(binf, number):
+    """The version in the image's first block (RP2350 data sheet, 5.9: items between two markers), which has no checksum."""
+    d = bytearray(open(binf, "rb").read())
+    at = d.index(struct.pack("<I", 0xffffded3), 0, 4096) + 4
+    while d[at] & 0x7f != 0x7f:                                   # 0xff: the last item
+        if d[at] == 0x48:                                         # version: header word, then minor and major
+            struct.pack_into("<H", d, at + 4, number)
+            open(binf, "wb").write(d)
+            return struct.unpack_from("<HH", d, at + 4)[::-1]
+        at += 4 * (d[at + 1] if d[at] < 0x80 else struct.unpack_from("<H", d, at + 1)[0])
+    sys.exit("no version in the image")
 
 
 def main():
@@ -179,6 +194,9 @@ def main():
     size = os.path.join(TOOLCHAIN, "bin", "arm-none-eabi-size" + EXE)
     binf = os.path.join(build, "fpga_companion.bin")
     subprocess.run([objcopy, "-Obinary", elf, binf], check=True)
+    if a.board.startswith("pico2"):
+        count = subprocess.run(["git", "-C", ROOT, "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=True).stdout
+        print("image version %d.%d" % set_version(binf, int(count)))
     out = os.path.join(ROOT, "firmware", f"multicore_{b['tag']}+{a.name}.uf2")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     cmd = [sys.executable, os.path.join(ROOT, "tools", "bin2uf2.py"), binf, out]
