@@ -110,8 +110,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
-3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 works with the stick alone in the hat's socket. Next: the stick through the hub with keyboard and pad, and pulled out half-way
-   (must give an error, not hang); then the update file and its tool. The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
+3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 is done too (2026-12-23): the stick reads right through the hub beside keyboard, mouse and PS4 pad (450 KB/s,
+   controls fine: user), and pulled out half-way it gives an error at once and is found again when put back. Next: the update file, its tool, and the Pico's code that checks it. The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
