@@ -1,6 +1,9 @@
 # The Pico's own firmware from the USB stick (plan)
 
 **Status 2026-12-23: plan approved (user); step 1 done:** `multi14` (image version 1.726) runs on Multicore-1, settings kept and saved, and the stick recovered from losses in the middle of a read (100, 70, 200 packets; file right each time). Steps 2 and 3 done the same day: whole flash backed up (`backups/pico-602A305D641C5D8D-2026-12-23-214525.bin`, md5 976e7fe2..., read twice; undo: `python tools/pico_split.py restore <it>`), table and `multi14` in half A written and the whole flash compared. It starts from half A; settings kept and saved (all five machines went round), stick and WiFi work. Not checked: into which half a UF2 copied in BOOTSEL mode goes; until then use `pico_split.py`. Made with `tools/pico_split.py`, `tools/pico_partitions.json`, official picotool 2.3.1 in `toolchain/` (the one built with the SDK crashes and has no USB). Rule: the only working copy is never replaced before the new one has proved itself. BOOTSEL and a PC stay the last way out.
+**Step 4, and step 5's three bad firmwares, on Multicore-1 the same day:** a firmware that hangs, one that crashes and one that never confirms itself were each started on trial from half B, and `multi17` in half A came back by itself (20-35 s after the trial began);
+nothing else changed. Then `multi18` (`2918ef3`, image 1.732) installed itself from the stick into half B: confirmed, "installed 18", back on the Amiga after about 40 s; from half B all five machines, WiFi, stick and pads answer. Still to do: back into half A (update 19), power cut
+and stick out during a Pico update, a power-on from cold with half B in use, into which half a BOOTSEL UF2 goes, step 6.
 
 ## How
 The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into halves A and B; a new firmware goes into the half that isn't running, is started once on trial, and stays only if it says itself that it works
@@ -40,6 +43,8 @@ Code: `rp2040/picohalf.c` (the halves), `update.c` (`install_pico`, `trial`). `v
 a restart follows it. Saving a setting erases every 16th time (`acorn.c`): `update.c` restarts then as well. This may be why update 2 once stopped with "reading the stick" (2026-12-23), not proven.
 
 `multi16` hangs at `update start` when an unconfirmed firmware is in the other half: what is written must come from memory, never from the flash itself (its wiping zeros were a constant). Fixed in `multi17`.
+
+The settings area is tidied at the start (`acorn_store_tidy()`, since `multi18`), so that saves don't erase later: with `multi17` the whole hub slept after a test because the 16th save had erased; even swapping the stick wasn't noticed until the Pico restarted.
 
 ## Steps, each tried on Multicore-1 before the next
 1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
