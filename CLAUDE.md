@@ -60,7 +60,10 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   write data a clock earlier, stores read data at the pins and puts the pins in the timing check. **After every Acorn build run `python fpga/acorn/sdram_report.py <core>`; starting and reading the card don't
   show such a fault, then `python tools/acorn_memtest.py <core>` on the board (result on the screen).** `sim/sdram.sh` simulates it. On the board, ROM and RAM without errors (user, 2026-12-22): Beeb 200
   rounds, Alien 8 and Zalaga play; Master (rounds not noted); Electron 89 rounds seen; Atom 200. The tool itself was put together from those tests afterwards and hasn't run on a board yet.
-- **Reading the flash:** if the loader reports `Jedec ID : ff`, the first 256 KB of what it reads are junk (one page repeated), wherever it starts; the rest is right. Don't take it for a damaged flash. `0b` is right. Five reads in a row gave `ff` on 2026-12-22 after the power cycle, though the Amiga ran with `reset hold`; before it, `0b`. Why isn't known: find out before the rescue core.
+- **Use the loader (openFPGALoader) from an Acorn core, not from the Amiga (found 2026-12-23):** `machine atom`, wait, then read or write. The Amiga core leaves the flash chip in a fast read mode where it takes
+  no commands: `Jedec ID : ff`, and the first 256 KB of a read are junk (one page repeated). From the Atom it was `0b` and right each time. Never write after an `ff`: read 64 KB somewhere first.
+- **Rescue core (`docs/rescue.md`): runs on Multicore-1 since 2026-12-23, as a trial at 0x4F0000 between the Atom and the Amiga** (image `fpga/out/rescue-trial/flash.bin`); the stand-in is still at 0. `rescue start` / `rescue end`;
+  `python tools/flash_check.py <image>` compares the whole flash by its checksums in 9 s: the best check there is. It refuses its own area; erase, write and read of an unused block work (64 KB: 0.4 s). In it the Pico has no card, so its `name` is "(none)".
 - **Work on the Tang with both machines in it:** the loader's restart follows the chain, so it may land on the next core. Before every loader call `reset hold` on the Amiga (it restarts the machine).
   Stuck with no picture and flash ID ff: power on with the Pico's BOOTSEL held (Tang's cable only), which leaves the core at 0 running, then write.
 - An Acorn restarts at every card access of the Pico: don't leave amiga-tango's web launcher (or its open page) running against this board while an Acorn runs (it polls: a reset every 5-15 s).
@@ -89,6 +92,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
+  - `multi5` (`8b5894b`, md5 168e69f3...), on Multicore-1's Pico since 2026-12-23: the commands `rescue` and `flash`, and the rescue core as a stop in the chain. Amiga and Atom switch as before.
   - `multi4` (md5 ae787b2b...), on Multicore-1's Pico since 2026-12-22: the menu has a Machine page with all five machines, on the Amiga too (`acorn_menu_add()` in `acorn.c`; no core
     rebuilt). User: swapping between the machines from the menu works; expects little use of it, as a machine usually needs more set up than that (disk, title). So leave the page as it is:
     the launcher should switch machine and set up the title in one go.
