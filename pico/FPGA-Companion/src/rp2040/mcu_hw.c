@@ -2248,13 +2248,18 @@ static volatile int msc_dev_addr = -1;
 /* multicore-tango: a stick that is pulled out or fails must not hang the reader, and a bad sector must not pass for a good one. Reads go
  * through a buffer of our own, so that an answer after a timeout can't land in memory that has another use by then. */
 #define MSC_BLOCKS     8
-#define MSC_TIMEOUT_MS 5000
+#define MSC_TIMEOUT_MS 2000
+#define MSC_TRIES      4
 #define MSC_BULK_US    600        // of every ms, for the stick while it is read (tools/patches/pio-usb-bulk.patch)
 extern volatile uint32_t pio_usb_bulk_us;
+extern volatile int pio_usb_bulk_fault;   // these two and tuh_msc_endpoints(): tools/patches
+void pio_usb_host_endpoint_restart(uint8_t root_idx, uint8_t device_address, uint8_t ep_address);
+bool tuh_msc_endpoints(uint8_t dev_addr, uint8_t *ep_in, uint8_t *ep_out, uint8_t *itf_num);
+static uint32_t msc_recovered;            // how often a read had to be repeated
 static uint8_t *msc_buf;                  // from the heap when the first stick comes, then kept
 static SemaphoreHandle_t msc_lock, msc_done;
 static volatile uint32_t msc_number;      // of the read that is running; an answer to an older one is not wanted any more
-static volatile bool msc_ok, msc_dead;    // dead: a read never ended; nothing more until the stick has been out
+static volatile bool msc_ok, msc_dead;    // dead: not to be read even after several tries; nothing more until the stick has been out
 
 static bool disk_io_complete(uint8_t dev_addr, tuh_msc_complete_data_t const * cb_data) {
   (void) dev_addr;
@@ -2265,7 +2270,7 @@ static bool disk_io_complete(uint8_t dev_addr, tuh_msc_complete_data_t const * c
 }
 
 static bool msc_read(uint32_t sector, int count) {
-  if(msc_dev_addr < 0 || msc_dead) return false;
+  if(msc_dev_addr < 0) return false;
   xSemaphoreTake(msc_done, 0);
   msc_ok = false;
   msc_number++;
@@ -2275,20 +2280,65 @@ static bool msc_read(uint32_t sector, int count) {
   while(xSemaphoreTake(msc_done, pio_usb_task_handle ? pdMS_TO_TICKS(50) : 0) != pdTRUE) {
     if(!pio_usb_task_handle) tuh_task();
     if(msc_dev_addr < 0) return false;                                                  // pulled out
-    if(xTaskGetTickCount() - t0 > pdMS_TO_TICKS(MSC_TIMEOUT_MS)) { msc_dead = true; return false; }
+    if(xTaskGetTickCount() - t0 > pdMS_TO_TICKS(MSC_TIMEOUT_MS)) return false;
   }
   return msc_ok;
 }
 
+static void msc_control_done(tuh_xfer_t *xfer) {
+  if(xfer->user_data != msc_number) return;
+  msc_ok = xfer->result == XFER_RESULT_SUCCESS;
+  xSemaphoreGive(msc_done);
+}
+
+static bool msc_control(uint8_t type, uint8_t request, uint16_t index) {
+  tusb_control_request_t r = { .bmRequestType = type, .bRequest = request, .wValue = 0, .wIndex = index, .wLength = 0 };
+  xSemaphoreTake(msc_done, 0);
+  msc_ok = false;
+  msc_number++;
+  tuh_xfer_t x = { .daddr = (uint8_t)msc_dev_addr, .ep_addr = 0, .setup = &r, .buffer = NULL, .complete_cb = msc_control_done, .user_data = msc_number };
+  return tuh_control_xfer(&x) && xSemaphoreTake(msc_done, pdMS_TO_TICKS(1000)) == pdTRUE && msc_ok;
+}
+
+/* After a read that failed or never ended, the stick may still want to send the rest of it and take no new command: end what is left, then
+ * the "reset recovery" of USB's mass storage class: reset, clear both endpoints; after that both sides start at DATA0. */
+static void msc_recover(void) {
+  uint8_t in, out, itf;
+  int dev = msc_dev_addr;
+  if(dev < 0 || !pio_usb_task_handle || !tuh_msc_endpoints((uint8_t)dev, &in, &out, &itf)) return;
+  msc_number++;                                                                         // a late answer is not wanted any more
+  tuh_edpt_abort_xfer((uint8_t)dev, in);
+  tuh_edpt_abort_xfer((uint8_t)dev, out);
+  bool a = msc_control(0x21, 0xff, itf);
+  bool b = msc_control(0x02, TUSB_REQ_CLEAR_FEATURE, in);
+  bool c = msc_control(0x02, TUSB_REQ_CLEAR_FEATURE, out);
+  if(b) pio_usb_host_endpoint_restart(0, (uint8_t)dev, in);
+  if(c) pio_usb_host_endpoint_restart(0, (uint8_t)dev, out);
+  msc_recovered++;
+#ifdef ACORN_TANGO
+  acorn_trace("usb stick: read again (%d%d%d)", a, b, c);
+#endif
+}
+
+uint32_t mcu_hw_usb_msc_recovered(void) { return msc_recovered; }
+
+// for tests: lose the next n packets of the stick
+void mcu_hw_usb_msc_fault(int n) { pio_usb_bulk_fault = n; }
+
 // This should never be called from the USB task itself. False: not read
 bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count) {
-  if(msc_dev_addr < 0 || !msc_lock) return false;
+  if(msc_dev_addr < 0 || !msc_lock || msc_dead) return false;
   bool ok = true;
   xSemaphoreTake(msc_lock, portMAX_DELAY);
   pio_usb_bulk_us = MSC_BULK_US;
   while(ok && count > 0) {
     int n = count < MSC_BLOCKS ? count : MSC_BLOCKS;
-    ok = msc_read(sector, n) || msc_read(sector, n);                                    // a second try
+    ok = msc_read(sector, n);
+    for(int go = 1; !ok && go < MSC_TRIES && msc_dev_addr >= 0; go++) {
+      msc_recover();
+      ok = msc_read(sector, n);
+    }
+    if(!ok && msc_dev_addr >= 0) msc_dead = true;
     if(ok) memcpy(buffer, msc_buf, n * 512);
     buffer = (uint8_t *)buffer + n * 512;
     sector += n;

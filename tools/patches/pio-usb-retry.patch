@@ -1,0 +1,59 @@
+diff --git a/src/pio_usb_host.c b/src/pio_usb_host.c
+index d135c0f..7eb1e61 100644
+--- a/src/pio_usb_host.c
++++ b/src/pio_usb_host.c
+@@ -592,9 +592,36 @@ static void __no_inline_not_in_flash_func(park_receiver)(const pio_port_t *pp) {
+   pio_sm_set_enabled(pio, pp->sm_eop, true);
+ }
+ 
++// multicore-tango: a USB stick's read must not end because of a few disturbed packets in a row (the data toggle makes repeating
++// one safe); a stick that is gone is noticed by the hub
++#define BULK_MAX_RETRY 60
++static __always_inline bool out_of_retries(endpoint_t *ep) {
++  return ++ep->failed_count >= ((ep->attr & 0x03) == EP_ATTR_BULK ? BULK_MAX_RETRY : TRANSACTION_MAX_RETRY);
++}
++
++// for tests: so many of the next packets from a stick are lost
++volatile int pio_usb_bulk_fault = 0;
++
++// after the stick's endpoint was reset, both sides start with DATA0
++void pio_usb_host_endpoint_restart(uint8_t root_idx, uint8_t device_address, uint8_t ep_address) {
++  endpoint_t *ep = _find_ep(root_idx, device_address, ep_address);
++  if (ep) {
++    ep->data_id = 0;
++    ep->failed_count = 0;
++  }
++}
++
+ static int __no_inline_not_in_flash_func(usb_in_transaction)(pio_port_t *pp,
+                                                              endpoint_t *ep) {
+   int res = 0;
++
++  if (pio_usb_bulk_fault > 0 && (ep->attr & 0x03) == EP_ATTR_BULK) {
++    pio_usb_bulk_fault--;
++    if (out_of_retries(ep)) {
++      pio_usb_ll_transfer_complete(ep, PIO_USB_INTS_ENDPOINT_ERROR_BITS);
++    }
++    return -1;
++  }
+   uint8_t expect_pid = (ep->data_id == 1) ? USB_PID_DATA1 : USB_PID_DATA0;
+ 
+   park_receiver(pp);
+@@ -628,7 +655,7 @@ static int __no_inline_not_in_flash_func(usb_in_transaction)(pio_port_t *pp,
+       res = -2;
+     }
+ 
+-    if (++ep->failed_count >= TRANSACTION_MAX_RETRY) {
++    if (out_of_retries(ep)) {
+       pio_usb_ll_transfer_complete(ep, PIO_USB_INTS_ENDPOINT_ERROR_BITS); // failed after 3 consecutive retries
+     }
+   }
+@@ -668,7 +695,7 @@ static int __no_inline_not_in_flash_func(usb_out_transaction)(pio_port_t *pp,
+     pio_usb_ll_transfer_complete(ep, PIO_USB_INTS_ENDPOINT_STALLED_BITS);
+   } else {
+     res = -1;
+-    if (++ep->failed_count >= TRANSACTION_MAX_RETRY) {
++    if (out_of_retries(ep)) {
+       pio_usb_ll_transfer_complete(ep, PIO_USB_INTS_ENDPOINT_ERROR_BITS);
+     }
+   }

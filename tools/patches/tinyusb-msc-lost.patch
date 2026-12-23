@@ -1,0 +1,48 @@
+diff --git a/src/class/msc/msc_host.c b/src/class/msc/msc_host.c
+index c46eb5643..845ed9b3a 100644
+--- a/src/class/msc/msc_host.c
++++ b/src/class/msc/msc_host.c
+@@ -329,12 +329,43 @@ void msch_close(uint8_t dev_addr) {
+   tu_memclr(p_msc, sizeof(msch_interface_t));
+ }
+ 
++// multicore-tango: for a recovery (the reader's, mcu_hw.c)
++bool tuh_msc_endpoints(uint8_t dev_addr, uint8_t* ep_in, uint8_t* ep_out, uint8_t* itf_num) {
++  msch_interface_t* p_msc = get_itf(dev_addr);
++  if (!p_msc->mounted) return false;
++  *ep_in = p_msc->ep_in;
++  *ep_out = p_msc->ep_out;
++  *itf_num = p_msc->itf_num;
++  return true;
++}
++
++// a transfer was lost: tell the caller now, with a status that can't pass for a good one (nor be the last command's)
++static bool command_lost(uint8_t dev_addr, msch_interface_t* p_msc, msc_cbw_t const* cbw, msc_csw_t* csw) {
++  csw->status = MSC_CSW_STATUS_PHASE_ERROR;
++  p_msc->stage = MSC_STAGE_IDLE;
++  if (p_msc->complete_cb != NULL) {
++    tuh_msc_complete_data_t const cb_data = {
++        .cbw = cbw,
++        .csw = csw,
++        .scsi_data = p_msc->buffer,
++        .user_arg = p_msc->complete_arg
++    };
++    (void) p_msc->complete_cb(dev_addr, &cb_data);
++  }
++  return true;
++}
++
+ bool msch_xfer_cb(uint8_t dev_addr, uint8_t ep_addr, xfer_result_t event, uint32_t xferred_bytes) {
+   msch_interface_t* p_msc = get_itf(dev_addr);
+   msch_epbuf_t* epbuf = get_epbuf(dev_addr);
+   msc_cbw_t const * cbw = &epbuf->cbw;
+   msc_csw_t       * csw = &epbuf->csw;
+ 
++  if (p_msc->stage != MSC_STAGE_IDLE &&
++      (event == XFER_RESULT_FAILED || (event != XFER_RESULT_SUCCESS && p_msc->stage != MSC_STAGE_DATA))) {
++    return command_lost(dev_addr, p_msc, cbw, csw);
++  }
++
+   switch (p_msc->stage) {
+     case MSC_STAGE_CMD:
+       // Must be Command Block

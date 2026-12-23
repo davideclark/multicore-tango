@@ -1,7 +1,7 @@
 # Updates from a USB stick
 
 **Status 2026-12-23: works on Multicore-1.** Three updates installed from a stick: one undisturbed, one with the stick pulled out and one with the power switched off (user) while a core was being written; the flash was right each time. On the PC (`pico/tests/test_update.py`): bad files refused;
-power cut, stick out and faults at every step end in a complete update or an untouched flash. Starting one from the menu and from the launcher's first page is built (`multi11`) but not tried on the board yet. Not done: updating the Pico itself. The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
+power cut, stick out and faults at every step end in a complete update or an untouched flash. Starting one from the menu and from the launcher's first page is built; from the menu it works on the board (`multi11`, user), from the launcher it was started and stopped (see the end). Not done: updating the Pico itself. The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
 
 - One file, `*.tup`, in the top folder of a FAT32 stick; only one such file on the stick, so there is never a choice to get wrong.
 - One button (user): a stick with an update is read when it is plugged in. The menu shows its text and the last line of the menu's first page becomes "Start update 2"; the launcher's first page shows the same.
@@ -34,3 +34,10 @@ end 5e0f11aa                                CRC-32 of everything above this line
 ```
 
 `python tools/make_update.py make <image> <release> "<text>" beeb,atom` makes `fpga/out/updates/multicore-<release>.tup`; `check` checks one. With ROMs in it the name says `-private`: never publish those.
+
+## A read that got lost (2026-12-23)
+
+Update 2, started from the launcher, stopped at "reading the stick" while checking the file (nothing was changed; whole flash compared). One read had never ended. In the libraries: three disturbed packets in a row (2-3 ms) end a
+transfer; the stick then still wants to send the rest and takes no new command, and nothing brought the two together again. That this is what happened that time is likely, not proven. Since `multi12`: 60 tries per packet, a lost transfer is reported
+at once, and before a repeat the stick is reset the way USB's mass storage class says (`msc_recover()` in `mcu_hw.c`; `tools/patches/pio-usb-retry.patch`, `tinyusb-msc-lost.patch`). `usb` shows how often a read was repeated; `usb fault <n>` loses the
+next n packets on purpose (from 60 on a transfer is lost).

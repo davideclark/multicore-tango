@@ -104,7 +104,12 @@ void usbstick_cmd(const char *args, char *out, int size) {
   FRESULT r = usbstick_mount(false);
   uint16_t vid = 0, pid = 0;
   uint32_t sectors = mcu_hw_usb_msc_info(&vid, &pid);
-  if(!sectors) {
+  if(!strcasecmp(what, "fault")) {              // a test: lose so many packets of the next read
+    int n = 0;
+    sscanf(name, "%d", &n);
+    mcu_hw_usb_msc_fault(n);
+    snprintf(out, size, "OK: %d\r\n", n);
+  } else if(!sectors) {
     snprintf(out, size, "ERROR: no stick\r\n");
   } else if(r != FR_OK) {
     snprintf(out, size, "ERROR: stick %04x:%04x, %lu MB: file system error %d (FAT32 needed)\r\n", vid, pid, (unsigned long)(sectors / 2048), r);
@@ -122,7 +127,7 @@ void usbstick_cmd(const char *args, char *out, int size) {
       vPortFree(m);
     } else snprintf(out, size, "ERROR: no memory\r\n");
   } else {
-    int len = snprintf(out, size, "stick %04x:%04x, %lu MB\r\n", vid, pid, (unsigned long)(sectors / 2048));
+    int len = snprintf(out, size, "stick %04x:%04x, %lu MB, %lu reads repeated\r\n", vid, pid, (unsigned long)(sectors / 2048), (unsigned long)mcu_hw_usb_msc_recovered());
     DIR d;
     FILINFO i;
     if((r = f_opendir(&d, "/usb/")) == FR_OK) {

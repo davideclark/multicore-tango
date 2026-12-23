@@ -110,8 +110,11 @@ def ensure_btstack():
 #                           for a reply that never started, froze
 #                           the whole Pico in the 1 ms USB frame interrupt (2026-11-07, docs/pico-usb-freeze-2026-11-07.md)
 #   pio-usb-bulk.patch      more than one packet per frame from a USB stick, only while the firmware reads it (mcu_hw.c)
+#   pio-usb-retry.patch     3 disturbed packets in a row ended a stick's read for good (it stopped an update, 2026-12-23): more tries
+#   tinyusb-msc-lost.patch  a lost transfer is reported at once; before, the reader waited for ever or got the status of the last one
 PATCHES = [("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-rx-bound.patch"),
-           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-bulk.patch")]
+           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-bulk.patch"),
+           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-retry.patch"), ("lib/tinyusb", "tinyusb-msc-lost.patch")]
 
 
 def ensure_patches():

@@ -27,7 +27,7 @@ typedef struct { int x; } FATFS; typedef struct { uint32_t pos; int no; } FIL; t
 typedef struct { char fname[256]; BYTE fattrib; uint32_t fsize; } FILINFO;
 FRESULT f_getfree(const char *, DWORD *, FATFS **); FRESULT f_mount(FATFS *, const char *, int); FRESULT f_open(FIL *, const char *, int); FRESULT f_close(FIL *);
 FRESULT f_read(FIL *, void *, UINT, UINT *); FRESULT f_lseek(FIL *, uint32_t); uint32_t f_size(FIL *); FRESULT f_opendir(DIR *, const char *); FRESULT f_readdir(DIR *, FILINFO *); FRESULT f_closedir(DIR *);
-bool mcu_hw_usb_msc_present(void); uint32_t mcu_hw_usb_msc_info(uint16_t *, uint16_t *);
+bool mcu_hw_usb_msc_present(void); uint32_t mcu_hw_usb_msc_info(uint16_t *, uint16_t *); uint32_t mcu_hw_usb_msc_recovered(void); void mcu_hw_usb_msc_fault(int);
 int acorn_rescue_flag(void); bool acorn_rescue_set(int); bool acorn_update_done(int); int acorn_update_installed(void); void acorn_trace(const char *, ...); void acorn_machine_switch(void);
 '''
 C = r'''
@@ -42,7 +42,7 @@ static long step, cut_at = -1, pull_at = -1, bad_at = -1, flash_at = -1, erases,
 static void tick(void) { step++; if(step == cut_at) longjmp(off, 1); if(step == pull_at) { stick_in = 0; away = 0; } }
 void vTaskDelay(unsigned n) { now += n; if(!stick_in && ++away > 60) stick_in = 1; else if(stick_in && !noted) longjmp(idle, 1); static unsigned long stuck; if(++stuck > 100000000ul) exit(9); if(now > 4000000) longjmp(idle, 2); }
 TickType_t xTaskGetTickCount(void) { return now; }
-bool mcu_hw_usb_msc_present(void) { return stick_in; } uint32_t mcu_hw_usb_msc_info(uint16_t *a, uint16_t *b) { return stick_in; }
+bool mcu_hw_usb_msc_present(void) { return stick_in; } uint32_t mcu_hw_usb_msc_info(uint16_t *a, uint16_t *b) { return stick_in; } uint32_t mcu_hw_usb_msc_recovered(void) { return 0; } void mcu_hw_usb_msc_fault(int n) { }
 FRESULT f_getfree(const char *p, DWORD *n, FATFS **f) { return FR_OK; } FRESULT f_mount(FATFS *f, const char *p, int o) { return stick_in ? FR_OK : FR_NOT_READY; }
 FRESULT f_open(FIL *f, const char *p, int m) { f->pos = 0; return stick_in ? FR_OK : FR_DISK_ERR; } FRESULT f_close(FIL *f) { return 0; }
 FRESULT f_read(FIL *f, void *b, UINT want, UINT *n) { tick(); *n = 0; if(!stick_in || step == bad_at) return FR_DISK_ERR; *n = f->pos + want > size ? (f->pos > size ? 0 : size - f->pos) : want; memcpy(b, data + f->pos, *n); f->pos += *n; return 0; }

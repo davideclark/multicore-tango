@@ -28,6 +28,8 @@ bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count);
 uint32_t mcu_hw_usb_msc_info(uint16_t *vid, uint16_t *pid);
 void mcu_hw_upload_core(char *name);
 bool mcu_hw_usb_msc_present(void);
+uint32_t mcu_hw_usb_msc_recovered(void);        // reads that had to be repeated since the start
+void mcu_hw_usb_msc_fault(int n);                 // for tests: the next n packets from the stick are lost
 
 // received a byte via the io port (e.g. rs232 from core)
 void mcu_hw_port_byte(unsigned char);
