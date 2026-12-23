@@ -50,7 +50,8 @@ FRESULT f_lseek(FIL *f, uint32_t p) { f->pos = p; return 0; } uint32_t f_size(FI
 FRESULT f_opendir(DIR *d, const char *p) { d->n = 0; return stick_in ? 0 : 1; } FRESULT f_closedir(DIR *d) { return 0; }
 FRESULT f_readdir(DIR *d, FILINFO *i) { memset(i, 0, sizeof(*i)); if(d->n == 0) strcpy(i->fname, "readme.txt"); else if(d->n <= files) sprintf(i->fname, "u%d.TUP", d->n); d->n++; return 0; }
 int acorn_rescue_flag(void) { return noted; } bool acorn_rescue_set(int v) { tick(); noted = v; return true; } void acorn_trace(const char *f, ...) { } void acorn_machine_switch(void) { switched = 1; longjmp(idle, 1); }
-bool rescue_here(void) { return true; } void rescue_text(int r, int c, const char *s) { if(c + strlen(s) > 45 || r > 29) { printf("text too wide\n"); exit(8); } }
+bool rescue_here(void) { return true; } void rescue_text(int r, int c, const char *s) { if(getenv("SHOW") && s[0] != 32 && !strstr(s, "Writing")) printf("%2d |%s|\n", r, s); if(c + strlen(s) > 45 || r > 29) { printf("text too wide\n"); exit(8); } }
+void rescue_advice(const char *a, const char *b, const char *c) { if(strlen(a) > 43 || strlen(b) > 43 || strlen(c) > 43) { printf("advice too wide\n"); exit(8); } }
 uint32_t rescue_crc32(uint32_t crc, const uint8_t *p, size_t n) { static uint32_t t[256]; if(!t[1]) for(int i = 0; i < 256; i++) { uint32_t c = i; for(int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xedb88320u : c >> 1; t[i] = c; } crc = ~crc; while(n--) crc = crc >> 8 ^ t[(crc ^ *p++) & 255]; return ~crc; }
 int rescue_erase(uint32_t a) { if(a < 0x90000 || a & 0xffff || a >= 0x800000) { printf("bad erase %x\n", a); exit(7); } erases++; if(!noted || noted != 3) { printf("erased without the note\n"); exit(6); }
   memset(flash + a, 0x5a, 0x8000); tick(); if(step == flash_at) return 5; memset(flash + a, 0xff, 0x10000); return 0; }
@@ -95,7 +96,7 @@ with tempfile.TemporaryDirectory() as d:
     old[0x660000:0x680000] = new[0x660000:0x680000] = parts["c64-roms"]                       # already right: must be skipped
     for n in ("kick13", "beeb"):
         a = M.AREAS[n][0]; k = len(parts[n]); e = a + (k + 0xffff & ~0xffff); new[a:e] = b"\xff" * (e - a); new[a:a + k] = parts[n]
-    good = M.make(7, "Test", parts)
+    good = M.make(7, "Test 2: all five machines, the BBC Micro core as before", parts)
     def put(n, b): p = os.path.join(d, n); open(p, "wb").write(b); return p
     pold, pnew = put("old", old), put("new", new)
     def run(a): x = subprocess.run([exe, *map(str, a)], env=env, capture_output=True, text=True, timeout=170); return x.returncode, x.stdout.strip() or f"exit {x.returncode}"

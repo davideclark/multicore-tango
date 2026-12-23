@@ -120,7 +120,7 @@ static int part_no, part_of;
 static void progress(uint32_t done, uint32_t len) {
   char line[80];
   snprintf(line, sizeof(line), "Writing %s (%d of %d): %d%%", part_name, part_no, part_of, (int)(done / 1024 * 100 / ((len + 1023) / 1024)));
-  show(13, line);
+  show(15, line);
 }
 
 static bool same(const header_t *h, int i) {
@@ -134,12 +134,14 @@ static const char *install(work_t *w) {
   if(wrong) return wrong;
   char line[60];
   snprintf(line, sizeof(line), "Update %d", w->h.release);
-  show(8, line);
-  snprintf(line, sizeof(line), "%.42s", w->h.text);
-  show(9, line);
-  show(10, strlen(w->h.text) > 42 ? w->h.text + 42 : "");
-  show(11, "");
-  show(13, "Checking the update file");
+  show(11, line);
+  int cut = (int)strlen(w->h.text);                          // on two lines, broken at a space
+  if(cut > 42) for(cut = 42; cut > 0 && w->h.text[cut] != ' '; cut--);
+  if(cut == 0) cut = 42;
+  snprintf(line, sizeof(line), "%.*s", cut, w->h.text);
+  show(12, line);
+  show(13, w->h.text[cut] ? w->h.text + cut + (w->h.text[cut] == ' ') : "");
+  show(15, "Checking the update file");
 
   // all of it, before anything is erased
   for(int i = 0; !wrong && i < w->h.count; i++) {
@@ -158,7 +160,6 @@ static const char *install(work_t *w) {
   part_of = part_no = 0;
   for(int i = 0; i < w->h.count; i++) part_of += todo[i] = !wrong && !same(&w->h, i);
   if(!wrong && part_of && !acorn_rescue_set(3)) wrong = "the Pico can't note the update";
-  if(!wrong && part_of) show(16, "DON'T SWITCH OFF");
   for(int i = 0; !wrong && i < w->h.count; i++) {
     if(!todo[i]) continue;
     part_name = areas[w->h.part[i].area].name;
@@ -172,7 +173,7 @@ static const char *install(work_t *w) {
       if(!wrong || !mcu_hw_usb_msc_present()) break;
     }
   }
-  if(!wrong) show(13, "Comparing everything once more");
+  if(!wrong) show(15, "Comparing everything once more");
   for(int i = 0; !wrong && i < w->h.count; i++) if(!same(&w->h, i)) wrong = "comparing the flash";
   f_close(&w->file);
   return wrong;
@@ -184,13 +185,13 @@ void update_run(__attribute__((unused)) void *p) {
   for(;;) {
     while(acorn_rescue_flag() < 2) vTaskDelay(pdMS_TO_TICKS(200));
     busy = true;
+    rescue_advice("Please wait for the update to finish.", "Don't switch off.", "");
     work_t *w = pvPortMalloc(sizeof(*w));
     for(int i = 0; i < 50 && !mcu_hw_usb_msc_present(); i++) vTaskDelay(pdMS_TO_TICKS(100));      // a stick needs a moment after the start
     const char *wrong = w ? install(w) : "no memory";
     vPortFree(w);
-    show(16, "");
     if(!wrong && acorn_rescue_set(0)) {
-      show(13, "Finished. Starting the machine");
+      show(15, "Finished. Starting the machine");
       acorn_trace("update finished");
       busy = false;
       vTaskDelay(pdMS_TO_TICKS(3000));
@@ -200,24 +201,18 @@ void update_run(__attribute__((unused)) void *p) {
     if(!wrong) wrong = "the Pico can't note the end";
     acorn_trace("update: %s", wrong);
     snprintf(line, sizeof(line), "STOPPED: %s", wrong);
-    show(13, line);
+    show(15, line);
     bool begun = acorn_rescue_flag() == 3;
     if(!begun) {                                            // nothing erased yet: the machines are as they were
       acorn_rescue_set(0);
-      show(15, "Nothing was changed.");
-      show(16, "Switch the power off and on");
-      show(17, "to go back to the machines.");
+      rescue_advice("Nothing was changed. Power off and on to", "return to the last run machine.", "");
       busy = false;
       continue;
     }
-    show(15, "The update is not finished.");
-    show(16, "Take the stick out and put it in again,");
-    show(17, "or switch the power off and on.");
+    rescue_advice("The update is not finished. Take the stick", "out and put it in again, or power off", "and on.");
     busy = false;
     while(mcu_hw_usb_msc_present() && acorn_rescue_flag() == 3) vTaskDelay(pdMS_TO_TICKS(100));
     while(!mcu_hw_usb_msc_present() && acorn_rescue_flag() == 3) vTaskDelay(pdMS_TO_TICKS(100));
-    show(15, "");
-    show(17, "");
   }
 }
 

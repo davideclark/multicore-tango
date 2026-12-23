@@ -101,6 +101,16 @@ void rescue_text(int row, int col, const char *s) {
   mcu_hw_spi_end();
 }
 
+// the lines under the title: what the user should do
+void rescue_advice(const char *a, const char *b, const char *c) {
+  const char *const t[3] = { a, b, c };
+  char line[44];
+  for(int i = 0; i < 3; i++) {
+    snprintf(line, sizeof(line), "%-43s", t[i]);
+    rescue_text(6 + i, 2, line);
+  }
+}
+
 // acorn_hop(): this is the rescue core and it is wanted. False: it didn't take it
 bool rescue_enter(void) {
   uint8_t b[9];
@@ -111,13 +121,10 @@ bool rescue_enter(void) {
   if(!info(b) || !(b[2] & 1)) return false;
   here = true;
   char s[46];
-  rescue_text(2, 2, "MULTICORE TANGO");
-  rescue_text(4, 2, "Rescue core");
-  snprintf(s, sizeof(s), "version %d, flash chip %02x %02x %02x", b[1], b[3], b[4], b[5]);
-  rescue_text(5, 2, s);
-  rescue_text(8, 2, "Nothing is being changed.");
-  rescue_text(10, 2, "Switch the power off and on");
-  rescue_text(11, 2, "to go back to the machines.");
+  rescue_text(2, 2, "Multicore update and recovery");
+  snprintf(s, sizeof(s), "Ver %d, flash chip %02x %02x %02x", b[1], b[3], b[4], b[5]);
+  rescue_text(4, 2, s);
+  rescue_advice("Please wait for updates to finish, or", "power off and on to return to the last", "run machine.");
   return true;
 }
 

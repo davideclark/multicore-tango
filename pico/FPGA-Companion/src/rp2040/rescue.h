@@ -8,6 +8,7 @@
 bool rescue_enter(void);
 bool rescue_here(void);
 void rescue_text(int row, int col, const char *s);
+void rescue_advice(const char *a, const char *b, const char *c);
 int rescue_erase(uint32_t addr);
 int rescue_write(uint32_t addr, const uint8_t page[256]);
 int rescue_crc(uint32_t addr, uint32_t len, uint32_t *crc);
