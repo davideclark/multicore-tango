@@ -1,0 +1,40 @@
+# The Pico's own firmware from the USB stick (plan)
+
+**Status 2026-12-23: plan, nothing built.** Rule: the only working copy is never replaced before the new one has proved itself. BOOTSEL and a PC stay the last way out.
+
+## How
+The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into halves A and B; a new firmware goes into the half that isn't running, is started once on trial, and stays only if it says itself that it works
+(`rom_explicit_buy()`). If it hangs, crashes or loses power before that, the next start is the old one. The trial has a time limit in the chip (16.7 s by the data sheet as remembered, not looked up again; to be measured).
+
+| From | Size | Now | Then |
+|---|---|---|---|
+| 0x000000 | 8 KB | firmware, 1.1 MB from here | the table |
+| 0x002000 | 1984 KB | free from 0x10D200 | half A |
+| 0x1F2000 | 1984 KB | free | half B |
+| 0x3E2000 | 104 KB | free | free, e.g. for WiFi settings later |
+| 0x3FC000 | 4 KB | our settings (`acorn.c`) | the same |
+| 0x3FD000 | 8 KB | Bluetooth pairings (BTstack) | the same |
+| 0x3FF000 | 4 KB | kept free by the SDK | the same |
+
+## What has to change first (found by reading the code)
+- **Settings and pairings would be read from the wrong place.** Running from a half, the chip shifts the address 0x10000000 to the start of that half; `acorn.c` and the SDK's `btstack_flash_bank.c` read at 0x10000000 + offset. Writing uses real addresses. Both must read
+  through the unshifted window (0x1C000000). This works in today's layout as well, so it can go in and be tested first.
+- **Each firmware needs a version number in its image**, or a normal start can't tell which half is the newer one.
+- **Our own restarts:** the Pico restarts when a core is replaced, which would end a trial as failed. So the trial happens in the rescue core, before any change of machine.
+
+## An update with Pico firmware in it
+1. Rescue core, whole file checked, as now. The Pico part comes first, then cores and ROMs.
+2. Write the other half, 4 KB at a time, compare it, note "trial of release N", restart into it.
+3. The new firmware confirms itself only when: the rescue core answers, the settings are readable, Bluetooth runs, and it has found the stick and read the update file on it.
+4. It goes on with the cores. If the old firmware comes back and finds the note, it says on the screen that the new one didn't start and that nothing else was changed, and doesn't try again by itself.
+
+A new firmware must work with older cores and every rescue core; the flash commands may be added to, never changed.
+
+## Steps, each tried on Multicore-1 before the next
+1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
+2. **Back up the Pico's whole flash** (4 MB, by picotool in BOOTSEL mode; git-ignored, it holds the pairing keys), and compare a second read.
+3. The table and the firmware in half A, once by PC. Check: settings and pairings still there, all machines, WiFi, stick, pad. Undo: write the backup.
+   Also find out into which half a UF2 copied in BOOTSEL mode goes, as that stays the last way out.
+4. `update` writes the other half: from A to B and back, by command.
+5. On purpose: a firmware that hangs at once, one that crashes, one that never confirms, the stick pulled out and the power cut while writing and during the trial. The old firmware must come back every time.
+6. The Pico part in `make_update.py` and the update screen.
