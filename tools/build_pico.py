@@ -198,7 +198,7 @@ def main():
     subprocess.run([objcopy, "-Obinary", elf, binf], check=True)
     if a.board.startswith("pico2"):
         count = subprocess.run(["git", "-C", ROOT, "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=True).stdout
-        print("image version %d.%d" % set_version(binf, a.minor or int(count)))
+        print("image version %d.%d" % set_version(binf, a.minor or int(count) + 100))   # + 100: tests on 2026-12-23 used numbers ahead of the count
         if a.fault:
             with open(binf, "rb") as f:
                 d = f.read()

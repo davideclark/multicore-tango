@@ -3,7 +3,9 @@
 **Status 2026-12-23: plan approved (user); step 1 done:** `multi14` (image version 1.726) runs on Multicore-1, settings kept and saved, and the stick recovered from losses in the middle of a read (100, 70, 200 packets; file right each time). Steps 2 and 3 done the same day: whole flash backed up (`backups/pico-602A305D641C5D8D-2026-12-23-214525.bin`, md5 976e7fe2..., read twice; undo: `python tools/pico_split.py restore <it>`), table and `multi14` in half A written and the whole flash compared. It starts from half A; settings kept and saved (all five machines went round), stick and WiFi work. Not checked: into which half a UF2 copied in BOOTSEL mode goes; until then use `pico_split.py`. Made with `tools/pico_split.py`, `tools/pico_partitions.json`, official picotool 2.3.1 in `toolchain/` (the one built with the SDK crashes and has no USB). Rule: the only working copy is never replaced before the new one has proved itself. BOOTSEL and a PC stay the last way out.
 **Step 4, and step 5's three bad firmwares, on Multicore-1 the same day:** a firmware that hangs, one that crashes and one that never confirms itself were each started on trial from half B, and `multi17` in half A came back by itself (20-35 s after the trial began);
 nothing else changed. Then `multi18` (`2918ef3`, image 1.732) installed itself from the stick into half B: confirmed, "installed 18", back on the Amiga after about 40 s; from half B all five machines, WiFi, stick and pads answer. Then a power-on from cold with half B in use (fine), and update 19 (the same code,
-image 1.733) back into half A with the power switched off by the user during the update: it finished by itself. Still to do: stick out during a Pico update, into which half a BOOTSEL UF2 goes, step 6 (a file with Pico and cores together).
+image 1.733) back into half A with the power switched off by the user during the update: it finished by itself. Update 20 (Pico + another Beeb build) installed both in one go, the Tang's flash compared. Update 21
+(Pico 1.735, code `c070ffb` = `multi18`'s, + all five machines): the user pulled the stick out while the Pico was being prepared and again while it was being written: stopped, old firmware still running; started again it ran through (80 s). Still to do: into which half a
+BOOTSEL UF2 goes; another board's first set-up.
 
 ## How
 The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into halves A and B; a new firmware goes into the half that isn't running, is started once on trial, and stays only if it says itself that it works
@@ -34,7 +36,7 @@ The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into
 A new firmware must work with older cores and every rescue core; the flash commands may be added to, never changed.
 
 **Only a higher image version is accepted.** For a lower one the chip erases the old firmware before the new one is confirmed for good, and a power cut between the two would leave none (found by `pico/tests/test_update.py`, which assumes this
-order of the chip's ROM; not looked up). To go back to older code: build it again, `--minor <higher number>`. The number is the count of commits otherwise.
+order of the chip's ROM; not looked up). To go back to older code: build it again, `--minor <higher number>`. The number is the count of commits + 100 otherwise.
 
 Code: `rp2040/picohalf.c` (the halves), `update.c` (`install_pico`, `trial`). `version` shows both halves. Broken on purpose for tests: `tools/build_pico.py --fault 1|2|3`. In an update file: part `pico=<firmware.uf2>` of `tools/make_update.py`.
 
