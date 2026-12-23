@@ -27,7 +27,7 @@ async def main(commands):
         for q in commands:
             t = time.time()
             await c.write_gatt_char(RX, (q + "\r\n").encode(), response=False)
-            s = await answer(20)
+            s = await answer(180 if q.startswith(("usb read", "usb write")) else 20)
             print(f"### {q}  ({time.time() - t:.2f} s, {len(s)} bytes)")
             print(s.replace("\r", "").removesuffix("> ").strip() if s else "(no answer)")
             if not s:

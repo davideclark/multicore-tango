@@ -2249,6 +2249,8 @@ static volatile int msc_dev_addr = -1;
  * through a buffer of our own, so that an answer after a timeout can't land in memory that has another use by then. */
 #define MSC_BLOCKS     8
 #define MSC_TIMEOUT_MS 5000
+#define MSC_BULK_US    600        // of every ms, for the stick while it is read (tools/patches/pio-usb-bulk.patch)
+extern volatile uint32_t pio_usb_bulk_us;
 static uint8_t *msc_buf;                  // from the heap when the first stick comes, then kept
 static SemaphoreHandle_t msc_lock, msc_done;
 static volatile uint32_t msc_number;      // of the read that is running; an answer to an older one is not wanted any more
@@ -2283,6 +2285,7 @@ bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count) {
   if(msc_dev_addr < 0 || !msc_lock) return false;
   bool ok = true;
   xSemaphoreTake(msc_lock, portMAX_DELAY);
+  pio_usb_bulk_us = MSC_BULK_US;
   while(ok && count > 0) {
     int n = count < MSC_BLOCKS ? count : MSC_BLOCKS;
     ok = msc_read(sector, n) || msc_read(sector, n);                                    // a second try
@@ -2291,6 +2294,7 @@ bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count) {
     sector += n;
     count -= n;
   }
+  pio_usb_bulk_us = 0;
   xSemaphoreGive(msc_lock);
   return ok;
 }

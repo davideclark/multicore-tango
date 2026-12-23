@@ -109,7 +109,9 @@ def ensure_btstack():
 #   pio-usb-rx-bound.patch  Pico-PIO-USB had unbounded waits: a receiver running free on an idle bus, or a send waiting
 #                           for a reply that never started, froze
 #                           the whole Pico in the 1 ms USB frame interrupt (2026-11-07, docs/pico-usb-freeze-2026-11-07.md)
-PATCHES = [("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-rx-bound.patch")]
+#   pio-usb-bulk.patch      more than one packet per frame from a USB stick, only while the firmware reads it (mcu_hw.c)
+PATCHES = [("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-rx-bound.patch"),
+           ("lib/tinyusb/hw/mcu/raspberry_pi/Pico-PIO-USB", "pio-usb-bulk.patch")]
 
 
 def ensure_patches():

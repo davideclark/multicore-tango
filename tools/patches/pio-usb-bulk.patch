@@ -1,0 +1,48 @@
+diff --git a/src/pio_usb_host.c b/src/pio_usb_host.c
+index 7790622..d135c0f 100644
+--- a/src/pio_usb_host.c
++++ b/src/pio_usb_host.c
+@@ -269,12 +269,17 @@ static int usb_setup_transaction(pio_port_t *pp, endpoint_t *ep);
+ static int usb_in_transaction(pio_port_t *pp, endpoint_t *ep);
+ static int usb_out_transaction(pio_port_t *pp, endpoint_t *ep);
+ 
++// multicore-tango: one packet per endpoint and frame is 64 KB/s for a USB stick. While this is not 0, bulk IN endpoints go on
++// for that many us of the frame, after everything else had its turn.
++volatile uint32_t pio_usb_bulk_us = 0;
++
+ void __not_in_flash_func(pio_usb_host_frame)(void) {
+   if (!timer_active) {
+     return;
+   }
+ 
+   pio_port_t *pp = PIO_USB_PIO_PORT(0);
++  uint32_t const frame_start = time_us_32();
+ 
+   // Send SOF
+   for (int root_idx = 0; root_idx < PIO_USB_ROOT_PORT_CNT; root_idx++) {
+@@ -343,6 +348,25 @@ void __not_in_flash_func(pio_usb_host_frame)(void) {
+         }
+       }
+     }
++
++    for (int ep_pool_idx = 0; pio_usb_bulk_us && ep_pool_idx < PIO_USB_EP_POOL_CNT;
++         ep_pool_idx++) {
++      endpoint_t *ep = PIO_USB_ENDPOINT(ep_pool_idx);
++      if (ep->root_idx != root_idx || !ep->size || ep->need_pre ||
++          (ep->attr & 0x03) != EP_ATTR_BULK || !(ep->ep_num & EP_IN)) {
++        continue;
++      }
++      while (ep->has_transfer && !ep->transfer_aborted &&
++             time_us_32() - frame_start < pio_usb_bulk_us) {
++        uint32_t const before = ep->actual_len;
++        ep->transfer_started = true;
++        int const res = usb_in_transaction(pp, ep);
++        ep->transfer_started = false;
++        if (res != 0 || ep->actual_len == before) {
++          break; // nothing yet, or an error: next frame
++        }
++      }
++    }
+   }
+ 
+   // check for new connection to root hub
