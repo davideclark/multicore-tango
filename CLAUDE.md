@@ -127,6 +127,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
-7. Later: C64, the other boards. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
+7. Later: the other boards (one guided set-up), and the C64: core = github.com/MiSTle-Dev/C64Nano (was vossstef/tang_nano_20k_c64; GPL-3.0, still being developed 2026-12-17; supports the Tang Nano 20K, works with FPGA-Companion like NanoMig, two DB9 joysticks). Not checked yet: our
+   shield's pins, how full the FPGA gets, its ROMs in our flash layout, SD mode, the hand-over to the next core. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.
