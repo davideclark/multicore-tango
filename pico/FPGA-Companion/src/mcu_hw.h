@@ -24,7 +24,8 @@ unsigned char mcu_hw_spi_tx_u08(unsigned char b);
 void mcu_hw_spi_end(void);
 
 bool mcu_hw_hid_present(void);
-void mcu_hw_usb_sector_read(void *buffer, int sector, int count);
+bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count);
+uint32_t mcu_hw_usb_msc_info(uint16_t *vid, uint16_t *pid);
 void mcu_hw_upload_core(char *name);
 bool mcu_hw_usb_msc_present(void);
 

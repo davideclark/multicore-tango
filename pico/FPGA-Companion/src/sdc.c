@@ -345,8 +345,7 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
   // sdc_debugf("disk_read(%d, %lu)", pdrv, sector);  
 
   if(pdrv == 1) {
-    mcu_hw_usb_sector_read(buff, sector, count);
-    return RES_OK;
+    return mcu_hw_usb_sector_read(buff, sector, count) ? RES_OK : RES_ERROR;
   }
     
   return sdc_read(buff, sector, count);

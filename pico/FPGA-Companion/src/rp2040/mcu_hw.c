@@ -2243,29 +2243,63 @@ static void ws_led_timer(__attribute__((unused)) TimerHandle_t pxTimer) {
 #endif
 
 // keep track of one single device only, by now
-static int msc_dev_addr = -1;
-static volatile bool msc_busy = 0;
+static volatile int msc_dev_addr = -1;
+
+/* multicore-tango: a stick that is pulled out or fails must not hang the reader, and a bad sector must not pass for a good one. Reads go
+ * through a buffer of our own, so that an answer after a timeout can't land in memory that has another use by then. */
+#define MSC_BLOCKS     8
+#define MSC_TIMEOUT_MS 5000
+static uint8_t *msc_buf;                  // from the heap when the first stick comes, then kept
+static SemaphoreHandle_t msc_lock, msc_done;
+static volatile uint32_t msc_number;      // of the read that is running; an answer to an older one is not wanted any more
+static volatile bool msc_ok, msc_dead;    // dead: a read never ended; nothing more until the stick has been out
 
 static bool disk_io_complete(uint8_t dev_addr, tuh_msc_complete_data_t const * cb_data) {
-  // usb_debugf("disk_io_complete(%d)", dev_addr);
-  (void) dev_addr; (void) cb_data;
-  msc_busy = 0;
+  (void) dev_addr;
+  if(cb_data->user_arg != msc_number) return true;
+  msc_ok = cb_data->csw->status == MSC_CSW_STATUS_PASSED && cb_data->csw->data_residue == 0;
+  xSemaphoreGive(msc_done);
   return true;
 }
 
-// This should never be called from the USB task itself
-void mcu_hw_usb_sector_read(void *buffer, int sector, int count) {
-  usb_debugf("mcu_hw_usb_sector_read(%d, %p, %d, %d)", msc_dev_addr, buffer, sector, count);
-  if(msc_dev_addr < 0 || msc_busy) return;
-  
-  msc_busy = 1;
-  tuh_msc_read10(msc_dev_addr, 0, buffer, sector, count, disk_io_complete, 0);
+static bool msc_read(uint32_t sector, int count) {
+  if(msc_dev_addr < 0 || msc_dead) return false;
+  xSemaphoreTake(msc_done, 0);
+  msc_ok = false;
+  msc_number++;
+  if(!tuh_msc_read10((uint8_t)msc_dev_addr, 0, msc_buf, sector, (uint16_t)count, disk_io_complete, msc_number)) return false;
+  TickType_t t0 = xTaskGetTickCount();
+  // If the pio task is not running, then actively call the usb host task handler
+  while(xSemaphoreTake(msc_done, pio_usb_task_handle ? pdMS_TO_TICKS(50) : 0) != pdTRUE) {
+    if(!pio_usb_task_handle) tuh_task();
+    if(msc_dev_addr < 0) return false;                                                  // pulled out
+    if(xTaskGetTickCount() - t0 > pdMS_TO_TICKS(MSC_TIMEOUT_MS)) { msc_dead = true; return false; }
+  }
+  return msc_ok;
+}
 
-  // wait for transfer to be done. If the pio task is not running, then
-  // actively call the usb host task handler
-  while(msc_busy)
-    if(!pio_usb_task_handle)
-      tuh_task();
+// This should never be called from the USB task itself. False: not read
+bool mcu_hw_usb_sector_read(void *buffer, uint32_t sector, int count) {
+  if(msc_dev_addr < 0 || !msc_lock) return false;
+  bool ok = true;
+  xSemaphoreTake(msc_lock, portMAX_DELAY);
+  while(ok && count > 0) {
+    int n = count < MSC_BLOCKS ? count : MSC_BLOCKS;
+    ok = msc_read(sector, n) || msc_read(sector, n);                                    // a second try
+    if(ok) memcpy(buffer, msc_buf, n * 512);
+    buffer = (uint8_t *)buffer + n * 512;
+    sector += n;
+    count -= n;
+  }
+  xSemaphoreGive(msc_lock);
+  return ok;
+}
+
+// for the "usb" command: size in sectors, and what the stick is
+uint32_t mcu_hw_usb_msc_info(uint16_t *vid, uint16_t *pid) {
+  if(msc_dev_addr < 0) return 0;
+  tuh_vid_pid_get((uint8_t)msc_dev_addr, vid, pid);
+  return tuh_msc_get_block_count((uint8_t)msc_dev_addr, 0);
 }
 
 bool mcu_hw_usb_msc_present(void) {
@@ -2290,6 +2324,12 @@ void tuh_msc_mount_cb(uint8_t dev_addr) {
   
   // Get capacity of device
   usb_debugf("Block count: %lu", tuh_msc_get_block_count(dev_addr, 0));
+  if(!msc_buf && !(msc_buf = pvPortMalloc(MSC_BLOCKS * 512))) return;
+  if(!msc_lock) {
+    msc_done = xSemaphoreCreateBinary();
+    msc_lock = xSemaphoreCreateMutex();
+  }
+  msc_dead = false;
   msc_dev_addr = dev_addr;
 
   menu_notify(MENU_EVENT_USB_MOUNTED);

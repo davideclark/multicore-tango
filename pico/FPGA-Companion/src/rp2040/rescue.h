@@ -12,5 +12,6 @@ int rescue_erase(uint32_t addr);
 int rescue_write(uint32_t addr, const uint8_t page[256]);
 int rescue_crc(uint32_t addr, uint32_t len, uint32_t *crc);
 uint32_t rescue_crc32(uint32_t crc, const uint8_t *p, size_t n);
+void usbstick_cmd(const char *args, char *out, int size);      // usbstick.c
 void rescue_flash_cmd(const char *args, char *out, int size);
 #endif
