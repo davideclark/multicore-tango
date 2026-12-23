@@ -93,9 +93,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     its disks were still set after the Pico's restart.
   - `multi3` (`98165de`, md5 b973cabc...), on Multicore-1's Pico since 2026-12-22: `machine amiga` is a fifth machine; if the saved machine isn't in the flash the
     board stays on the core it started with. With an Amiga core that can't switch it gives the old error reply.
-  - `multi19` (`c070ffb`, the same code as `multi18`), on Multicore-1's Pico since 2026-12-23, **installed from the USB stick with update 21** (`docs/pico-updates.md`): image 1.735 in half A (in use), 1.734 in half B; the higher image version starts, and an
-    update must have a higher one (the count of commits + 100, or `--minor`). **Update 21 holds the Pico's firmware and all five machines**; Tang's flash = `fpga/out/rescue-sticktest/flash.bin`. **Don't copy a UF2 to this Pico in BOOTSEL mode without reading that file first**:
-    `python tools/pico_split.py split <uf2>` backs up and writes half A (it then only starts if its image version is higher than half B's). `version` shows both halves.
+  - `multi20` (`393d319`, md5 1c4a6a2f..., the same code as `multi18`), on Multicore-1's Pico since 2026-12-23: image 1.836 in half B (in use), 1.735 (`multi19`, from update 21) in half A; the higher image version starts (`docs/pico-updates.md`). `version` shows both.
+    New firmware: from the stick (tried first, goes back by itself), or a UF2 copied to the BOOTSEL drive: it goes into the half not in use, without a trial; `multi14` or newer, higher image version (commits + 100, or `--minor`). **Update 21 holds the Pico's firmware and all
+    five machines**; Tang's flash = `fpga/out/rescue-sticktest/flash.bin`. The next update file needs `multi20` or newer in it, or no Pico part.
     Whole-flash backups: `backups/pico-602A305D641C5D8D-*.bin`.
   - `multi13` (`36ab32a`, md5 2c0465cc...), on Multicore-1's Pico since 2026-12-23: one button starts an update, in the on-screen menu and on the launcher's first page, both used (user); the installed number is shown. A lost read of the stick is
     repeated (`docs/updates.md`, end). Release 2 is installed: **whole flash now `fpga/out/rescue-sticktest/flash.bin`**, with the memory-tested Beeb core.
@@ -123,7 +123,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 is done too (2026-12-23): the stick reads right through the hub beside keyboard, mouse and PS4 pad (450 KB/s,
    controls fine: user), and pulled out half-way it gives an error at once and is found again when put back. The update file, its tool and the Pico's side work (`docs/updates.md`), also after a
-   power cut. Starting one from the on-screen menu and the launcher works. The Pico's own firmware comes from the stick too since 2026-12-23 (`docs/pico-updates.md`, all tested on the board: bad firmware, power cut, stick out). Left: into which half a BOOTSEL UF2 goes. The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
+   power cut. Starting one from the on-screen menu and the launcher works. The Pico's own firmware comes from the stick too since 2026-12-23 (`docs/pico-updates.md`, all tested on the board: bad firmware, power cut, stick out). The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.

@@ -4,8 +4,9 @@
 **Step 4, and step 5's three bad firmwares, on Multicore-1 the same day:** a firmware that hangs, one that crashes and one that never confirms itself were each started on trial from half B, and `multi17` in half A came back by itself (20-35 s after the trial began);
 nothing else changed. Then `multi18` (`2918ef3`, image 1.732) installed itself from the stick into half B: confirmed, "installed 18", back on the Amiga after about 40 s; from half B all five machines, WiFi, stick and pads answer. Then a power-on from cold with half B in use (fine), and update 19 (the same code,
 image 1.733) back into half A with the power switched off by the user during the update: it finished by itself. Update 20 (Pico + another Beeb build) installed both in one go, the Tang's flash compared. Update 21
-(Pico 1.735, code `c070ffb` = `multi18`'s, + all five machines): the user pulled the stick out while the Pico was being prepared and again while it was being written: stopped, old firmware still running; started again it ran through (80 s). Still to do: into which half a
-BOOTSEL UF2 goes; another board's first set-up.
+(Pico 1.735, code `c070ffb` = `multi18`'s, + all five machines): the user pulled the stick out while the Pico was being prepared and again while it was being written: stopped, old firmware still running; started again it ran through (80 s). Still to do: another board's first set-up.
+**A UF2 copied to the BOOTSEL drive goes into the half that isn't running** (2026-12-23: with A in use the chip named partition 1, `picotool partition info -m rp2350-arm-s`; `multi20`, image 1.836, copied by hand started from half B, settings and half A as before). No trial that way:
+if it doesn't work, copy another one, or `pico_split.py restore`. Only `multi14` or newer (older ones don't find the settings) and with a higher image version (a lower one: not tried). After it, an update file with a lower Pico version, such as update 21, is refused as a whole.
 
 ## How
 The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into halves A and B; a new firmware goes into the half that isn't running, is started once on trial, and stays only if it says itself that it works
