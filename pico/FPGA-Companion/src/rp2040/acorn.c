@@ -30,6 +30,7 @@
 #include "../sysctrl.h"
 #include "../sdc.h"
 #include "acorn.h"
+#include "rescue.h"
 
 #define STORE_OFFSET (PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE)
 #define STORE_PAGES  (FLASH_SECTOR_SIZE / FLASH_PAGE_SIZE)
@@ -39,6 +40,7 @@
 #define NO_MACHINE   0xff
 #define AMIGA        4
 #define MACHINES     5
+#define RESCUE       5          // not a machine: the rescue core, in the chain between the Atom and the Amiga
 #define AMIGA_ID     0xb0       // its byte behind the status reply
 #define AMIGA_LEAVE  0xa5       // the only value of 'G' that makes it load the next core
 
@@ -57,7 +59,7 @@ typedef struct {
   uint8_t keys;       // acorn_keys.c's settings
   uint8_t cmos_ok;    // 1: cmos holds the Master's CMOS RAM as it was last
   uint8_t cmos[CMOS_BYTES];
-  uint8_t spare;
+  uint8_t rescue;     // 1: stay in the rescue core at the next pass, once (0 in older records)
   uint32_t check;
 } record_t;
 
@@ -176,12 +178,13 @@ static int running(void) {
 static int running_any(void) {
   int id = status_id();
   if(id == AMIGA_ID) return AMIGA;
+  if(id == RESCUE_ID) return RESCUE;
   return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
 }
 
 // make core r load the next one in the flash
 static void leave(int r, int want) {
-  if(r == AMIGA) {
+  if(r == AMIGA || r == RESCUE) {
     sys_set_val('G', AMIGA_LEAVE);
     return;
   }
@@ -247,18 +250,36 @@ int acorn_present_cached(void) {
 // every step (a new core restarts the Pico) took about 3 s a step.
 static int hops;
 
+static bool set_rescue(int on) {
+  record_t r = load();
+  r.rescue = (uint8_t)on;
+  return save(r);
+}
+
 void acorn_hop(void) {
   int want = load_machine(), first = -1;
-  if(want < 0) return;
-  for(hops = 0; hops < MACHINES; hops++) {
+  bool rescue = load().rescue == 1;
+  for(hops = 0; hops < 2 * (MACHINES + 1); hops++) {
     int r = running_any();
-    if(r < 0 || r == want || r >= 8) return;   // there, or a core that never hands over
+    if(r == RESCUE && rescue) {
+      set_rescue(0);                             // once: the next power-on goes to the machines again
+      if(rescue_enter()) return;
+      acorn_trace("the rescue core does not stay");
+      rescue = false;
+    }
+    if(r < 0 || r >= 8 || (r != RESCUE && !rescue && (want < 0 || r == want))) return;   // there, or a core that never hands over
     if(r == first) {
-      acorn_trace("%s is not in the flash", names[want]);        // once round: stay here
-      return;
+      if(!rescue) {
+        acorn_trace("%s is not in the flash", want < 0 ? "a machine" : names[want]);     // once round: stay here
+        return;
+      }
+      acorn_trace("no rescue core in the chain");
+      set_rescue(0);
+      rescue = false;
+      if(want < 0 || r == want) return;
     }
     if(first < 0) first = r;
-    leave(r, want);
+    leave(r, want < 0 || rescue ? (r + 1) & 3 : want);
     // the next core is there within about a quarter of a second
     int wait = HOP_TIMEOUT_MS / 10, now;
     do {
@@ -471,14 +492,14 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     return;
   }
   int r = running_any();
-  if(!acorn_core() && r != AMIGA) {
+  if(!acorn_core() && r != AMIGA && r != RESCUE) {
     snprintf(out, size, "ERROR: no acorn-tango core is running\r\n%s", trace_buf);
     return;
   }
   if(!arg[0]) {
     int m = load_machine();
-    if(r == AMIGA) {
-      snprintf(out, size, "running: amiga\r\nsaved: %s\r\n%d steps\r\n", m < 0 ? "none" : names[m], hops);
+    if(r == AMIGA || r == RESCUE) {
+      snprintf(out, size, "running: %s\r\nsaved: %s\r\n%d steps\r\n", r == RESCUE ? "rescue" : "amiga", m < 0 ? "none" : names[m], hops);
       return;
     }
     snprintf(out, size, "running: %s%s\r\nsaved: %s\r\nstarted after %u ms, %d steps\r\n", r < 0 ? "unknown" : names[r & 3],
@@ -508,7 +529,7 @@ static void leave_amiga(void) {
   vTaskDelay(pdMS_TO_TICKS(500));
   sdc_lock();
   vTaskDelay(pdMS_TO_TICKS(50));
-  leave(AMIGA, 0);
+  leave(AMIGA, 0);          // to the next core
   int wait = HOP_TIMEOUT_MS / 10, now;
   do {
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -520,18 +541,55 @@ static void leave_amiga(void) {
   acorn_trace("the Amiga did not hand over");
 }
 
+// leave the rescue core for the first machine; this firmware starts afresh and goes on to the saved one
+static void leave_rescue(void) {
+  leave(RESCUE, 0);
+  int wait = HOP_TIMEOUT_MS / 10, now;
+  do {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    now = running_any();
+  } while((now < 0 || now == RESCUE) && --wait);
+  mcu_hw_reset();
+}
+
 // after the answer has gone out: the reset makes an Acorn compare the choice with itself
 void acorn_machine_switch(void) {
   int m = load_machine(), r = running_any();
-  if(m < 0 || r < 0 || r == m || r >= 8) return;
+  bool rescue = load().rescue == 1;
+  if(r < 0 || r >= 8 || (!rescue && r != RESCUE && (m < 0 || r == m))) return;
   vTaskDelay(pdMS_TO_TICKS(200));
+  if(r == RESCUE) {
+    leave_rescue();
+    return;
+  }
   if(r == AMIGA) {
     leave_amiga();
     return;
   }
   if(!acorn_core()) return;
-  sys_set_val('M', m < 4 ? m : (r + 1) & 3);
+  sys_set_val('M', m >= 0 && m < 4 && m != r ? m : (r + 1) & 3);
   sys_run_action_by_name("reset");
+}
+
+// "rescue start": to the rescue core, which stays; "rescue end": back to the machine. True: call acorn_machine_switch() when the answer is out
+bool acorn_rescue_cmd(const char *arg, char *out, int size) {
+  int r = running_any();
+  if(!strcasecmp(arg, "start")) {
+    if(r == RESCUE) snprintf(out, size, "OK: already running\r\n");
+    else if(r < 0 || r >= 8 || (r < 4 && !acorn_core())) snprintf(out, size, "ERROR: this core does not switch\r\n");
+    else if(!set_rescue(1)) snprintf(out, size, "ERROR: not saved\r\n");
+    else {
+      snprintf(out, size, "OK: switching\r\n");
+      return true;
+    }
+  } else if(!strcasecmp(arg, "end")) {
+    set_rescue(0);
+    snprintf(out, size, r == RESCUE ? "OK: switching\r\n" : "OK: not running\r\n");
+    return r == RESCUE;
+  } else {
+    snprintf(out, size, "rescue core: %s\r\nusage: rescue start|end\r\n", r == RESCUE ? "running" : "not running");
+  }
+  return false;
 }
 
 /* ---------------- the menu's Machine page, the same on every machine ----------------

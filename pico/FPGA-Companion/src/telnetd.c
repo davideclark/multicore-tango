@@ -33,6 +33,7 @@
 #include "sysname.h"
 #ifdef ACORN_TANGO
 #include "acorn.h"
+#include "rescue.h"
 #endif
 #if (defined(PICO_RP2040) || defined(PICO_RP2350)) && defined(ENABLE_WIFI)
 #include "wifi_ctl.h"
@@ -483,6 +484,17 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
         tn_puts(fd, line);
         if (arg[0] && !strncmp(line, "OK", 2))
             acorn_machine_switch();
+    } else if (!strcasecmp(verb, "rescue")) {
+        char arg[16] = { 0 }, line[100];
+        sscanf((char *)command, "%*s %15s", arg);
+        bool go = acorn_rescue_cmd(arg, line, sizeof(line));
+        tn_puts(fd, line);
+        if (go) acorn_machine_switch();
+    } else if (!strcasecmp(verb, "flash")) {
+        static char line[300];
+        const char *a = strchr((char *)command, ' ');
+        rescue_flash_cmd(a ? a + 1 : "", line, sizeof(line));
+        tn_puts(fd, line);
 #endif
     } else if (!strcasecmp(verb, "name")) {
         /* the system's name (sysname.c): 'name' shows it, 'name "Lounge Amiga"' (quotes optional) sets it,

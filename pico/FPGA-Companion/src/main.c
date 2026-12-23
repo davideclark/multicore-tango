@@ -19,6 +19,7 @@
 #include "../at_wifi.h"
 #ifdef ACORN_TANGO
 #include "acorn.h"
+#include "rescue.h"
 #endif
 
 const char *companion_version = "Companion v1.4.33";
@@ -43,6 +44,12 @@ static void com_task(__attribute__((unused)) void *p ) {
 #ifdef ACORN_TANGO
     acorn_hop();                      // the machine that was chosen, before anything slow
     acorn_remember_core();
+    if(rescue_here()) {               // no machine, no card, no menu: only the commands, over Bluetooth
+      sdc_init();                     // finds no card; the commands that ask for it then say so
+      at_wifi_init();
+      acorn_trace("in the rescue core");
+      for(;;) vTaskDelay(portMAX_DELAY);
+    }
 #endif
 
 #ifdef ACORN_TANGO

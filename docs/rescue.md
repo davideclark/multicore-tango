@@ -1,0 +1,24 @@
+# The rescue core
+
+**Status 2026-12-23: built and simulated, not run on a board yet.** Why it exists: acorn-tango's `docs/usb-stick-updates.md`, sections 6 to 9.
+It sits at flash address 0 (576 KB), so it runs at every power-on. It is the only core that writes the Tang's flash, and it refuses its own area by itself.
+
+- **Normal start:** the Pico tells it to go on, and it loads the Amiga core at 0x090000. Without a word from the Pico it goes on after 2.5 s. The screen stays dark meanwhile.
+- **`rescue start`** (Bluetooth or telnet): the Pico notes it and steps through the chain to the rescue core, which then stays, with text on the screen. Once only: the note is cleared on arrival, so
+  a power cycle, or `rescue end`, brings the machines back. There is no SD card and so no WiFi in the rescue core: Bluetooth only.
+- For that the Atom core hands over to address 0, not to the Amiga: the chain is rescue, Amiga, Beeb, Master, Electron, Atom, rescue.
+- **`flash info`**, **`flash crc <address> <length>`** (zlib's CRC-32; compares the flash with a file without the PC's loader), **`flash test <740000|750000|760000|770000>`** (erases, writes, reads and erases one
+  unused 64 KB block, with times), **`flash refuse`** (asks the core to erase its own first and last block: it must say no). All in hex. Nothing else writes yet: updates from a stick come next.
+
+## Files
+
+- `fpga/rescue/rescue.v` (commands listed there), `tmds.v`; `build.py` -> `fpga/out/rescue.bin`: 577,178 bytes, 18% of the logic, no block RAM (with it the file would be 896 KB), timing met.
+- `python fpga/rescue/build.py --font`, then `run_tests.sh` (WSL, 2 s): the core against a model of the flash chip that starts in NanoMig's continuous read mode: commands, every refusal, a command cut off half-way,
+  a chip that never finishes, the hand-over, no Pico; and one frame of the screen as `fpga/build-rescue/screen.pbm`.
+- Pico: `rp2040/rescue.c`; the chain in `rp2040/acorn.c` (`acorn_hop()`).
+- `rescue_probe.v` and `measure.py` are the earlier size measurement and the stand-in (`measure.py pass`).
+
+## Trying it, in this order
+
+1. The Pico firmware with these commands: works as before with the stand-in.
+2. The Atom core with the new next address, then the rescue core at 0. Undo: `fpga/out/sdram-fix/flash.bin`.

@@ -24,6 +24,8 @@ int acorn_save_settings(void);
 // the telnet/Bluetooth command "machine [beeb|master|electron|atom|amiga]": the answer goes to out
 void acorn_machine_cmd(const char *arg, char *out, int size);
 
+// "rescue start|end" (the rescue core); true: acorn_machine_switch() is to follow
+bool acorn_rescue_cmd(const char *arg, char *out, int size);
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
 // once, after the core's menu has been read: the Machine page with all machines, on the Amiga too
