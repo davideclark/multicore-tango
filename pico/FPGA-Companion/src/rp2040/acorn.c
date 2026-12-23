@@ -155,6 +155,19 @@ static bool save(record_t r) {
   return !memcmp(&now, &r, sizeof(r));
 }
 
+/* At the start, before USB runs: if many pages are used, erase now and keep the last record, so that no save has to erase later (it would put
+ * the USB devices to sleep). */
+void acorn_store_tidy(void) {
+  int n = 0;
+  while(n < STORE_PAGES && !blank(n)) n++;
+  if(n < STORE_PAGES / 2 || (uintptr_t)&__flash_binary_end - XIP_BASE > STORE_OFFSET) return;
+  record_t r = load();
+  memset(page_data, 0xff, sizeof(page_data));
+  memcpy(page_data, &r, sizeof(r));
+  page_no = 0;
+  flash_safe_execute(write_page, (void *)1, 1000);
+}
+
 static bool save_machine(int machine) {
   record_t r = load();
   r.machine = (uint8_t)machine;

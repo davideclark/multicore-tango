@@ -195,6 +195,7 @@ int main( void )
 #ifdef ACORN_TANGO
   if(pico_half_fault() == 1) for(;;);                         // broken on purpose, for tests (picohalf.h)
   if(pico_half_fault() == 2) *(volatile int *)0xf0000000 = 1;
+  acorn_store_tidy();
 #endif
   mcu_hw_init();
   telnetd_init();
