@@ -73,10 +73,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/update":
             if Handler.updating["state"] == "running":
                 return self._json(200, Handler.updating)
+            if self.pico.job.locked():                  # the page asks every few seconds: not in the way of Play
+                return self._json(200, {"error": "busy"})
             try:
-                return self._json(200, {**self.pico.update_info(), "last": Handler.updating})
+                return self._json(200, self.pico.update_info())
             except Exception as e:
-                return self._json(200, {"error": str(e), "last": Handler.updating})
+                return self._json(200, {"error": str(e)})
         if path == "/api/update/state":
             return self._json(200, Handler.updating)
         self._json(404, {"error": "not found"})

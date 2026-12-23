@@ -38,9 +38,9 @@ static int hops;
 ''' + names + "\n" + leave + hop + r'''
 static int bad;
 static void t(const char *what, const int *c, int n, int start, int machine, int rescue, int end, int end_stays, int end_flag) {
-  memcpy(chain, c, n * sizeof(int)); len = n; at = start; moving = stays = steps = 0; saved.machine = machine; saved.rescue = rescue;
+  memcpy(chain, c, n * sizeof(int)); len = n; at = start; moving = stays = steps = 0; saved.machine = machine; saved.rescue = rescue | 7 * 4;      // update 7 installed: must stay noted
   acorn_hop();
-  int r = running_any(); bool ok = r == end && stays == end_stays && saved.rescue == end_flag && saved.machine == machine;
+  int r = running_any(); bool ok = r == end && stays == end_stays && saved.rescue == (end_flag | 7 * 4) && acorn_update_installed() == 7 && saved.machine == machine;
   if(!ok) bad++;
   printf("%s %-52s ends at %2d after %d steps%s\n", ok ? "ok    " : "FAILED", what, r, steps, stays ? ", stays" : "");
 }

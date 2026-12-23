@@ -281,12 +281,20 @@ class Pico:
 
     # ---- updates of the board's flash from the USB stick in it (docs/updates.md)
     def update_info(self):
-        """What the stick has: {"release", "text", "parts"} or {"error"}."""
-        reply = self.command("update", 15)
-        if not reply or not reply[0].startswith("release "):
-            return {"error": (" ".join(reply) or "no answer").replace("ERROR: ", "")}
-        return {"release": int(reply[0].split()[1]), "text": next((l[5:] for l in reply if l.startswith("text ")), ""),
-                "parts": [l.split()[1] for l in reply if l.startswith("part ")]}
+        """{"installed": number, 0 not known} and what the stick has: {"release", "text", "parts"}, nothing without an update, or
+        {"stick": what is wrong with it}. {}: firmware without updates."""
+        got = {}
+        for l in self.command("update", 15):
+            word, _, rest = l.partition(" ")
+            if word in ("installed", "release"):
+                got[word] = int(rest)
+            elif word == "text":
+                got["text"] = rest
+            elif word == "part":
+                got.setdefault("parts", []).append(rest.split()[0])
+            elif word == "ERROR:" and "installed" in got and "no stick" not in rest and "no update file" not in rest:
+                got["stick"] = rest
+        return got
 
     def update(self, release):
         """Install it and wait until a machine runs again. The board does it alone; in its rescue core it has no WiFi. It comes

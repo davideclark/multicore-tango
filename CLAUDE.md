@@ -117,7 +117,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 is done too (2026-12-23): the stick reads right through the hub beside keyboard, mouse and PS4 pad (450 KB/s,
    controls fine: user), and pulled out half-way it gives an error at once and is found again when put back. The update file, its tool and the Pico's side work (`docs/updates.md`), also after a
-   power cut. Starting an update from the on-screen menu and the launcher's first page is built (`multi10`), to be tried on the board. Next: the Pico's own firmware from the stick (section 10). The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
+   power cut. Starting an update from the on-screen menu and the launcher's first page is built (`multi11`, one button that names the update), to be tried on the board. Next: the Pico's own firmware from the stick (section 10). The C64's area (0x4F0000) holds 907 KB of random test data since then: image `fpga/out/rescue-sticktest/flash.bin`.
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.

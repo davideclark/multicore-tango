@@ -1982,11 +1982,19 @@ static void menu_task(__attribute__((unused)) void *parms) {
       if ( (fres = f_mount(&usb_fs, "/usb", 1)) != FR_OK ) menu_debugf("/usb mount failed: %d", fres);
       else {
 	menu_debugf("/usb mounted");
+#ifdef ACORN_TANGO
+	const char *update = acorn_update_stick(true);
+	if(update) menu_draw_dialog_for("Update", update, pdMS_TO_TICKS(8000));
+	else
+#endif
 	menu_draw_dialog("USB", "A USB mass storage device has been detected!");
       }
     } else if(cmd == MENU_EVENT_USB_UMOUNTED) {
       if (f_unmount("/usb") != FR_OK )	menu_debugf("/usb unmount failed");
       else	                        menu_debugf("/usb unmounted");
+#ifdef ACORN_TANGO
+      acorn_update_stick(false);
+#endif
       menu_draw_dialog("USB", "A USB mass storage device has been removed!");
     }
 

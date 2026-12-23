@@ -75,7 +75,7 @@ static const char *parse(char *s, uint32_t size, header_t *h) {
   if(!board) return "for another kind of board";
   if(!layout) return "for another flash layout";
   if(!sign) return "signed: needs a newer firmware";
-  if(h->release < 1 || !h->count) return "damaged: nothing in it";
+  if(h->release < 1 || h->release > 63 || !h->count) return "damaged: nothing in it";
   return NULL;
 }
 
@@ -189,8 +189,9 @@ void update_run(__attribute__((unused)) void *p) {
     work_t *w = pvPortMalloc(sizeof(*w));
     for(int i = 0; i < 50 && !mcu_hw_usb_msc_present(); i++) vTaskDelay(pdMS_TO_TICKS(100));      // a stick needs a moment after the start
     const char *wrong = w ? install(w) : "no memory";
+    int release = w ? w->h.release : 0;
     vPortFree(w);
-    if(!wrong && acorn_rescue_set(0)) {
+    if(!wrong && acorn_update_done(release)) {
       show(15, "Finished. Starting the machine");
       acorn_trace("update finished");
       busy = false;
@@ -244,11 +245,12 @@ bool update_cmd(const char *args, char *out, int size) {
   work_t *w = pvPortMalloc(sizeof(*w));
   const char *wrong = w ? open_file(w, false) : "no memory";
   bool go = false;
-  if(wrong) snprintf(out, size, "ERROR: %s\r\n", wrong);
+  if(wrong && !what[0]) snprintf(out, size, "installed %d\r\nERROR: %s\r\n", acorn_update_installed(), wrong);
+  else if(wrong) snprintf(out, size, "ERROR: %s\r\n", wrong);
   else {
     f_close(&w->file);
     if(!what[0]) {
-      int n = snprintf(out, size, "release %d\r\ntext %s\r\n", w->h.release, w->h.text);
+      int n = snprintf(out, size, "installed %d\r\nrelease %d\r\ntext %s\r\n", acorn_update_installed(), w->h.release, w->h.text);
       for(int i = 0; i < w->h.count && n < size - 60; i++) n += snprintf(out + n, size - n, "part %s %lu\r\n", areas[w->h.part[i].area].name, (unsigned long)w->h.part[i].len);
     } else if(release != w->h.release) snprintf(out, size, "ERROR: the stick has release %d\r\n", w->h.release);
     else if(!acorn_rescue_set(acorn_rescue_flag() == 3 ? 3 : 2)) snprintf(out, size, "ERROR: not saved\r\n");

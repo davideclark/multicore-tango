@@ -28,7 +28,7 @@ typedef struct { char fname[256]; BYTE fattrib; uint32_t fsize; } FILINFO;
 FRESULT f_getfree(const char *, DWORD *, FATFS **); FRESULT f_mount(FATFS *, const char *, int); FRESULT f_open(FIL *, const char *, int); FRESULT f_close(FIL *);
 FRESULT f_read(FIL *, void *, UINT, UINT *); FRESULT f_lseek(FIL *, uint32_t); uint32_t f_size(FIL *); FRESULT f_opendir(DIR *, const char *); FRESULT f_readdir(DIR *, FILINFO *); FRESULT f_closedir(DIR *);
 bool mcu_hw_usb_msc_present(void); uint32_t mcu_hw_usb_msc_info(uint16_t *, uint16_t *);
-int acorn_rescue_flag(void); bool acorn_rescue_set(int); void acorn_trace(const char *, ...); void acorn_machine_switch(void);
+int acorn_rescue_flag(void); bool acorn_rescue_set(int); bool acorn_update_done(int); int acorn_update_installed(void); void acorn_trace(const char *, ...); void acorn_machine_switch(void);
 '''
 C = r'''
 #include <stdio.h>
@@ -49,7 +49,7 @@ FRESULT f_read(FIL *f, void *b, UINT want, UINT *n) { tick(); *n = 0; if(!stick_
 FRESULT f_lseek(FIL *f, uint32_t p) { f->pos = p; return 0; } uint32_t f_size(FIL *f) { return size; }
 FRESULT f_opendir(DIR *d, const char *p) { d->n = 0; return stick_in ? 0 : 1; } FRESULT f_closedir(DIR *d) { return 0; }
 FRESULT f_readdir(DIR *d, FILINFO *i) { memset(i, 0, sizeof(*i)); if(d->n == 0) strcpy(i->fname, "readme.txt"); else if(d->n <= files) sprintf(i->fname, "u%d.TUP", d->n); d->n++; return 0; }
-int acorn_rescue_flag(void) { return noted; } bool acorn_rescue_set(int v) { tick(); noted = v; return true; } void acorn_trace(const char *f, ...) { } void acorn_machine_switch(void) { switched = 1; longjmp(idle, 1); }
+int acorn_rescue_flag(void) { return noted; } bool acorn_rescue_set(int v) { tick(); noted = v; return true; } bool acorn_update_done(int r) { if(r != 7) { printf("wrong release noted\n"); exit(5); } return acorn_rescue_set(0); } int acorn_update_installed(void) { return 6; } void acorn_trace(const char *f, ...) { } void acorn_machine_switch(void) { switched = 1; longjmp(idle, 1); }
 bool rescue_here(void) { return true; } void rescue_text(int r, int c, const char *s) { if(getenv("SHOW") && s[0] != 32 && !strstr(s, "Writing")) printf("%2d |%s|\n", r, s); if(c + strlen(s) > 45 || r > 29) { printf("text too wide\n"); exit(8); } }
 void rescue_advice(const char *a, const char *b, const char *c) { if(strlen(a) > 43 || strlen(b) > 43 || strlen(c) > 43) { printf("advice too wide\n"); exit(8); } }
 uint32_t rescue_crc32(uint32_t crc, const uint8_t *p, size_t n) { static uint32_t t[256]; if(!t[1]) for(int i = 0; i < 256; i++) { uint32_t c = i; for(int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xedb88320u : c >> 1; t[i] = c; } crc = ~crc; while(n--) crc = crc >> 8 ^ t[(crc ^ *p++) & 255]; return ~crc; }

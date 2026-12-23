@@ -23,8 +23,8 @@ CORES = {"amiga": 0x170000, "beeb": 0x250000, "master": 0x330000, "electron": 0x
 
 def make(release, text, parts):
     """parts: {name: bytes}"""
-    if not 1 <= release <= 999999 or not text or len(text) > 80 or not text.isascii() or not text.isprintable():
-        sys.exit("the release must be a number from 1, the text 1 to 80 plain characters")
+    if not 1 <= release <= 63 or not text or len(text) > 80 or not text.isascii() or not text.isprintable():
+        sys.exit("the release must be a number from 1 to 63 (the Pico notes no higher one), the text 1 to 80 plain characters")
     lines, body, place = [], bytearray(), HEAD
     for name, data in parts.items():
         at, room = AREAS[name]

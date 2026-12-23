@@ -59,7 +59,8 @@ typedef struct {
   uint8_t keys;       // acorn_keys.c's settings
   uint8_t cmos_ok;    // 1: cmos holds the Master's CMOS RAM as it was last
   uint8_t cmos[CMOS_BYTES];
-  uint8_t rescue;     // stay in the rescue core: 1 once, 2 an update is wanted, 3 one is being written (0 in older records)
+  uint8_t rescue;     // stay in the rescue core: 1 once, 2 an update is wanted, 3 one is being written (0 in older records);
+                      // + 4 * the update installed last, 1-63 (a new field would make the records of older firmware invalid)
   uint32_t check;
 } record_t;
 
@@ -251,14 +252,24 @@ int acorn_present_cached(void) {
 static int hops;
 
 int acorn_rescue_flag(void) {
-  int f = load().rescue;
-  return f <= 3 ? f : 0;
+  return load().rescue & 3;
 }
 
 bool acorn_rescue_set(int on) {
   record_t r = load();
-  r.rescue = (uint8_t)on;
+  r.rescue = (uint8_t)((r.rescue & ~3) | on);
   return save(r);
+}
+
+// the update is finished: no flag any more, and its number
+bool acorn_update_done(int release) {
+  record_t r = load();
+  r.rescue = (uint8_t)(release * 4);                        // update.c takes no number above 63
+  return save(r);
+}
+
+int acorn_update_installed(void) {
+  return load().rescue >> 2;
 }
 
 void acorn_hop(void) {
@@ -635,82 +646,74 @@ static const struct { const char *label; void (*go)(void); int machine; } choice
   { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }
 };
 
-/* the last line of the first page: what update is on the USB stick, and a button that installs it (update.c) */
-#define UPDATE_LINES 6
-static int update_release;
+/* the last line of the first page: names the update on the USB stick and starts it (update.c) */
+static int update_release;          // 0: none
+static char update_label[28];
 
-static void update_install(void) {
-  char cmd[24], out[100];
-  if(switching) return;
-  snprintf(cmd, sizeof(cmd), "start %d", update_release);
-  if(!update_cmd(cmd, out, sizeof(out))) {
-    out[strcspn(out, "\r\n")] = 0;
-    menu_draw_dialog_for("Update", out, pdMS_TO_TICKS(6000));
-    return;
-  }
-  switching = true;
-  if(xTaskCreate(switch_task, "machine", 1024, (void *)(intptr_t)-1, 2, NULL) != pdPASS) {
-    switching = false;
-    acorn_rescue_set(0);
-    menu_draw_dialog_for("Update", "not started: no memory", pdMS_TO_TICKS(6000));
-  }
+static void update_no_stick(void) {
+  int n = acorn_update_installed();
+  update_release = 0;
+  if(n) snprintf(update_label, sizeof(update_label), "Update %d is installed", n);
+  else snprintf(update_label, sizeof(update_label), "No update on USB");
 }
 
-static void update_page(void) {
-  static char title[24], lines[UPDATE_LINES][24];
-  static config_action_command_t hide, go;
-  static config_action_t install;
-  static config_button_t buttons[UPDATE_LINES + 1];
-  static config_menu_entry_t entries[UPDATE_LINES + 1];
-  static config_menu_t page;
+const char *acorn_update_stick(bool in) {
+  static char msg[110];
   char text[81];
-
-  const char *wrong = update_look(&update_release, text);
+  const char *wrong = in ? update_look(&update_release, text) : "";
   if(wrong) {
-    menu_draw_dialog_for("Update", wrong, pdMS_TO_TICKS(6000));
-    return;
+    update_no_stick();
+    return NULL;
   }
-  snprintf(title, sizeof(title), "Update %d", update_release);
-  hide.code = CONFIG_ACTION_COMMAND_HIDE;
-  hide.next = &go;
-  go.code = CONFIG_ACTION_COMMAND_EXEC;
-  go.exec = update_install;
-  install.name = (char *)"update";
-  install.commands = &hide;
-  buttons[0].label = (char *)"Install now";
-  buttons[0].action = &install;
+  if(acorn_update_installed() == update_release) {              // still in the socket: don't offer it again, but a press does it
+    snprintf(update_label, sizeof(update_label), "Update %d is installed", update_release);
+    return NULL;
+  }
+  snprintf(update_label, sizeof(update_label), "Start update %d", update_release);
+  snprintf(msg, sizeof(msg), "%s\nTo start it, see the menu", text);
+  return msg;
+}
 
-  // below it the text, broken at spaces; these lines do nothing
-  int n = 1;
-  for(const char *s = text; *s && n <= UPDATE_LINES; n++) {
-    int cut = (int)strlen(s);
-    if(cut > 22) for(cut = 22; cut > 0 && s[cut] != ' '; cut--);
-    if(cut == 0) cut = 22;
-    snprintf(lines[n - 1], sizeof(lines[0]), "%.*s", cut, s);
-    buttons[n].label = lines[n - 1];
-    s += cut;
-    while(*s == ' ') s++;
+static void update_start(void) {
+  char cmd[24], out[100], text[81];
+  const char *wrong = NULL;
+  if(switching) return;
+  if(!update_release) {                                     // look again, and say why not
+    int release;
+    wrong = update_look(&release, text);
+    if(!wrong) {                                            // a good one after all: its name first
+      acorn_update_stick(true);
+      return;
+    }
+  } else {
+    snprintf(cmd, sizeof(cmd), "start %d", update_release);
+    if(!update_cmd(cmd, out, sizeof(out))) {                // another stick, or none any more
+      out[strcspn(out, "\r\n")] = 0;
+      wrong = out;
+    } else {
+      switching = true;
+      if(xTaskCreate(switch_task, "machine", 1024, (void *)(intptr_t)-1, 2, NULL) != pdPASS) {
+        switching = false;
+        acorn_rescue_set(0);
+        wrong = "not started: no memory";
+      }
+    }
   }
-  for(int i = 0; i < n; i++) {
-    entries[i].type = CONFIG_MENU_ENTRY_BUTTON;
-    entries[i].button = &buttons[i];
-    entries[i].next = i + 1 < n ? &entries[i + 1] : NULL;
-  }
-  page.label = title;
-  page.entries = entries;
-  menu_goto(&page);
+  if(wrong) menu_draw_dialog_for("Update", wrong, pdMS_TO_TICKS(6000));
+  else osd_enable(OSD_INVISIBLE);
 }
 
 static void update_menu_add(void) {
-  static config_action_command_t open;
+  static config_action_command_t go;
   static config_action_t action;
   static config_button_t button;
   static config_menu_entry_t entry;
-  open.code = CONFIG_ACTION_COMMAND_EXEC;
-  open.exec = update_page;
+  go.code = CONFIG_ACTION_COMMAND_EXEC;
+  go.exec = update_start;
+  if(!update_release) update_no_stick();
   action.name = (char *)"update";
-  action.commands = &open;
-  button.label = (char *)"Update from USB stick";
+  action.commands = &go;
+  button.label = update_label;
   button.action = &action;
   entry.type = CONFIG_MENU_ENTRY_BUTTON;
   entry.button = &button;

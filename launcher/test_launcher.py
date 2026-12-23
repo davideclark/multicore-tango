@@ -66,7 +66,7 @@ class FakePico(socketserver.ThreadingTCPServer):
         if line.startswith("machine "):
             return "OK: switching", line.split()[1]
         if line == "update":
-            return "release 2\r\ntext All of it\r\npart beeb 907418\r\npart atom 907418" if self.stick else "ERROR: no stick", None
+            return "installed 1\r\nrelease 2\r\ntext All of it\r\npart beeb 907418\r\npart atom 907418" if self.stick else "installed 1\r\nERROR: no stick", None
         if line.startswith("update start "):
             return ("OK: installing release 2", self.machine) if self.stick and line.endswith(" 2") else ("ERROR: the stick has release 2", None)
         return {"name": f"name: Multicore-1\r\nhost: {self.host}", "version": "firmware: test",
@@ -475,13 +475,13 @@ class Tests(unittest.TestCase):
             for m, name in (("atom", "Atom"), ("amiga", "Amiga")):
                 self.be(m)
                 r = self.get("/api/update")
-                self.assertEqual((r["release"], r["text"], r["parts"]), (2, "All of it", ["beeb", "atom"]))
+                self.assertEqual((r["release"], r["installed"], r["text"], r["parts"]), (2, 1, "All of it", ["beeb", "atom"]))
                 self.assertEqual(self.update(2), {"state": "done", "release": 2, "machine": name})
             r = self.update(3)
             self.assertEqual((r["state"], r["error"]), ("failed", "the stick has release 2"))
             self.fake.stick = False
             try:
-                self.assertEqual(self.get("/api/update")["error"], "no stick")
+                self.assertEqual(self.get("/api/update"), {"installed": 1})
             finally:
                 self.fake.stick = True
             with mock.patch.object(self.fake, "restart", lambda m: (type(self.fake).restart(self.fake, m), setattr(self.fake, "away", time.time() + 60))):

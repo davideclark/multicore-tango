@@ -27,12 +27,17 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 // kept over a power-off: 0, 1 stay in the rescue core once, 2 an update is wanted, 3 one is being written
 int acorn_rescue_flag(void);
 bool acorn_rescue_set(int on);
+// the update that was finished last (1-63); 0: none
+bool acorn_update_done(int release);
+int acorn_update_installed(void);
 // "rescue start|end" (the rescue core); true: acorn_machine_switch() is to follow
 bool acorn_rescue_cmd(const char *arg, char *out, int size);
 // then, if another machine was chosen: start the hand-over
 void acorn_machine_switch(void);
 // once, after the core's menu has been read: the Machine page with all machines, on the Amiga too
 void acorn_menu_add(void);
+// a USB stick was put in (and is mounted) or taken out: names the update in the menu; the text to show, or NULL without an update
+const char *acorn_update_stick(bool in);
 // this button of the menu is the machine that runs
 bool acorn_menu_running(const config_button_t *button);
 
