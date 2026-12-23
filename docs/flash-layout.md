@@ -1,6 +1,6 @@
 # Flash layout: what is needed to decide it
 
-**Status 2026-12-22: the layout below is on Multicore-1 and all five machines start and switch from it.** The real rescue core is missing (a stand-in is at 0). The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
+**Status 2026-12-22: the layout below is on Multicore-1 and all five machines start and switch from it.** The rescue core is at 0 since 2026-12-23 (`docs/rescue.md`). The Tang's flash is 8 MB (0x800000 = 8192 KB). Sizes below were measured from
 the files on the PC unless marked otherwise.
 
 ## The layout (on Multicore-1 since 2026-12-22)
@@ -12,7 +12,7 @@ the files on the PC unless marked otherwise.
 | 0x170000 | 896 KB | Beeb |
 | 0x250000 | 896 KB | Master |
 | 0x330000 | 896 KB | Electron |
-| 0x410000 | 896 KB | Atom |
+| 0x410000 | 896 KB | Atom (hands over to 0) |
 | 0x4F0000 | 896 KB | C64 (later) |
 | 0x5D0000 | 544 KB | Acorn ROMs, packed |
 | 0x658000 | 32 KB | free |
@@ -30,7 +30,7 @@ Amiga `build_amiga.sh u9-one --next 0x170000 --id-byte --kick13-once clear --def
 Amiga has the daily core's audio hold (-0.13 ns, daily -0.25) and HDMI reset warnings (-1.08, the same). Order: Amiga, Beeb, Master, Electron, Atom, back to the Amiga.
 Undo on Multicore-1: `fpga/out/five-machines/got.bin` is its whole flash as read back from the test layout.
 
-Proven on the board: cores start from these 64 KB boundaries, and a core without block RAM at 0 hands over. Not proven yet: the rescue core itself, and a C64 core on this shield.
+Proven on the board: cores start from these 64 KB boundaries, and a core without block RAM at 0 hands over. The rescue core works there too (2026-12-23). Not proven yet: a C64 core on this shield.
 
 **Acorn ROMs, packed from 1024 to 544 KB:** hoglet67's loader clears the 256 KB of memory first, and has a table that says where each 16 KB block goes, so empty blocks needn't be stored: only its
 address, length and table (constants in each core's `mem_tang_20k.vhd`) change. The length must be one less than the real one: the loader stops a byte late, and that byte lands in another ROM. (Today

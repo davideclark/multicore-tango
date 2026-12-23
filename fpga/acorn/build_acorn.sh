@@ -17,9 +17,9 @@ git -c safe.directory='*' -C "$AT" archive "$COMMIT" fpga | tar -x -C "$W"
 python3 "$HERE/patch_acorn.py" "$W/fpga" "$core"
 sed -i "s#^UP=.*#UP=$AT/upstream/TangNano20KMultiboot#; s#^WORK=.*#WORK=\$HOME/multicore-build/acorn/\$core_name$V#" "$W/fpga/build_core.sh"
 grep -q "^WORK=\$HOME/multicore-build" "$W/fpga/build_core.sh"
-# the chain of docs/flash-layout.md: Amiga 0x090000, Beeb 0x170000, Master, Electron, Atom, back to the Amiga (the rescue core
-# at 0 only runs at power-on). NEXT=<8 hex digits> overrides. ROMS: the packed Acorn ROMs' flash address
-case $core in beeb) n=00250000 ;; master) n=00330000 ;; electron) n=00410000 ;; atom) n=00090000 ;; esac
+# the chain of docs/flash-layout.md: Amiga 0x090000, Beeb 0x170000, Master, Electron, Atom, back to the rescue core
+# at 0. NEXT=<8 hex digits> overrides. ROMS: the packed Acorn ROMs' flash address
+case $core in beeb) n=00250000 ;; master) n=00330000 ;; electron) n=00410000 ;; atom) n=00000000 ;; esac
 sed -i "s#^echo \"== local changes:\"#python3 '$HERE/patch_roms.py' $core ../src/mem_tang_20k.vhd ${ROMS:-5D0000}\n&#" "$W/fpga/build_core.sh"
 grep -q "patch_roms.py' $core" "$W/fpga/build_core.sh" || { echo "ROM patch not added" >&2; exit 1; }
 # the SDRAM's wires: safe and in the timing check. PLACE=0..2: another placement, if a build misses its timing
