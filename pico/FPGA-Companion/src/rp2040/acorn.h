@@ -26,6 +26,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size);
 
 // kept over a power-off: 0, 1 stay in the rescue core once, 2 an update is wanted, 3 one is being written
 int acorn_rescue_flag(void);
+bool acorn_store_erased(void);   // the last save put USB devices to sleep
 bool acorn_rescue_set(int on);
 // the update that was finished last (1-63); 0: none
 bool acorn_update_done(int release);

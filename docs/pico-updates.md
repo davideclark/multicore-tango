@@ -35,6 +35,10 @@ order of the chip's ROM; not looked up). To go back to older code: build it agai
 
 Code: `rp2040/picohalf.c` (the halves), `update.c` (`install_pico`, `trial`). `version` shows both halves. Broken on purpose for tests: `tools/build_pico.py --fault 1|2|3`. In an update file: part `pico=<firmware.uf2>` of `tools/make_update.py`.
 
+**USB devices fall asleep while the Pico's flash is erased** (found on the board 2026-12-23 with `multi15`, twice: the stick was lost right after the first erase, before anything new was started). Everything stands still for about 45 ms per 4 KB, and after
+3 ms without a sign of life a USB device sleeps; the stick answered nothing more, not even a reset, until the Pico restarted. So: erase what isn't empty, restart, and only then read the stick and write page by page (under 1 ms each). Confirming erases too, so
+a restart follows it. Saving a setting erases every 16th time (`acorn.c`): `update.c` restarts then as well. This may be why update 2 once stopped with "reading the stick" (2026-12-23), not proven.
+
 ## Steps, each tried on Multicore-1 before the next
 1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
 2. **Back up the Pico's whole flash** (4 MB, by picotool in BOOTSEL mode; git-ignored, it holds the pairing keys), and compare a second read.

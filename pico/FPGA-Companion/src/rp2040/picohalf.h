@@ -13,9 +13,13 @@ bool pico_half_version(bool other, int *major, int *minor);
 bool pico_half_trial(bool other);
 // the version of a firmware from its first 4096 bytes; false: not a firmware for these halves, or marked as on trial already
 bool pico_image_version(const uint8_t *first, int *major, int *minor);
-// 4096 bytes into the other half, compared; the first piece is marked as on trial
+/* The chip's flash can't be read while it is changed, so everything stands still: 45 ms for erasing 4 KB, and USB devices, a stick too, go to
+ * sleep after 3 ms without a sign of life. So: erase what isn't empty (true: something was; restart the Pico before using the stick), and
+ * only then read the stick and write, a page (under 1 ms) at a time. */
+bool pico_half_erase(uint32_t len, bool *failed, void (*progress)(uint32_t, uint32_t));
+// 4096 bytes into the other, empty half, compared; the first piece is marked as on trial
 bool pico_half_write(uint32_t at, uint8_t *data);
-// the other half holds nothing any more
+// the other half holds no firmware any more (without erasing)
 bool pico_half_forget(void);
 // restart into the other half, for a trial: unless it confirms itself in time, the next start is this half again
 void pico_half_start(void);

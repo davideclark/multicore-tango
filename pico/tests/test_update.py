@@ -33,6 +33,8 @@ int acorn_rescue_flag(void); bool acorn_rescue_set(int); bool acorn_update_done(
 bool bluetooth_running(void); void mcu_hw_reset(void);
 #define PICO_RP2350 1
 #define PICO_OK 0
+#define FLASH_PAGE_SIZE 256
+bool acorn_store_erased(void);
 #define XIP_BASE 0x10000000u
 #define XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE pflash
 #define REBOOT2_FLAG_REBOOT_TYPE_FLASH_UPDATE 4
@@ -50,7 +52,7 @@ C = r'''
 #include "usbstick.c"
 #include "picohalf.c"
 static uint8_t flash[0x800000], before[0x800000], *data; static uint32_t size; static int files = 1, noted, stick_in = 1, away, switched;
-static long step, cut_at = -1, pull_at = -1, bad_at = -1, flash_at = -1, erases, touched; static jmp_buf off, idle; static unsigned now; static void trial_time(void);
+static long step, cut_at = -1, pull_at = -1, bad_at = -1, flash_at = -1, erases, touched; static jmp_buf off, idle; static unsigned now; static void trial_time(void); static int asleep, saves, slept;    // the stick sleeps after an erase of the Pico's flash, until the Pico restarts
 static void tick(void) { step++; if(step == cut_at) longjmp(off, 1); if(step == pull_at) { stick_in = 0; away = 0; } }
 void vTaskDelay(unsigned n) { now += n; trial_time(); if(!stick_in && ++away > 60) stick_in = 1; else if(stick_in && !noted) longjmp(idle, 1); static unsigned long stuck; if(++stuck > 100000000ul) exit(9); if(now > 4000000) longjmp(idle, 2); }
 TickType_t xTaskGetTickCount(void) { return now; }
@@ -59,21 +61,21 @@ uint8_t pflash[0x400000]; static uint8_t pbefore[0x400000]; static struct qmi qm
 bool bluetooth_running(void) { return now - born > 1500; } void watchdog_disable(void) { limit = 0; }
 void mcu_hw_reset(void) { longjmp(off, 3); }
 int flash_safe_execute(void (*f)(void *), void *p, uint32_t t) { f(p); return PICO_OK; }
-void flash_range_erase(uint32_t a, size_t n) { if(a & 4095 || n != 4096 || a < HALF_A || a >= 0x3e2000 || (a >= HALF_B) == pico_half()) { printf("bad Pico erase %x\n", a); exit(7); } memset(pflash + a, 0x5a, n / 2); tick(); memset(pflash + a, 0xff, n); if(step == flash_at) pflash[a + 9] = 0; }
-void flash_range_program(uint32_t a, const uint8_t *p, size_t n) { for(size_t i = 0; i < n; i++) { if(!(i & 1023)) tick(); pflash[a + i] &= p[i]; } }
+void flash_range_erase(uint32_t a, size_t n) { if(a & 4095 || n != 4096 || a < HALF_A || a >= 0x3e2000 || (a >= HALF_B) == pico_half()) { printf("bad Pico erase %x\n", a); exit(7); } asleep = 1; memset(pflash + a, 0x5a, n / 2); tick(); memset(pflash + a, 0xff, n); if(step == flash_at) pflash[a + 9] = 0; }
+void flash_range_program(uint32_t a, const uint8_t *p, size_t n) { if(n > 256) asleep = 1; tick(); for(size_t i = 0; i < n; i++) { if(i == 128 && a % 4096 == 256) tick(); pflash[a + i] &= p[i]; } }
 static int valid(int h) { int a, b; uint8_t *p = pflash + (h ? HALF_B : HALF_A); uint32_t f = find(p, &a, &b); return f && !(p[f + 1] & 0x80) ? a * 65536 + b : 0; }
 static void normal_start(void) { int a = valid(0), b = valid(1); if(!a && !b) { printf("THE PICO HAS NO FIRMWARE\n"); exit(4); } qmi.atrans[0] = (b > a ? HALF_B : HALF_A) / 4096; on_trial = limit = 0; born = now; }
 int rom_reboot(uint32_t f, uint32_t d, uint32_t p0, uint32_t p1) { tick(); int h = p0 == XIP_BASE + HALF_B; if(!h && p0 != XIP_BASE + HALF_A) exit(3); if(pico_half() == h) exit(3); if(pbad == 1) longjmp(off, 3); qmi.atrans[0] = (h ? HALF_B : HALF_A) / 4096; on_trial = limit = 1; born = now; longjmp(off, 4); }
 int rom_explicit_buy(uint8_t *b, uint32_t n) { int x, y; if(n < 4096 || (uintptr_t)b & 3) exit(3); if(pbad == 3) return -1; uint32_t s = pico_half() ? HALF_B : HALF_A, o = pico_half() ? HALF_A : HALF_B; memcpy(b, pflash + s, 4096); b[find(b, &x, &y) + 1] &= 0x7f;
-  int mine = x * 65536 + y; if(valid(!pico_half()) > mine) memset(pflash + o, 0xff, 4096); /* the ROM erases a higher number, or it would be chosen again */ memset(pflash + s, 0xff, 4096); tick(); memcpy(pflash + s, b, 4096); tick(); on_trial = 0; return 0; }
+  int mine = x * 65536 + y; asleep = 1; if(valid(!pico_half()) > mine) memset(pflash + o, 0xff, 4096); /* the ROM erases a higher number, or it would be chosen again */ memset(pflash + s, 0xff, 4096); tick(); memcpy(pflash + s, b, 4096); tick(); on_trial = 0; return 0; }
 bool mcu_hw_usb_msc_present(void) { return stick_in; } uint32_t mcu_hw_usb_msc_info(uint16_t *a, uint16_t *b) { return stick_in; } uint32_t mcu_hw_usb_msc_recovered(void) { return 0; } void mcu_hw_usb_msc_fault(int n, int after) { }
 FRESULT f_getfree(const char *p, DWORD *n, FATFS **f) { return FR_OK; } FRESULT f_mount(FATFS *f, const char *p, int o) { return stick_in ? FR_OK : FR_NOT_READY; }
 FRESULT f_open(FIL *f, const char *p, int m) { f->pos = 0; return stick_in ? FR_OK : FR_DISK_ERR; } FRESULT f_close(FIL *f) { return 0; }
-FRESULT f_read(FIL *f, void *b, UINT want, UINT *n) { tick(); *n = 0; if(!stick_in || step == bad_at) return FR_DISK_ERR; *n = f->pos + want > size ? (f->pos > size ? 0 : size - f->pos) : want; memcpy(b, data + f->pos, *n); f->pos += *n; return 0; }
+FRESULT f_read(FIL *f, void *b, UINT want, UINT *n) { tick(); *n = 0; if(asleep || !stick_in || step == bad_at) return FR_DISK_ERR; *n = f->pos + want > size ? (f->pos > size ? 0 : size - f->pos) : want; memcpy(b, data + f->pos, *n); f->pos += *n; return 0; }
 FRESULT f_lseek(FIL *f, uint32_t p) { f->pos = p; return 0; } uint32_t f_size(FIL *f) { return size; }
-FRESULT f_opendir(DIR *d, const char *p) { d->n = 0; return stick_in ? 0 : 1; } FRESULT f_closedir(DIR *d) { return 0; }
+FRESULT f_opendir(DIR *d, const char *p) { d->n = 0; return stick_in && !asleep ? 0 : 1; } FRESULT f_closedir(DIR *d) { return 0; }
 FRESULT f_readdir(DIR *d, FILINFO *i) { memset(i, 0, sizeof(*i)); if(d->n == 0) strcpy(i->fname, "readme.txt"); else if(d->n <= files) sprintf(i->fname, "u%d.TUP", d->n); d->n++; return 0; }
-int acorn_rescue_flag(void) { return noted; } bool acorn_rescue_set(int v) { tick(); noted = v; return true; } bool acorn_update_done(int r) { if(r != 7) { printf("wrong release noted\n"); exit(5); } return acorn_rescue_set(0); } int acorn_update_installed(void) { return 6; } void acorn_trace(const char *f, ...) { } void acorn_machine_switch(void) { switched = 1; longjmp(idle, 1); }
+int acorn_rescue_flag(void) { return noted; } bool acorn_store_erased(void) { return slept; } bool acorn_rescue_set(int v) { tick(); if(noted != v) { slept = ++saves % 3 == 0; asleep |= slept; } noted = v; return true; } bool acorn_update_done(int r) { if(r != 7) { printf("wrong release noted\n"); exit(5); } return acorn_rescue_set(0); } int acorn_update_installed(void) { return 6; } void acorn_trace(const char *f, ...) { } void acorn_machine_switch(void) { switched = 1; longjmp(idle, 1); }
 bool rescue_here(void) { return true; } void rescue_text(int r, int c, const char *s) { if(getenv("SHOW") && s[0] != 32 && !strstr(s, "Writing")) printf("%2d |%s|\n", r, s); if(c + strlen(s) > 45 || r > 29) { printf("text too wide\n"); exit(8); } }
 void rescue_advice(const char *a, const char *b, const char *c) { if(strlen(a) > 43 || strlen(b) > 43 || strlen(c) > 43) { printf("advice too wide\n"); exit(8); } }
 uint32_t rescue_crc32(uint32_t crc, const uint8_t *p, size_t n) { static uint32_t t[256]; if(!t[1]) for(int i = 0; i < 256; i++) { uint32_t c = i; for(int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xedb88320u : c >> 1; t[i] = c; } crc = ~crc; while(n--) crc = crc >> 8 ^ t[(crc ^ *p++) & 255]; return ~crc; }
@@ -85,16 +87,16 @@ static void trial_time(void) { if(limit && now - born > 16700) longjmp(off, 3); 
 static int load(const char *p, uint8_t *to, uint32_t max) { FILE *f = fopen(p, "rb"); int n = fread(to, 1, max, f); fclose(f); return n; }
 int main(int argc, char **argv) {          // file image-before image-after what from to stride files
   static uint8_t after[0x800000]; data = malloc(0x900000); size = load(argv[1], data, 0x900000); load(argv[2], before, 0x800000); load(argv[3], after, 0x800000);
-  const char *what = argv[4]; long from = atol(argv[5]), to = atol(argv[6]), by = atol(argv[7]), runs = 0, done = 0, none = 0; files = atoi(argv[8]); long most = 0;
+  const char *what = argv[4]; long from = atol(argv[5]), to = atol(argv[6]), by = atol(argv[7]), runs = 0, done = 0, none = 0; files = atoi(argv[8]); long most = 0; int phase = 0;
   static uint8_t pnew[0x200000]; int with = argc > 9, major, minor, better = 0; if(with) { load(argv[9], pbefore, 0x400000); newlen = load(argv[10], pnew, 0x200000); newcrc = rescue_crc32(0, pnew, newlen); pbad = atoi(argv[11]); }
   for(long at = from; at < to; at += by, runs++) {
-    memcpy(flash, before, 0x800000); memcpy(pflash, pbefore, 0x400000); qmi.atrans[0] = 0; if(with) normal_start(); int first = pico_half(); born = 0; limit = 0; step = erases = 0; now = 0; noted = 0; stick_in = 1; switched = 0; busy = false; cut_at = pull_at = bad_at = flash_at = -1;
+    memcpy(flash, before, 0x800000); memcpy(pflash, pbefore, 0x400000); qmi.atrans[0] = 0; if(with) normal_start(); int first = pico_half(); saves = phase++; slept = asleep = 0; born = 0; limit = 0; step = erases = 0; now = 0; noted = 0; stick_in = 1; switched = 0; busy = false; cut_at = pull_at = bad_at = flash_at = -1;
     char out[700]; update_cmd("start 7", out, sizeof(out)); if(!noted) noted = 2; step = 0;
     if(*what == 'c') cut_at = at; if(*what == 'p') pull_at = at; if(*what == 'b') bad_at = at; if(*what == 'f') flash_at = at;
     volatile int starts = 0;
     for(;;) {
-      if(++starts > 8) { printf("%s at %ld: never finishes\n", what, at); return 1; }
-      int how = setjmp(off); if(how) { busy = false; if(how == 1) cut_at = -1; if(with && how != 4) normal_start(); if(how != 1) { continue; } if(!noted) { switched = 1; break; } continue; }          // power back on: the note decides
+      if(++starts > 14) { printf("%s at %ld: never finishes\n", what, at); return 1; }
+      asleep = slept = 0; int how = setjmp(off); asleep = slept = 0; if(how) { busy = false; if(how == 1) cut_at = -1; if(with && how != 4) normal_start(); if(how != 1) { continue; } if(!noted) { switched = 1; break; } continue; }          // power back on: the note decides
       int r = setjmp(idle); if(r) { if(r == 2 && noted) { busy = false; continue; } break; }
       update_run(NULL);
     }

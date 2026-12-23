@@ -81,10 +81,34 @@ bool pico_image_version(const uint8_t *first, int *major, int *minor) {
 }
 
 typedef struct { uint32_t at; const uint8_t *data; } job_t;
-static void write_piece(void *p) {
-  const job_t *j = p;
-  flash_range_erase(j->at, PIECE);
-  if(j->data) flash_range_program(j->at, j->data, PIECE);
+static void erase_piece(void *p) { flash_range_erase(((const job_t *)p)->at, PIECE); }
+static void write_page(void *p) { flash_range_program(((const job_t *)p)->at, ((const job_t *)p)->data, FLASH_PAGE_SIZE); }
+
+static bool write_pages(uint32_t at, const uint8_t *data, uint32_t len) {
+  for(uint32_t i = 0; i < len; i += FLASH_PAGE_SIZE) {
+    job_t j = { at + i, data + i };
+    if(flash_safe_execute(write_page, &j, 2000) != PICO_OK) return false;
+  }
+  return !memcmp(READ(at), data, len);
+}
+
+static bool blank(uint32_t at) {
+  const uint32_t *p = (const uint32_t *)READ(at);
+  for(uint32_t i = 0; i < PIECE / 4; i++) if(p[i] != 0xffffffff) return false;
+  return true;
+}
+
+bool pico_half_erase(uint32_t len, bool *failed, void (*progress)(uint32_t, uint32_t)) {
+  bool any = *failed = false;
+  if(pico_half() < 0 || len > PICO_HALF_ROOM) *failed = true;
+  for(uint32_t at = 0; !*failed && at < len; at += PIECE) {      // the first piece first: from then on it is no firmware
+    job_t j = { start_of(true) + at, NULL };
+    if(blank(j.at)) continue;
+    any = true;
+    *failed = flash_safe_execute(erase_piece, &j, 2000) != PICO_OK || !blank(j.at);
+    if(!(at & 0xffff)) progress(at, len);
+  }
+  return any;
 }
 
 bool pico_half_write(uint32_t at, uint8_t *data) {
@@ -95,13 +119,12 @@ bool pico_half_write(uint32_t at, uint8_t *data) {
     if(!f) return false;
     data[f + 1] |= TRIAL;
   }
-  job_t j = { start_of(true) + at, data };
-  return flash_safe_execute(write_piece, &j, 2000) == PICO_OK && !memcmp(READ(j.at), data, PIECE);
+  return write_pages(start_of(true) + at, data, PIECE);
 }
 
 bool pico_half_forget(void) {
-  job_t j = { start_of(true), NULL };
-  return pico_half() >= 0 && flash_safe_execute(write_piece, &j, 2000) == PICO_OK;
+  static const uint8_t nothing[1024];                         // find() looks for its marker in these; a bit can be made 0 without erasing
+  return pico_half() >= 0 && write_pages(start_of(true), nothing, sizeof(nothing));
 }
 
 void pico_half_start(void) {
@@ -133,6 +156,7 @@ uint32_t pico_half_crc(bool other, uint32_t len) { return 0; }
 bool pico_half_version(bool other, int *major, int *minor) { return false; }
 bool pico_half_trial(bool other) { return false; }
 bool pico_image_version(const uint8_t *first, int *major, int *minor) { return false; }
+bool pico_half_erase(uint32_t len, bool *failed, void (*progress)(uint32_t, uint32_t)) { *failed = true; return false; }
 bool pico_half_write(uint32_t at, uint8_t *data) { return false; }
 bool pico_half_forget(void) { return false; }
 void pico_half_start(void) { }

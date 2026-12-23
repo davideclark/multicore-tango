@@ -121,9 +121,10 @@ static void show(int row, const char *s) {
 
 static const char *part_name;
 static int part_no, part_of;
+static const char *doing = "Writing";
 static void progress(uint32_t done, uint32_t len) {
   char line[80];
-  snprintf(line, sizeof(line), "Writing %s (%d of %d): %d%%", part_name, part_no, part_of, (int)(done / 1024 * 100 / ((len + 1023) / 1024)));
+  snprintf(line, sizeof(line), "%s %s (%d of %d): %d%%", doing, part_name, part_no, part_of, (int)(done / 1024 * 100 / ((len + 1023) / 1024)));
   show(15, line);
 }
 
@@ -145,6 +146,11 @@ static const char *install_pico(work_t *w, int i) {
   uint32_t len = w->h.part[i].len;
   if(pico_half() < 0) return "this Pico isn't prepared yet";
   if(pico_half_trial(true) && pico_half_crc(true, len) == w->h.part[i].crc) return "new Pico firmware didn't start";
+  bool failed;
+  doing = "Preparing";
+  if(pico_half_erase(len, &failed, progress) && !failed) mcu_hw_reset();       // the stick is asleep now; after the start it goes on here
+  doing = "Writing";
+  if(failed) return "erasing the Pico's flash";
   for(uint32_t at = 0; at < len; at += HEAD) {
     UINT n = 0, want = len - at < HEAD ? len - at : HEAD;
     if(f_lseek(&w->file, w->h.part[i].place + at) != FR_OK || f_read(&w->file, w->buf, want, &n) != FR_OK || n != want) return "reading the stick";
@@ -183,7 +189,7 @@ static void trial(work_t *w) {
   acorn_trace(ok ? "this Pico firmware is confirmed" : "this Pico firmware is not confirmed");
   if(ok) {
     acorn_rescue_set(3);                                     // from here on the update has to be finished
-    return;
+    mcu_hw_reset();                                          // confirming erased a piece of flash: wakes the stick
   }
   vTaskDelay(pdMS_TO_TICKS(20000));
   mcu_hw_reset();
@@ -228,6 +234,7 @@ static const char *install(work_t *w) {
   part_of = part_no = 0;
   for(int i = 0; i < w->h.count; i++) part_of += todo[i] = !wrong && !same(&w->h, i);
   if(!wrong && part_of && !acorn_rescue_set(3)) wrong = "the Pico can't note the update";
+  if(!wrong && part_of && acorn_store_erased()) mcu_hw_reset();                // wakes the stick, then goes on
   for(int i = 0; !wrong && i < w->h.count; i++) {
     if(!todo[i]) continue;
     part_name = areas[w->h.part[i].area].name;

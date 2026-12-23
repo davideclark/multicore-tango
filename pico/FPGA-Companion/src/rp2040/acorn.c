@@ -131,6 +131,10 @@ static void write_page(void *erase) {
   flash_range_program(STORE_OFFSET + page_no * FLASH_PAGE_SIZE, page_data, FLASH_PAGE_SIZE);
 }
 
+// the last save had to erase first (every 16th does): USB devices are asleep then, see picohalf.h
+static bool erased;
+bool acorn_store_erased(void) { return erased; }
+
 static bool save(record_t r) {
   r.check = check(&r);
   record_t now = load();
@@ -142,6 +146,7 @@ static bool save(record_t r) {
   while(n > 0 && blank(n - 1)) n--;
   bool erase = n == STORE_PAGES;
   page_no = erase ? 0 : n;
+  erased = erase;
 
   memset(page_data, 0xff, sizeof(page_data));
   memcpy(page_data, &r, sizeof(r));
