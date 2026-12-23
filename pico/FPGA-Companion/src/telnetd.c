@@ -495,6 +495,12 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
         const char *a = strchr((char *)command, ' ');
         rescue_flash_cmd(a ? a + 1 : "", line, sizeof(line));
         tn_puts(fd, line);
+    } else if (!strcasecmp(verb, "update")) {
+        static char line[700];
+        const char *a = strchr((char *)command, ' ');
+        bool go = update_cmd(a ? a + 1 : "", line, sizeof(line));
+        tn_puts(fd, line);
+        if (go) acorn_machine_switch();
     } else if (!strcasecmp(verb, "usb")) {
         static char line[600];
         const char *a = strchr((char *)command, ' ');

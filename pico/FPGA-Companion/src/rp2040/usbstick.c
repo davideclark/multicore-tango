@@ -17,11 +17,11 @@
 static FATFS *stick;             // taken from the heap when first needed
 
 // the menu mounts a stick when it comes, but in the rescue core there is no menu
-static FRESULT mounted(void) {
+int usbstick_mount(bool again) {
   FATFS *f;
   DWORD n;
   if(!mcu_hw_usb_msc_present()) return FR_NOT_READY;
-  FRESULT r = f_getfree("/usb", &n, &f);
+  FRESULT r = again ? FR_NOT_ENABLED : f_getfree("/usb", &n, &f);
   if(r == FR_NOT_ENABLED || r == FR_NO_FILESYSTEM) {
     if(!stick && !(stick = pvPortMalloc(sizeof(FATFS)))) return FR_NOT_ENOUGH_CORE;
     r = f_mount(stick, "/usb", 1);
@@ -59,6 +59,27 @@ static bool empty_area(uint32_t from, uint32_t to) {
   return (from >= 0x4f0000 && to <= 0x5d0000) || (from >= 0x740000 && to <= 0x780000);
 }
 
+const char *usbstick_put(void *file, uint32_t addr, uint32_t len, uint8_t *buf, uint32_t *crc, void (*progress)(uint32_t, uint32_t)) {
+  *crc = 0;
+  for(uint32_t at = 0; at < len; at += 0x10000) {
+    uint32_t block = 0, done = 0, got = 0;
+    if(rescue_erase(addr + at)) return "erasing the flash";
+    while(done < 0x10000 && at + done < len) {
+      UINT n = 0, want = len - at - done < BUF ? len - at - done : BUF;
+      if(f_read((FIL *)file, buf, want, &n) || n != want) return "reading the stick";
+      *crc = rescue_crc32(*crc, buf, n);
+      UINT pages = (n + 255) & ~255u;
+      memset(buf + n, 0xff, pages - n);                     // the rest of the last page stays erased
+      for(UINT i = 0; i < pages; i += 256) if(rescue_write(addr + at + done + i, buf + i)) return "writing the flash";
+      block = rescue_crc32(block, buf, pages);
+      done += pages;
+    }
+    if(rescue_crc(addr + at, done, &got) || got != block) return "comparing the flash";
+    if(progress) progress(at + 0x10000 < len ? at + 0x10000 : len, len);
+  }
+  return NULL;
+}
+
 static void write_file(uint32_t addr, const char *name, FIL *file, uint8_t *buf, char *out, int size) {
   char path[72];
   snprintf(path, sizeof(path), "/usb/%s", name);
@@ -67,42 +88,20 @@ static void write_file(uint32_t addr, const char *name, FIL *file, uint8_t *buf,
     snprintf(out, size, "ERROR: %s: %d\r\n", name, r);
     return;
   }
-  uint32_t total = f_size(file), at = 0, all = 0;
-  const char *wrong = NULL;
-  int code = 0;
+  uint32_t total = f_size(file), crc = 0;
   TickType_t t0 = xTaskGetTickCount();
-  if((addr & 0xffff) || !total || total > 0x800000 || !empty_area(addr, addr + total)) wrong = "not in an empty part";
-  while(!wrong && at < total) {
-    uint32_t block = 0, len = 0, got = 0;
-    if((code = rescue_erase(addr + at))) { wrong = "erase"; break; }
-    while(!wrong && len < 0x10000 && at + len < total) {
-      UINT n = 0, want = total - at - len < BUF ? total - at - len : BUF;
-      if((code = f_read(file, buf, BUF, &n)) || n != want) { wrong = "reading the stick"; break; }
-      all = rescue_crc32(all, buf, n);
-      memset(buf + n, 0xff, BUF - n);                       // the rest of the last page stays erased
-      UINT pages = (n + 255) & ~255u;
-      for(UINT i = 0; i < pages; i += 256)
-        if((code = rescue_write(addr + at + len + i, buf + i))) { wrong = "write"; break; }
-      block = rescue_crc32(block, buf, pages);
-      len += pages;
-    }
-    if(!wrong && ((code = rescue_crc(addr + at, len, &got)) || got != block)) wrong = "compare";
-    at += 0x10000;
-    char line[46];
-    snprintf(line, sizeof(line), "Writing: %lu of %lu KB   ", (unsigned long)((at < total ? at : total) / 1024), (unsigned long)(total / 1024));
-    rescue_text(14, 2, line);
-  }
+  const char *wrong = (addr & 0xffff) || !total || total > 0x800000 || !empty_area(addr, addr + total) ? "not an empty part"
+                                                                                          : usbstick_put(file, addr, total, buf, &crc, NULL);
   f_close(file);
-  rescue_text(14, 2, wrong ? "Not written.                  " : "Written and compared.         ");
-  uint32_t ms = (xTaskGetTickCount() - t0) * portTICK_PERIOD_MS;
-  if(wrong) snprintf(out, size, "ERROR: %s (%d) at %06lx\r\n", wrong, code, (unsigned long)(addr + at));
-  else snprintf(out, size, "OK %lu bytes at %06lx, crc %08lx, %lu ms\r\n", (unsigned long)total, (unsigned long)addr, (unsigned long)all, (unsigned long)ms);
+  if(wrong) snprintf(out, size, "ERROR: %s\r\n", wrong);
+  else snprintf(out, size, "OK %lu bytes at %06lx, crc %08lx, %lu ms\r\n", (unsigned long)total, (unsigned long)addr, (unsigned long)crc,
+                (unsigned long)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS));
 }
 
 void usbstick_cmd(const char *args, char *out, int size) {
   char what[8] = { 0 }, name[64] = { 0 };
   sscanf(args, "%7s %63[^\r\n]", what, name);
-  FRESULT r = mounted();
+  FRESULT r = usbstick_mount(false);
   uint16_t vid = 0, pid = 0;
   uint32_t sectors = mcu_hw_usb_msc_info(&vid, &pid);
   if(!sectors) {

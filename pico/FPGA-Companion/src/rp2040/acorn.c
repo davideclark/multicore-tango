@@ -59,7 +59,7 @@ typedef struct {
   uint8_t keys;       // acorn_keys.c's settings
   uint8_t cmos_ok;    // 1: cmos holds the Master's CMOS RAM as it was last
   uint8_t cmos[CMOS_BYTES];
-  uint8_t rescue;     // 1: stay in the rescue core at the next pass, once (0 in older records)
+  uint8_t rescue;     // stay in the rescue core: 1 once, 2 an update is wanted, 3 one is being written (0 in older records)
   uint32_t check;
 } record_t;
 
@@ -250,7 +250,12 @@ int acorn_present_cached(void) {
 // every step (a new core restarts the Pico) took about 3 s a step.
 static int hops;
 
-static bool set_rescue(int on) {
+int acorn_rescue_flag(void) {
+  int f = load().rescue;
+  return f <= 3 ? f : 0;
+}
+
+bool acorn_rescue_set(int on) {
   record_t r = load();
   r.rescue = (uint8_t)on;
   return save(r);
@@ -258,11 +263,12 @@ static bool set_rescue(int on) {
 
 void acorn_hop(void) {
   int want = load_machine(), first = -1;
-  bool rescue = load().rescue == 1;
+  int flag = acorn_rescue_flag();
+  bool rescue = flag > 0;
   for(hops = 0; hops < 2 * (MACHINES + 1); hops++) {
     int r = running_any();
     if(r == RESCUE && rescue) {
-      set_rescue(0);                             // once: the next power-on goes to the machines again
+      if(flag == 1) acorn_rescue_set(0);         // once: the next power-on goes to the machines again
       if(rescue_enter()) return;
       acorn_trace("the rescue core does not stay");
       rescue = false;
@@ -274,7 +280,7 @@ void acorn_hop(void) {
         return;
       }
       acorn_trace("no rescue core in the chain");
-      set_rescue(0);
+      if(flag < 3) acorn_rescue_set(0);
       rescue = false;
       if(want < 0 || r == want) return;
     }
@@ -555,7 +561,7 @@ static void leave_rescue(void) {
 // after the answer has gone out: the reset makes an Acorn compare the choice with itself
 void acorn_machine_switch(void) {
   int m = load_machine(), r = running_any();
-  bool rescue = load().rescue == 1;
+  bool rescue = acorn_rescue_flag() > 0;
   if(r < 0 || r >= 8 || (!rescue && r != RESCUE && (m < 0 || r == m))) return;
   vTaskDelay(pdMS_TO_TICKS(200));
   if(r == RESCUE) {
@@ -577,13 +583,17 @@ bool acorn_rescue_cmd(const char *arg, char *out, int size) {
   if(!strcasecmp(arg, "start")) {
     if(r == RESCUE) snprintf(out, size, "OK: already running\r\n");
     else if(r < 0 || r >= 8 || (r < 4 && !acorn_core())) snprintf(out, size, "ERROR: this core does not switch\r\n");
-    else if(!set_rescue(1)) snprintf(out, size, "ERROR: not saved\r\n");
+    else if(!acorn_rescue_set(1)) snprintf(out, size, "ERROR: not saved\r\n");
     else {
       snprintf(out, size, "OK: switching\r\n");
       return true;
     }
   } else if(!strcasecmp(arg, "end")) {
-    set_rescue(0);
+    if(update_busy()) {
+      snprintf(out, size, "ERROR: an update is being written\r\n");
+      return false;
+    }
+    acorn_rescue_set(0);
     snprintf(out, size, r == RESCUE ? "OK: switching\r\n" : "OK: not running\r\n");
     return r == RESCUE;
   } else {

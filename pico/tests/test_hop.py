@@ -5,7 +5,7 @@ s = open(os.path.join(HERE, "../FPGA-Companion/src/rp2040/acorn.c"), encoding="u
 def cut(a, b):
     i = s.index(a); return s[i:s.index(b, i)]
 names = cut("static const char *const names[", "\n")
-hop = cut("static bool set_rescue(", "static unsigned start_ms;")
+hop = cut("int acorn_rescue_flag(void)", "static unsigned start_ms;")
 leave = cut("static void leave(int r", "/* After a power-on")
 C = r'''
 #include <stdio.h>
@@ -58,6 +58,9 @@ int main(void) {
   t("a damaged Master, Beeb wanted", broken, 6, 0, 0, 0, 0, 0, 0);
   t("a damaged Master, Atom wanted: stuck there", broken, 6, 0, 3, 0, -1, 0, 0);
   t("original NanoMig, rescue wanted", mig, 1, 0, 3, 1, -1, 0, 1);
+  t("an update is being written: stay, keep the note", full, 6, 0, 2, 3, 5, 1, 3);
+  t("an update is wanted, asked on the Beeb", full, 6, 2, 0, 2, 5, 1, 2);
+  t("an update is wanted, no rescue core", old, 5, 0, 2, 2, 2, 0, 0);
   t("a test build", test, 1, 0, 3, 0, 8, 0, 0);
   printf(bad ? "%d FAILED\n" : "PASS\n", bad); return bad != 0;
 }

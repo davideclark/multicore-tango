@@ -24,6 +24,9 @@ int acorn_save_settings(void);
 // the telnet/Bluetooth command "machine [beeb|master|electron|atom|amiga]": the answer goes to out
 void acorn_machine_cmd(const char *arg, char *out, int size);
 
+// kept over a power-off: 0, 1 stay in the rescue core once, 2 an update is wanted, 3 one is being written
+int acorn_rescue_flag(void);
+bool acorn_rescue_set(int on);
 // "rescue start|end" (the rescue core); true: acorn_machine_switch() is to follow
 bool acorn_rescue_cmd(const char *arg, char *out, int size);
 // then, if another machine was chosen: start the hand-over

@@ -48,6 +48,7 @@ static void com_task(__attribute__((unused)) void *p ) {
       sdc_init();                     // finds no card; the commands that ask for it then say so
       at_wifi_init();
       acorn_trace("in the rescue core");
+      xTaskCreate(update_run, "update", 2048, NULL, 2, NULL);        // low: Bluetooth and USB go first
       for(;;) vTaskDelay(portMAX_DELAY);
     }
 #endif
