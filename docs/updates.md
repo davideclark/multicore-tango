@@ -1,6 +1,7 @@
 # Updates from a USB stick
 
-**Status 2026-12-23: tool and Pico side written and tested on the PC (`pico/tests/test_update.py`: bad files refused; power cut, stick out and faults at every step end in a complete update or an untouched flash); not on a board yet.** The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
+**Status 2026-12-23: works on Multicore-1.** Two updates installed from a stick, one of them with the stick pulled out while a core was being written; the flash was right each time. On the PC (`pico/tests/test_update.py`): bad files refused;
+power cut, stick out and faults at every step end in a complete update or an untouched flash. Not done on the board yet: a power cut while writing. The idea and the reasons are in acorn-tango's `docs/usb-stick-updates.md`; this is what is built, and it differs where noted.
 
 - One file, `*.tup`, in the top folder of a FAT32 stick; only one such file on the stick, so there is never a choice to get wrong.
 - `update` (Bluetooth or telnet) shows what is in it. `update start <release>` goes to the rescue core and installs it; the number must be the file's.
