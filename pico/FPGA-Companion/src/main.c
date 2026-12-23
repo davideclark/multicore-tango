@@ -20,6 +20,7 @@
 #ifdef ACORN_TANGO
 #include "acorn.h"
 #include "rescue.h"
+#include "picohalf.h"
 #endif
 
 const char *companion_version = "Companion v1.4.33";
@@ -191,6 +192,10 @@ void app_main( void )
 int main( void )
 #endif
 {
+#ifdef ACORN_TANGO
+  if(pico_half_fault() == 1) for(;;);                         // broken on purpose, for tests (picohalf.h)
+  if(pico_half_fault() == 2) *(volatile int *)0xf0000000 = 1;
+#endif
   mcu_hw_init();
   telnetd_init();
   

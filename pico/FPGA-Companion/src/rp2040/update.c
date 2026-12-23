@@ -12,6 +12,8 @@
 #include "../mcu_hw.h"
 #include "acorn.h"
 #include "rescue.h"
+#include "picohalf.h"
+#include "../bluetooth.h"
 
 #define HEAD   4096
 #define PARTS  12
@@ -22,9 +24,11 @@
 static const struct { const char *name; uint32_t at, room; } areas[] = {
   { "amiga", 0x090000, 0xe0000 }, { "beeb", 0x170000, 0xe0000 }, { "master", 0x250000, 0xe0000 }, { "electron", 0x330000, 0xe0000 },
   { "atom", 0x410000, 0xe0000 }, { "c64", 0x4f0000, 0xe0000 }, { "acorn-roms", 0x5d0000, 0x88000 }, { "c64-roms", 0x660000, 0x20000 },
-  { "kick31", 0x680000, 0x80000 }, { "kick13", 0x700000, 0x40000 }, { "kick204", 0x780000, 0x80000 }
+  { "kick31", 0x680000, 0x80000 }, { "kick13", 0x700000, 0x40000 }, { "kick204", 0x780000, 0x80000 },
+  { "pico", 0, PICO_HALF_ROOM }                                // the last: the Pico's own firmware, not in the Tang's flash
 };
 #define AREAS (int)(sizeof(areas) / sizeof(areas[0]))
+#define PICO (AREAS - 1)
 
 typedef struct {
   int release, count;
@@ -125,7 +129,64 @@ static void progress(uint32_t done, uint32_t len) {
 
 static bool same(const header_t *h, int i) {
   uint32_t crc;
+  if(h->part[i].area == PICO) return pico_half() >= 0 && !pico_half_trial(false) && pico_half_crc(false, h->part[i].len) == h->part[i].crc;
   return !rescue_crc(areas[h->part[i].area].at, h->part[i].len, &crc) && crc == h->part[i].crc;
+}
+
+static int pico_part(const header_t *h) {
+  for(int i = 0; i < h->count; i++) if(h->part[i].area == PICO) return i;
+  return -1;
+}
+
+/* The Pico's own firmware, before anything else: into the half that isn't running, then a restart into it. It confirms itself in trial();
+ * if it doesn't, this firmware is back, finds it there unconfirmed and doesn't try again until the next "update start". */
+static const char *install_pico(work_t *w, int i) {
+  int major = 0, minor = 0, was_major = 0, was_minor = 0;
+  uint32_t len = w->h.part[i].len;
+  if(pico_half() < 0) return "this Pico isn't prepared yet";
+  if(pico_half_trial(true) && pico_half_crc(true, len) == w->h.part[i].crc) return "new Pico firmware didn't start";
+  for(uint32_t at = 0; at < len; at += HEAD) {
+    UINT n = 0, want = len - at < HEAD ? len - at : HEAD;
+    if(f_lseek(&w->file, w->h.part[i].place + at) != FR_OK || f_read(&w->file, w->buf, want, &n) != FR_OK || n != want) return "reading the stick";
+    memset(w->buf + n, 0xff, HEAD - n);
+    if(!at) {
+      if(!pico_image_version(w->buf, &major, &minor)) return "not a firmware for this Pico";
+      pico_half_version(false, &was_major, &was_minor);
+      // only a higher number: for a lower one the chip erases the old firmware before it has confirmed the new one, and a power cut
+      // between the two would leave the Pico with none (found in test_update.py)
+      if(major < was_major || (major == was_major && minor <= was_minor)) return "Pico firmware isn't a newer one";
+    }
+    if(!pico_half_write(at, w->buf)) return "writing the Pico's flash";
+    if(!(at & 0xffff)) progress(at, len);
+  }
+  if(pico_half_crc(true, len) != w->h.part[i].crc) return "comparing the Pico's flash";
+  show(15, "Starting the new Pico firmware");
+  acorn_trace("starting Pico firmware %d.%d", major, minor);
+  vTaskDelay(pdMS_TO_TICKS(500));
+  pico_half_start();
+  vTaskDelay(pdMS_TO_TICKS(3000));
+  return "restarting the Pico";
+}
+
+/* This firmware is on trial. It works if it got here, its settings and Bluetooth work, and it finds itself on the stick. If not, the end of
+ * the chip's time limit brings the old one back; the restart below is only for the case that something switched the limit off. */
+static void trial(work_t *w) {
+  show(15, "Trying the new Pico firmware");
+  bool ok = w && pico_half_fault() != 3 && acorn_rescue_flag() >= 2;
+  for(int i = 0; ok && i < 60 && (!bluetooth_running() || !mcu_hw_usb_msc_present()); i++) vTaskDelay(pdMS_TO_TICKS(100));
+  if(ok) ok = bluetooth_running() && !open_file(w, true);
+  if(ok) {
+    int i = pico_part(&w->h);
+    f_close(&w->file);
+    ok = i >= 0 && pico_half_crc(false, w->h.part[i].len) == w->h.part[i].crc && pico_half_confirm(w->buf);
+  }
+  acorn_trace(ok ? "this Pico firmware is confirmed" : "this Pico firmware is not confirmed");
+  if(ok) {
+    acorn_rescue_set(3);                                     // from here on the update has to be finished
+    return;
+  }
+  vTaskDelay(pdMS_TO_TICKS(20000));
+  mcu_hw_reset();
 }
 
 // the whole update; NULL or what went wrong
@@ -156,6 +217,13 @@ static const char *install(work_t *w) {
     if(!wrong && crc != w->h.part[i].crc) wrong = "damaged: a part's checksum";
   }
 
+  int pico = pico_part(&w->h);
+  if(!wrong && pico >= 0 && !same(&w->h, pico)) {
+    part_name = "the Pico";
+    part_no = part_of = 1;
+    wrong = install_pico(w, pico);                           // comes back only if it went wrong
+  }
+
   bool todo[PARTS];
   part_of = part_no = 0;
   for(int i = 0; i < w->h.count; i++) part_of += todo[i] = !wrong && !same(&w->h, i);
@@ -182,6 +250,12 @@ static const char *install(work_t *w) {
 // in the rescue core. Without an update to do: only waits (the commands run elsewhere)
 void update_run(__attribute__((unused)) void *p) {
   char line[100];
+  if(pico_half_trial(false)) {
+    busy = true;
+    work_t *w = pvPortMalloc(sizeof(*w));
+    trial(w);
+    vPortFree(w);
+  }
   for(;;) {
     while(acorn_rescue_flag() < 2) vTaskDelay(pdMS_TO_TICKS(200));
     busy = true;
@@ -253,6 +327,8 @@ bool update_cmd(const char *args, char *out, int size) {
       int n = snprintf(out, size, "installed %d\r\nrelease %d\r\ntext %s\r\n", acorn_update_installed(), w->h.release, w->h.text);
       for(int i = 0; i < w->h.count && n < size - 60; i++) n += snprintf(out + n, size - n, "part %s %lu\r\n", areas[w->h.part[i].area].name, (unsigned long)w->h.part[i].len);
     } else if(release != w->h.release) snprintf(out, size, "ERROR: the stick has release %d\r\n", w->h.release);
+    // a Pico firmware that didn't start last time is tried afresh
+    else if(pico_half_trial(true) && !pico_half_forget()) snprintf(out, size, "ERROR: the Pico's flash\r\n");
     else if(!acorn_rescue_set(acorn_rescue_flag() == 3 ? 3 : 2)) snprintf(out, size, "ERROR: not saved\r\n");
     else {
       snprintf(out, size, "OK: installing release %d\r\n", release);

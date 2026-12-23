@@ -34,6 +34,7 @@
 #ifdef ACORN_TANGO
 #include "acorn.h"
 #include "rescue.h"
+#include "picohalf.h"
 #endif
 #if (defined(PICO_RP2040) || defined(PICO_RP2350)) && defined(ENABLE_WIFI)
 #include "wifi_ctl.h"
@@ -404,6 +405,10 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
         snprintf(line, sizeof(line), "firmware: %s (built %s)\r\n",
                  FW_GIT_VERSION, FW_BUILD_TIME);
         tn_puts(fd, line);
+#ifdef ACORN_TANGO
+        pico_half_report(line, sizeof(line));
+        tn_puts(fd, line);
+#endif
         if (cfg && cfg->name) {
             snprintf(line, sizeof(line), "core: %s (config version %d)\r\n",
                      cfg->name, cfg->version);

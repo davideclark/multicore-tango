@@ -4,6 +4,8 @@
 void bluetooth_init(void);  // set up and power on, returns
 void bluetooth_run(void);   // runs the btstack loop, never returns
 void bluetooth_scan(void);
+#include <stdbool.h>
+bool bluetooth_running(void);   // the radio is up
 
 #include <stdbool.h>
 #include <stdint.h>

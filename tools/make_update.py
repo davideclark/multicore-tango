@@ -3,9 +3,11 @@
   python tools/make_update.py make <flash image> <release> "<text>" <part>[,<part>...]     -> fpga/out/updates/multicore-<release>.tup
   python tools/make_update.py check <file.tup> [flash image]                              with an image: are its parts the same?
 
+A part pico=<firmware.uf2> is the Pico's own firmware (tools/build_pico.py), installed first (docs/pico-updates.md).
 Parts: amiga beeb master electron atom c64; and, with copyrighted ROMs in them, so the file is then named ...-private.tup and must only go
 to people who may have them: acorn-roms c64-roms kick31 kick13 kick204. The image is one of tools/make_image.py's."""
 import os
+import struct
 import sys
 import zlib
 
@@ -17,7 +19,7 @@ HEAD, LAYOUT, BOARD, CORE = 4096, 1, "tangnano20k-dualdb9", 907418
 # the same table as in the Pico's update.c
 AREAS = {"amiga": (0x090000, 0xE0000), "beeb": (0x170000, 0xE0000), "master": (0x250000, 0xE0000), "electron": (0x330000, 0xE0000), "atom": (0x410000, 0xE0000),
          "c64": (0x4F0000, 0xE0000), "acorn-roms": (0x5D0000, 0x88000), "c64-roms": (0x660000, 0x20000), "kick31": (0x680000, 0x80000),
-         "kick13": (0x700000, 0x40000), "kick204": (0x780000, 0x80000)}
+         "kick13": (0x700000, 0x40000), "kick204": (0x780000, 0x80000), "pico": (0, 0x1F0000)}
 CORES = {"amiga": 0x170000, "beeb": 0x250000, "master": 0x330000, "electron": 0x410000, "atom": 0, "c64": None}     # and where each hands over to
 
 
@@ -55,6 +57,20 @@ def cut(image, name):
     return data
 
 
+def pico_firmware(uf2):
+    with open(uf2, "rb") as f:
+        u = f.read()
+    d = bytearray()
+    for i in range(0, len(u), 512):
+        at, n = struct.unpack_from("<II", u, i + 12)
+        if at != 0x10000000 + len(d):
+            sys.exit(f"{uf2}: not a firmware in one piece")
+        d += u[i + 32:i + 32 + n]
+    if b"\x42\x01\x21\x10\x48\x02" not in d[:1024]:
+        sys.exit(f"{uf2}: no version in it (needs multi14 or newer)")
+    return bytes(d)
+
+
 def check(blob):
     """returns (release, text, {name: data}) or exits"""
     head = blob[:HEAD].decode("ascii")
@@ -81,10 +97,14 @@ def main():
         with open(a[1], "rb") as f:
             image = f.read()
         names = a[4].split(",")
+        uf2 = [n[5:] for n in names if n.startswith("pico=")]
+        names = [n.split("=")[0] for n in names]
+        if ("pico" in names) != (len(uf2) == 1):
+            sys.exit("the Pico's part is pico=<firmware.uf2>")
         if len(image) != 0x800000 or not set(names) <= set(AREAS) or len(set(names)) != len(names):
             sys.exit(__doc__)
-        blob = make(int(a[2]), a[3], {n: cut(image, n) for n in names})
-        private = not set(names) <= set(CORES)
+        blob = make(int(a[2]), a[3], {n: pico_firmware(uf2[0]) if n == "pico" else cut(image, n) for n in names})
+        private = not set(names) <= {*CORES, "pico"}
         to = os.path.join(ROOT, "fpga", "out", "updates", f"multicore-{int(a[2])}{'-private' if private else ''}.tup")
         if os.path.exists(to):
             sys.exit(f"{to} exists: use the next release number")
@@ -102,7 +122,7 @@ def main():
     image = open(a[2], "rb").read() if len(a) == 3 else None
     for name, data in parts.items():
         at = AREAS[name][0]
-        print(f"  {name:10} {len(data):7} bytes" + ("" if image is None else ", same as the image" if image[at:at + len(data)] == data else ", DIFFERENT from the image"))
+        print(f"  {name:10} {len(data):7} bytes" + ("" if image is None or name == "pico" else ", same as the image" if image[at:at + len(data)] == data else ", DIFFERENT from the image"))
 
 
 if __name__ == "__main__":

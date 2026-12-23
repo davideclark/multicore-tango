@@ -159,6 +159,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--board", choices=BOARDS, required=True)
     ap.add_argument("--name", required=True, help="suffix for the UF2, e.g. multi1")
+    ap.add_argument("--minor", type=int, help="image version 1.<minor> instead of the number of commits, for tests")
+    ap.add_argument("--fault", type=int, choices=(1, 2, 3), help="broken on purpose, for tests: 1 hangs at once, 2 crashes, 3 never confirms itself")
     a = ap.parse_args()
     b = BOARDS[a.board]
     ensure_sdk()
@@ -196,7 +198,14 @@ def main():
     subprocess.run([objcopy, "-Obinary", elf, binf], check=True)
     if a.board.startswith("pico2"):
         count = subprocess.run(["git", "-C", ROOT, "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=True).stdout
-        print("image version %d.%d" % set_version(binf, int(count)))
+        print("image version %d.%d" % set_version(binf, a.minor or int(count)))
+        if a.fault:
+            with open(binf, "rb") as f:
+                d = f.read()
+            assert d.count(b"PICO-TEST-FAULT:0") == 1
+            with open(binf, "wb") as f:
+                f.write(d.replace(b"PICO-TEST-FAULT:0", b"PICO-TEST-FAULT:%d" % a.fault))
+            print("BROKEN ON PURPOSE:", a.fault)
     out = os.path.join(ROOT, "firmware", f"multicore_{b['tag']}+{a.name}.uf2")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     cmd = [sys.executable, os.path.join(ROOT, "tools", "bin2uf2.py"), binf, out]

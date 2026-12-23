@@ -30,6 +30,11 @@ The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into
 
 A new firmware must work with older cores and every rescue core; the flash commands may be added to, never changed.
 
+**Only a higher image version is accepted.** For a lower one the chip erases the old firmware before the new one is confirmed for good, and a power cut between the two would leave none (found by `pico/tests/test_update.py`, which assumes this
+order of the chip's ROM; not looked up). To go back to older code: build it again, `--minor <higher number>`. The number is the count of commits otherwise.
+
+Code: `rp2040/picohalf.c` (the halves), `update.c` (`install_pico`, `trial`). `version` shows both halves. Broken on purpose for tests: `tools/build_pico.py --fault 1|2|3`. In an update file: part `pico=<firmware.uf2>` of `tools/make_update.py`.
+
 ## Steps, each tried on Multicore-1 before the next
 1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
 2. **Back up the Pico's whole flash** (4 MB, by picotool in BOOTSEL mode; git-ignored, it holds the pairing keys), and compare a second read.

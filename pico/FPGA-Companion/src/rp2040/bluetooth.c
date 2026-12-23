@@ -820,6 +820,8 @@ void bluetooth_init(void) {
   hci_power_control(HCI_POWER_ON);
 }
 
+bool bluetooth_running(void) { return hci_get_state() == HCI_STATE_WORKING; }
+
 void bluetooth_run(void) {
   bt_debugf("entering main loop");
   
