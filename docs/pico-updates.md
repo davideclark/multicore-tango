@@ -1,6 +1,9 @@
 # The Pico's own firmware from the USB stick (plan)
 
-**Status 2026-12-23: plan approved (user); step 1 done:** `multi14` (image version 1.726) runs on Multicore-1, settings kept and saved, and the stick recovered from losses in the middle of a read (100, 70, 200 packets; file right each time). Steps 2 and 3 done the same day: whole flash backed up (`backups/pico-602A305D641C5D8D-2026-12-23-214525.bin`, md5 976e7fe2..., read twice; undo: `python tools/pico_split.py restore <it>`), table and `multi14` in half A written and the whole flash compared. It starts from half A; settings kept and saved (all five machines went round), stick and WiFi work. Not checked: into which half a UF2 copied in BOOTSEL mode goes; until then use `pico_split.py`. Made with `tools/pico_split.py`, `tools/pico_partitions.json`, official picotool 2.3.1 in `toolchain/` (the one built with the SDK crashes and has no USB). Rule: the only working copy is never replaced before the new one has proved itself. BOOTSEL and a PC stay the last way out.
+**Status 2026-12-23: DONE, all six steps, on Multicore-1.** An update file can hold the Pico's firmware and the machines; a firmware that doesn't work is replaced by the old one by itself. Not tried on the board: a power cut during the trial itself (simulated only), and at what point
+of the update the user's power cut fell isn't known. Open: the one-time set-up of another board (`tools/pico_split.py` accepts only Multicore-1's Pico so far). How it went:
+
+Step 1: `multi14` (image version 1.726) runs on Multicore-1, settings kept and saved, and the stick recovered from losses in the middle of a read (100, 70, 200 packets; file right each time). Steps 2 and 3 done the same day: whole flash backed up (`backups/pico-602A305D641C5D8D-2026-12-23-214525.bin`, md5 976e7fe2..., read twice; undo: `python tools/pico_split.py restore <it>`), table and `multi14` in half A written and the whole flash compared. It starts from half A; settings kept and saved (all five machines went round), stick and WiFi work. Not checked: into which half a UF2 copied in BOOTSEL mode goes; until then use `pico_split.py`. Made with `tools/pico_split.py`, `tools/pico_partitions.json`, official picotool 2.3.1 in `toolchain/` (the one built with the SDK crashes and has no USB). Rule: the only working copy is never replaced before the new one has proved itself. BOOTSEL and a PC stay the last way out.
 **Step 4, and step 5's three bad firmwares, on Multicore-1 the same day:** a firmware that hangs, one that crashes and one that never confirms itself were each started on trial from half B, and `multi17` in half A came back by itself (20-35 s after the trial began);
 nothing else changed. Then `multi18` (`2918ef3`, image 1.732) installed itself from the stick into half B: confirmed, "installed 18", back on the Amiga after about 40 s; from half B all five machines, WiFi, stick and pads answer. Then a power-on from cold with half B in use (fine), and update 19 (the same code,
 image 1.733) back into half A with the power switched off by the user during the update: it finished by itself. Update 20 (Pico + another Beeb build) installed both in one go, the Tang's flash compared. Update 21
@@ -30,8 +33,8 @@ The Pico 2 W's chip has this in its start-up ROM: a table divides the flash into
 
 ## An update with Pico firmware in it
 1. Rescue core, whole file checked, as now. The Pico part comes first, then cores and ROMs.
-2. Write the other half, 4 KB at a time, compare it, note "trial of release N", restart into it.
-3. The new firmware confirms itself only when: the rescue core answers, the settings are readable, Bluetooth runs, and it has found the stick and read the update file on it.
+2. Erase the other half and restart (USB devices are asleep then), write it page by page, compare it, restart into it on trial.
+3. The new firmware confirms itself only when: the rescue core runs and the note of the update is in the settings, Bluetooth runs, and it has found the stick and its own checksum in the update file. Then one more restart.
 4. It goes on with the cores. If the old firmware comes back and finds the note, it says on the screen that the new one didn't start and that nothing else was changed, and doesn't try again by itself.
 
 A new firmware must work with older cores and every rescue core; the flash commands may be added to, never changed.
@@ -49,7 +52,7 @@ a restart follows it. Saving a setting erases every 16th time (`acorn.c`): `upda
 
 The settings area is tidied at the start (`acorn_store_tidy()`, since `multi18`), so that saves don't erase later: with `multi17` the whole hub slept after a test because the 16th save had erased; even swapping the stick wasn't noticed until the Pico restarted.
 
-## Steps, each tried on Multicore-1 before the next
+## The steps as planned (all done)
 1. Firmware that reads settings and pairings through the unshifted window, with a version number. Today's layout, nothing else changes. With it: `usb fault 100 5000`.
 2. **Back up the Pico's whole flash** (4 MB, by picotool in BOOTSEL mode; git-ignored, it holds the pairing keys), and compare a second read.
 3. The table and the firmware in half A, once by PC. Check: settings and pairings still there, all machines, WiFi, stick, pad. Undo: write the backup.

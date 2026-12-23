@@ -9,6 +9,7 @@ power cut, stick out and faults at every step end in a complete update or an unt
 - `update` (Bluetooth or telnet) shows `installed <number>` (0: not known; a flash written by the loader is not noted) and what is on the stick. Release numbers go from 1 to 63. `update start <release>` goes to the rescue core and installs it; the number must be the file's.
 - In the rescue core, before anything is erased: the whole file is read and every part's checksum compared; board, layout, names and addresses are checked against the table in the firmware.
 - Then only the parts that differ from the flash are written, 64 KB at a time, each compared after writing. At the end all parts are compared once more.
+- **The Pico's own firmware** can be in the file too (part `pico`, made with `pico=<firmware.uf2>`), understood by `multi17` and newer; it is installed first, on trial (`docs/pico-updates.md`). It must have a higher image version than the one running, or the whole update is refused. Update 21 is such a file, with all five machines.
 - **Interrupted** (power, stick pulled out): the Pico only keeps "an update is being written". The next start stops in the rescue core, which compares the parts again and writes the rest. It needs the stick.
 - A file that is refused before the first erase changes nothing, and the next power-on goes to the machines.
 - The rescue core itself is never in an update; it would refuse.
