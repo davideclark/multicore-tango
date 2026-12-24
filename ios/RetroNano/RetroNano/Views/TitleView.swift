@@ -563,7 +563,11 @@ struct TitleView: View {
         running = name
         lastAction = name
         lastLog = nil
+        // awake to the end: a phone that sleeps cuts the start commands off half-way
+        let awake = UUID()
+        KeepAwake.finishing(awake, true)
         let log = await body()
+        KeepAwake.finishing(awake, false)
         lastLog = log
         await drives.refresh(on: shell)
         running = nil
