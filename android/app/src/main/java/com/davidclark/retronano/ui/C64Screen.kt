@@ -149,6 +149,8 @@ class C64Jobs(private val app: RetroNanoApp, private val session: SystemSession)
         withContext(Dispatchers.IO) { e.remove(g.files) }
     }
 
+    fun original(g: C64Game) = edit("Original picture") { e, _ -> withContext(Dispatchers.IO) { e.original(g.title) } }
+
     fun picture(g: C64Game, load: (() -> android.graphics.Bitmap)?) = edit(if (load == null) "Remove the picture" else "Change the picture") { e, _ ->
         withContext(Dispatchers.IO) { e.picture(g.title, load?.let { C64Library.webp(it()) }) }
     }
@@ -262,6 +264,7 @@ fun C64TitleScreen(app: RetroNanoApp, systemId: String, key: String, onBack: () 
                 AmigaButton(if (g.picture == null) "Add picture" else "Change picture",
                     { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, compact = true, enabled = on)
                 if (g.picture != null) AmigaButton("Remove picture", { jobs.picture(g, null) }, compact = true, enabled = on)
+                if (g.original != null) AmigaButton("Original picture", { jobs.original(g) }, compact = true, enabled = on)
                 AmigaButton("Remove game", { jobs.remove(g) {} }, compact = true, enabled = on)
             }
             Caption("A removed game is kept on the card, in ${C64Games.REMOVED}.")

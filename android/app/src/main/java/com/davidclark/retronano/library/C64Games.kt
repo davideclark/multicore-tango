@@ -7,7 +7,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /** One game: the files in the card's C64 folder with one name, its quickest form first (docs/card-format-c64.md). */
-data class C64Game(val title: String, val files: List<String>, val picture: String?) {
+data class C64Game(val title: String, val files: List<String>, val picture: String?, val original: String? = null) {
     val key get() = C64Games.key(title)
 }
 
@@ -17,6 +17,8 @@ class C64Problem(message: String) : IllegalStateException(message)
 object C64Games {
     const val FOLDER = "C64"
     const val PICTURES = "Launcher/c64/pictures"
+    /** The first picture of each game that was changed since. */
+    const val ORIGINALS = "Launcher/c64/originals"
     const val REMOVED = "Launcher/c64/removed"
     const val PART = "adding.tmp"                       // not a game's ending, so no list shows it
     const val MOST_IN = 64 shl 20                       // a download
@@ -34,13 +36,14 @@ object C64Games {
     fun ext(name: String) = name.substringAfterLast('.', "").lowercase().takeIf { it in KINDS } ?: ""
     fun kind(file: String) = KINDS[ext(file)] ?: "?"
 
-    fun games(names: List<String>, pictures: List<String>): List<C64Game> {
+    fun games(names: List<String>, pictures: List<String>, originals: List<String> = emptyList()): List<C64Game> {
         val pics = onCard(pictures)
+        val firsts = onCard(originals)
         return names.filter { ext(it).isNotEmpty() && it.contains('.') && it.substringBeforeLast('.').isNotEmpty() }
             .groupBy { it.substringBeforeLast('.').lowercase() }.values.map { files ->
                 val f = files.sortedWith(compareBy({ ORDER.indexOf(ext(it)) }, { it }))
                 val title = f[0].substringBeforeLast('.')
-                C64Game(title, f, pics[key(title)])
+                C64Game(title, f, pics[key(title)], firsts[key(title)])
             }.sortedBy { it.title.lowercase() }
     }
 
@@ -220,9 +223,30 @@ class C64Editor(private val card: CardFiles, private val say: (String) -> Unit) 
             card.mkdirs(C64Games.PICTURES)
             place(C64Games.PICTURES, name, data)
         }
-        val mine = C64Games.key(title)
-        for (n in there) if (n != name && n in ofKey(mine, there)) card.delete("${C64Games.PICTURES}/$n")
+        clear(title, there, name, keepFirst = true)
         return name
+    }
+
+    /** Back to the first picture, which the card kept. */
+    fun original(title: String) {
+        val there = card.list(C64Games.PICTURES).keys
+        val first = C64Games.onCard(card.list(C64Games.ORIGINALS).keys.toList())[C64Games.key(title)]
+            ?: throw C64Problem("this game's original picture isn't on the card")
+        say("Putting the original picture back")
+        if (first in there) card.delete("${C64Games.ORIGINALS}/$first")         // it is the present one already
+        else if (!card.rename("${C64Games.ORIGINALS}/$first", "${C64Games.PICTURES}/$first")) throw C64Problem("the card didn't move the original picture")
+        clear(title, there, first, keepFirst = false)
+    }
+
+    /** The game's other pictures go; the first one it ever had stays among the originals. */
+    private fun clear(title: String, there: Set<String>, but: String?, keepFirst: Boolean) {
+        val mine = C64Games.key(title)
+        val old = ofKey(mine, there).filter { it != but }.sorted().toMutableList()
+        if (keepFirst && old.isNotEmpty() && ofKey(mine, card.list(C64Games.ORIGINALS).keys).isEmpty()) {
+            card.mkdirs(C64Games.ORIGINALS)
+            if (card.rename("${C64Games.PICTURES}/${old.last()}", "${C64Games.ORIGINALS}/${old.last()}")) old.removeAt(old.lastIndex)
+        }
+        for (n in old) card.delete("${C64Games.PICTURES}/$n")
     }
     private fun ofKey(key: String, names: Set<String>) = names.filter { C64Games.onCard(listOf(it)).containsKey(key) }
 }

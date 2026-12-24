@@ -21,6 +21,7 @@ class C64Library(private val root: File) {
     private val pictures = File(root, "pictures")
     private var names = read(namesFile)
     private var picNames = read(picsFile)
+    private var firstNames = emptyList<String>()            // (read again with every look at the card)
     var games by mutableStateOf(C64Games.games(names, picNames))
         private set
     var error by mutableStateOf<String?>(null)
@@ -55,10 +56,10 @@ class C64Library(private val root: File) {
                     val p = c.list(C64Games.PICTURES).keys.toList()
                     if (n != names) write(namesFile, n.joinToString("\n").toByteArray())
                     if (p != picNames) write(picsFile, p.joinToString("\n").toByteArray())
-                    n to p
+                    Triple(n, p, c.list(C64Games.ORIGINALS).keys.toList())
                 }
-                names = got.first; picNames = got.second
-                games = C64Games.games(names, picNames)
+                names = got.first; picNames = got.second; firstNames = got.third
+                games = C64Games.games(names, picNames, firstNames)
                 looked = true; error = null
                 val want = games.mapNotNull { it.picture }.filter { !File(pictures, it).isFile }
                 want.forEachIndexed { i, name ->

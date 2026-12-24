@@ -76,7 +76,7 @@ Open questions for step 1:
 4. The same for the C64: its data on the card, then its pages in the app.
 5. Later: iPhone (MacBook), capacitive screen, 10" screen.
 
-## The new Android app (`android/`, version 0.3, 2026-12-24)
+## The new Android app (`android/`, version 0.4, 2026-12-24)
 
 - Its own app beside the old one: id `com.davidclark.multicore`, name Multicore; the Kotlin package is still `com.davidclark.retronano`. The icon is still the old app's.
 - **First page** (`ui/MachineScreen.kt`): what runs, Amiga, Acorn, C64 (only starts it so far), and the update button. The Amiga's pages are the old app's; Play changes to the Amiga first, and other
@@ -85,7 +85,7 @@ Open questions for step 1:
   `play/AcornPlay.kt` (starting by typing, from the record and `system.json`), `library/AcornChanges.kt` (changes wait on the phone until the card has them; the rules of `launcher/acorn/cardlist.py`).
 - **Since 0.2:** pictures (add, change, remove, back to the original) and Add disk (.ssd, .dsd; finishing one that was cut off), straight on the card without the PC: `library/AcornDisk.kt` (the rules of `adddisk.py`, `mmb.py`, `records.py`,
   `instructions.py`), `library/AcornEditor.kt`. `tools/make_disk_cases.py` + `AcornDiskTest`: 207 real disks give the same records and instructions as the web launcher. Both tried on the board (user, 2026-12-24).
-- **Since 0.3: the C64's pages** (`library/C64Games.kt`, `C64Library.kt`, `ui/C64Screen.kt`): games with pictures, Play (each form), Add game (also from a zip), Remove (moved to a folder on the card), pictures, restart. The pictures are on the card since then
+- **Since 0.3: the C64's pages** (`library/C64Games.kt`, `C64Library.kt`, `ui/C64Screen.kt`): games with pictures, Play (each form), Add game (also from a zip), Remove (moved to a folder on the card), pictures (0.4: back to the original too), restart. Honey Bee and the controller work from the app (user). The pictures are on the card since then
   (`docs/card-format-c64.md`), for the web launcher too. `C64Test` compares the rules with the web launcher's (`tools/make_c64_cases.py`). Adding and removing on the board: to be tried.
 - **Not in it yet:** Test joystick; an own icon.
 - The private Acorn logo comes from git-ignored `launcher/data/android-res`; without it the public one is used.

@@ -33,7 +33,7 @@ from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
-C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "eject 0", "drives", "ls /C64", "ls /Launcher/c64/pictures", "key ")      # what may reach a running C64
+C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "eject 0", "drives", "ls /C64", "ls /Launcher/c64/", "key ")      # what may reach a running C64
 C64_CARD = {"Both.d64": b"b", "Both.crt": b"c", "Other.D64": b"o", "Tool.prg": b"t", "notes.txt": b"n"}
 SAFE = ("machine", "name", "version", "quiet", "wifi status", "update")
 
@@ -45,7 +45,7 @@ class FakePico(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), Session)
         self.machine, self.host, self.away, self.log, self.bad, self.socks = "atom", "multicore-1", 0, [], [], set()
         self.dead, self.links, self.stick = False, [], True
-        self.c64, self.pics = dict(C64_CARD), {}
+        self.c64, self.pics, self.originals = dict(C64_CARD), {}, {}
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def restart(self, machine):
@@ -72,6 +72,8 @@ class FakePico(socketserver.ThreadingTCPServer):
             return "".join(n + "\r\n" for n in self.c64) + f"sub/\r\nOK {len(self.c64) + 1}", None
         if line == "ls /Launcher/c64/pictures":
             return "".join(n + "\r\n" for n in self.pics) + f"OK {len(self.pics)}", None
+        if line == "ls /Launcher/c64/originals":
+            return "".join(n + "\r\n" for n in self.originals) + f"OK {len(self.originals)}", None
         if line == "drives":
             return "0: C64/Other.D64\r\n1: -\r\nOK", None
         if line == "machine":
@@ -159,7 +161,7 @@ class CardFtp:
 
     def at(self, path):
         folder, _, name = path.rpartition("/")
-        return {"C64": self.fake.c64, "Launcher/c64/pictures": self.fake.pics}[folder], name
+        return {"C64": self.fake.c64, "Launcher/c64/pictures": self.fake.pics, "Launcher/c64/originals": self.fake.originals}[folder], name
 
     def storbinary(self, cmd, src):
         data = src.read()
@@ -530,7 +532,7 @@ class Tests(unittest.TestCase):
         CardFtp.drop = CardFtp.flip = 0
         self.addCleanup(self.fake.__setattr__, "c64", dict(C64_CARD))
         side = launcher.c64.Handler.launcher
-        for p in (mock.patch.object(side.card, "connect", self.c64_connect), mock.patch.object(side.pic_card, "connect", self.c64_connect), mock.patch.object(addgame, "WAIT_S", 0)):
+        for p in (mock.patch.object(side.card, "connect", self.c64_connect), mock.patch.object(side.pic_card, "connect", self.c64_connect), mock.patch.object(side.first_card, "connect", self.c64_connect), mock.patch.object(addgame, "WAIT_S", 0)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -634,6 +636,16 @@ class Tests(unittest.TestCase):
         self.assertEqual([(n[:5], n[-5:]) for n in self.fake.pics], [("tool.", ".webp")])      # the picture before it is gone
         shutil.rmtree(os.path.join(paths.C64_DATA, "card-pictures"))                        # from the card again
         self.assertEqual(self.get("/c64/api/picture?title=Tool", raw=True), before)
+        def view():
+            return next(g for g in self.get("/c64/api/games")["games"] if g["title"] == "Tool")
+        first, now = list(self.fake.originals), list(self.fake.pics)
+        self.assertTrue(len(first) == len(now) == 1 and first != now and view()["original"])
+        self.assertTrue(send("Tool", picture((50, 50))))                                    # a third one: the first stays
+        self.assertEqual(list(self.fake.originals), first)
+        self.assertTrue(self.post("/c64/api/picture/original", title="Tool")["ok"])
+        self.assertEqual((list(self.fake.pics), self.fake.originals, view()["original"]), (first, {}, False))
+        self.assertFalse(self.post("/c64/api/picture/original", title="Tool")["ok"])
+        self.assertTrue(send("Tool", data))
         self.fake.pics["other.00000001.webp"] = before      # by another launcher
         self.assertEqual(games()["Other"], "00000001")
         self.be("atom")                                     # the picture it has stays; nothing goes to the card
@@ -644,6 +656,8 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.post("/c64/api/picture/remove", title="Tool")["ok"])
         self.assertEqual(games()["Tool"], "")
         self.assertEqual(list(self.fake.pics), ["other.00000001.webp"])
+        self.assertTrue(self.post("/c64/api/picture/original", title="Tool")["ok"])        # also after Remove
+        self.assertEqual(sorted(self.fake.pics), ["other.00000001.webp"] + first)
         self.fake.pics.clear()
 
     def test_c64_remove(self):

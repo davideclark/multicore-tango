@@ -42,7 +42,8 @@ class Launcher:
         self.found, self.turn, self.finding = [], 0, threading.Lock()       # the last download looked at, and its number
         self.card = addgame.Card(self.ftp, FOLDER)
         self.pics, self.pics_path, self.fetching = {}, os.path.join(paths.C64_DATA, "pictures.json"), threading.Lock()
-        self.pic_card = addgame.Card(self.ftp, gamepics.FOLDER)
+        self.pic_card, self.first_card = (addgame.Card(self.ftp, f) for f in (gamepics.FOLDER, gamepics.ORIGINALS))
+        self.originals = {}
         if os.path.exists(self.pics_path):
             with open(self.pics_path, encoding="utf-8") as f:
                 self.pics = gamepics.on_card(json.load(f))
@@ -78,6 +79,7 @@ class Launcher:
 
     def read_pictures(self):
         pics = gamepics.on_card(self.folder(gamepics.FOLDER))
+        self.originals = gamepics.on_card(self.folder(gamepics.ORIGINALS))
         if pics != self.pics:
             self.remember(self.pics_path, sorted(pics.values()))
             self.pics = pics
@@ -100,8 +102,8 @@ class Launcher:
             gamepics.keep(name, data)
             return data
 
-    def set_picture(self, title, data):
-        """data: the file sent; None takes the picture away."""
+    def set_picture(self, title, data=None, original=False):
+        """data: the file sent; None takes the picture away; original: back to the first one."""
         name, data = gamepics.convert(title, data) if data else (None, None)
         if not self.pico.job.acquire(blocking=False):
             raise addgame.Problem("the board is still busy with the last request")
@@ -109,16 +111,29 @@ class Launcher:
             m = self.pico.running()
             if m not in CARD_OK:
                 raise addgame.Problem(f"the {board.MACHINES[m]} is running: change to the Commodore 64 or the Amiga first")
-            there = self.folder(gamepics.FOLDER)
+            there, key = self.folder(gamepics.FOLDER), gamepics.key(title)
+            first = gamepics.on_card(self.folder(gamepics.ORIGINALS)).get(key)
+            if original:
+                if not first:
+                    raise addgame.Problem("this game's original picture isn't on the card")
+                name = first
+                if not self.first_card.move(first, gamepics.FOLDER):
+                    if first not in there:
+                        raise addgame.Problem("the card didn't move the original picture")
+                    self.first_card.delete(first)       # it is the present one already
+                there.append(first)
             if name and name not in there:
                 self.pic_card.make()
                 self.pic_card.add(name, data)
-            if name:
+            if data:
                 gamepics.keep(name, data)
-            for n in there:
-                found = gamepics.CARD_NAME.fullmatch(n)
-                if found and found[1] == gamepics.key(title) and n != name:
-                    self.pic_card.delete(n)
+            old = sorted(n for n in there if n != name and key in gamepics.on_card([n]))
+            if old and not first and not original:      # the first picture stays, to go back to
+                self.first_card.make()
+                if self.pic_card.move(old[-1], gamepics.ORIGINALS):
+                    old.pop()
+            for n in old:
+                self.pic_card.delete(n)
             self.read_pictures()
         finally:
             self.pico.job.release()
@@ -134,7 +149,7 @@ class Launcher:
                     self.read_card()
             except (OSError, RuntimeError) as e:
                 got["error"] = str(e)
-        return {**got, "games": [{**g, "picture": self.pics.get(gamepics.key(g["title"]), "")[-13:-5]} for g in games(self.names)]}
+        return {**got, "games": [{**g, "picture": self.pics.get(gamepics.key(g["title"]), "")[-13:-5], "original": gamepics.key(g["title"]) in self.originals} for g in games(self.names)]}
 
     # ---- jobs, one at a time with the other sides' too
     def job(self, work):
@@ -321,6 +336,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.launcher.add(b["turn"], b["files"]))
             if self.path == "/api/picture/remove":
                 self.launcher.set_picture(self._title(b["title"]), None)
+                return self._send(200, {"ok": True, "log": []})
+            if self.path == "/api/picture/original":
+                self.launcher.set_picture(self._title(b["title"]), original=True)
                 return self._send(200, {"ok": True, "log": []})
             if self.path == "/api/remove":
                 files = [f["file"] for g in games(self.launcher.names) for f in g["files"] if g["title"] == b["title"]]

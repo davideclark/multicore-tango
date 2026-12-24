@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 from .. import paths
 
 FOLDER = "Launcher/c64/pictures"
+ORIGINALS = "Launcher/c64/originals"          # the first picture of each game that was changed since
 CARD_NAME = re.compile(r"(.+)\.([0-9a-f]{8})\.webp")
 MOST_IN = 30 << 20
 MOST_PIXELS = 60_000_000

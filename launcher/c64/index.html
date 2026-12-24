@@ -42,7 +42,7 @@
 <main id="main"><div class="empty">Asking the board…</div></main>
 <footer><i id="dot"></i><span id="status" role="status"></span><button class="btn" id="restart" title="Back to the blue start screen, without a cartridge">Restart C64</button></footer>
 <dialog id="dlg"><h2 id="what"></h2><div id="form" hidden></div><pre id="log"></pre><button class="btn primary" id="send" hidden>Add to the card</button> <button class="btn" id="close" hidden>Close</button></dialog>
-<dialog id="pic"><h2 id="picwhat"></h2><img id="show" alt="" hidden><p id="pictext" role="status"></p><button class="btn primary" id="picfile">Choose a file</button> <button class="btn remove" id="picgone" hidden>Remove picture</button> <button class="btn" id="picclose">Close</button><input type="file" id="picpick" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden></dialog>
+<dialog id="pic"><h2 id="picwhat"></h2><img id="show" alt="" hidden><p id="pictext" role="status"></p><button class="btn primary" id="picfile">Choose a file</button> <button class="btn remove" id="picgone" hidden>Remove picture</button> <button class="btn" id="picfirst" hidden>Original picture</button> <button class="btn" id="picclose">Close</button><input type="file" id="picpick" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden></dialog>
 <script>
 const $ = (s) => document.querySelector(s);
 const NAMES = { cartridge: "Cartridge", disk: "Disk", program: "Program" };
@@ -69,7 +69,7 @@ let game = null, sending = false;
 function picture(g) {
   game = g; $("#picwhat").textContent = g.title; $("#pictext").className = "";
   $("#pictext").textContent = "Choose a picture, drop one here, or copy one and press Ctrl+V.";
-  $("#show").hidden = $("#picgone").hidden = !g.picture; if (g.picture) $("#show").src = address(g);
+  $("#picfirst").hidden = !g.original; $("#show").hidden = $("#picgone").hidden = !g.picture; if (g.picture) $("#show").src = address(g);
   if (!$("#pic").open) $("#pic").showModal();
 }
 async function change(path, type, body) {
@@ -89,6 +89,7 @@ function send(files) {
 $("#picfile").onclick = () => $("#picpick").click();
 $("#picpick").onchange = () => { const f = [...$("#picpick").files]; $("#picpick").value = ""; if (f.length) send(f); };
 $("#picgone").onclick = () => change("api/picture/remove", "application/json", JSON.stringify({ title: game.title }));
+$("#picfirst").onclick = () => change("api/picture/original", "application/json", JSON.stringify({ title: game.title }));
 $("#picclose").onclick = () => $("#pic").close();
 document.addEventListener("paste", (e) => { if ($("#pic").open) { e.preventDefault(); send([...e.clipboardData.files]); } });
 $("#pic").ondragover = (e) => { e.preventDefault(); $("#pic").className = "over"; };

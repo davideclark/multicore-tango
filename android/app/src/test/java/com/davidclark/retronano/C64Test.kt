@@ -90,5 +90,13 @@ class C64Test {
         assertArrayEquals(byteArrayOf(5), r.f["$p/$n"])
         editor(r).picture("Both", null)
         assertEquals(setOf("both 2.00000001.webp"), r.list(p).keys)
+        assertEquals(setOf("both.00000002.webp"), r.list(C64Games.ORIGINALS).keys)              // the first one it had, not the last
+        editor(r).original("Both")
+        assertEquals(setOf("both.00000002.webp", "both 2.00000001.webp"), r.list(p).keys)
+        assertArrayEquals(byteArrayOf(2), r.f["$p/both.00000002.webp"])
+        assertTrue(r.list(C64Games.ORIGINALS).isEmpty())
+        assertThrows(C64Problem::class.java) { editor(r).original("Both") }
+        editor(r).picture("Both", byteArrayOf(5)); editor(r).original("Both")                    // and once more
+        assertEquals(setOf("both.00000002.webp", "both 2.00000001.webp"), r.list(p).keys)
     }
 }

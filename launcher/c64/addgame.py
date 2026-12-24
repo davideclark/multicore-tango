@@ -126,6 +126,15 @@ class Card:
         with self._ftp() as f, contextlib.suppress(ftplib.error_perm):         # gone already
             f.delete(f"{self.folder}/{name}")
 
+    def move(self, name, folder):
+        """To another folder of the card; False if it has one of this name."""
+        with self._ftp() as f:
+            try:
+                f.rename(f"{self.folder}/{name}", f"{folder}/{name}")
+                return True
+            except ftplib.error_perm:
+                return False
+
     def add(self, name, data):
         part = f"{self.folder}/{PART}"
         for _ in range(2):
