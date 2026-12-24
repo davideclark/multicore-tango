@@ -28,7 +28,7 @@ from PIL import Image
 
 from . import __main__ as launcher, board, paths
 from .acorn import adddisk, mmb
-from .c64 import addgame, server as c64_server
+from .c64 import addgame, gamepics, server as c64_server
 from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
@@ -629,6 +629,37 @@ class Tests(unittest.TestCase):
         self.be("atom")                                 # a name that is taken: no change of machine for it
         self.assertIn("already", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "tool"}])["log"][-1])
         self.assertEqual(self.fake.machine, "atom")
+
+    def test_c64_pictures(self):
+        self.be("c64")
+        def games():
+            return {g["title"]: g["picture"] for g in self.get("/c64/api/games")["games"]}
+        self.assertEqual(set(games().values()), {0})
+        def picture(size, kind="PNG", mode="RGB"):
+            b = io.BytesIO()
+            Image.new(mode, size, 5).save(b, kind)
+            return b.getvalue()
+        def send(title, data, kind="application/octet-stream"):
+            r = urllib.request.Request(self.url + "/c64/api/picture?title=" + urllib.parse.quote(title), data, {"Content-Type": kind})
+            try:
+                with urllib.request.urlopen(r, timeout=60) as f:
+                    return json.loads(f.read())["ok"]
+            except urllib.error.HTTPError as e:
+                return json.loads(e.read())["ok"]
+        for data, size in ((picture((320, 200), "GIF", "P"), (320, 200)), (picture((3000, 1500), "JPEG"), (960, 480))):
+            self.assertTrue(send("Tool", data))
+            self.assertTrue(games()["Tool"])
+            with Image.open(io.BytesIO(self.get("/c64/api/picture?title=Tool", raw=True))) as im:
+                self.assertEqual((im.format, im.size), ("WEBP", size))
+        before = self.get("/c64/api/picture?title=Tool", raw=True)
+        for title, data in (("Tool", b"<svg onload=x>"), ("Tool", data[:50]), ("../Tool", data), ("Nothere", data)):
+            self.assertFalse(send(title, data), title)
+        self.assertFalse(send("Tool", data, "text/plain"))
+        self.assertEqual(self.get("/c64/api/picture?title=Tool", raw=True), before)
+        self.assertIn("error", self.get("/c64/api/picture?title=..%2F..%2Ffiles"))
+        self.assertEqual(os.path.dirname(gamepics.path("../a:b\\c")), os.path.join(paths.C64_DATA, "pictures"))
+        self.assertTrue(self.post("/c64/api/picture/remove", title="Tool")["ok"])
+        self.assertEqual(games()["Tool"], 0)
 
     def test_c64_remove(self):
         self.c64_card()

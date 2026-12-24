@@ -17,7 +17,7 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 700; }
   .btn:hover, .btn:focus-visible { outline: 2px solid var(--accent); }
   .grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-  .row { display: flex; gap: 8px; align-items: center; min-height: 68px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .row { display: flex; gap: 8px; align-items: center; min-height: 68px; padding: 8px 12px 8px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
   .row div { flex: 1; min-width: 0; } .row b { overflow-wrap: anywhere; } .row span, .empty { color: var(--dim); font-size: 13px; }
   .empty { padding: 24px; text-align: center; }
   #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); } #dot.ok { background: var(--ok); } #dot.bad { background: var(--bad); }
@@ -29,6 +29,10 @@
   #form div { flex: 1; min-width: 0; } #form small { display: block; color: var(--dim); overflow-wrap: anywhere; } #form small.bad { color: var(--bad); }
   #form input[type=text] { width: 100%; font: inherit; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   #form input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+  .thumb { flex: none; width: 104px; height: 78px; padding: 0; border-radius: 8px; border: 1px dashed var(--line); background: #0c0e13; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; overflow: hidden; }
+  .thumb.has { border-style: solid; } .thumb img { display: block; width: 100%; height: 100%; object-fit: contain; } .thumb:hover, .thumb:focus-visible { outline: 2px solid var(--accent); }
+  #show { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto 12px; } #pic p { margin: 0 0 12px; color: var(--dim); } #pic p.bad { color: var(--bad); }
+  #pic.over { border-style: dashed; background: var(--card); }
   .btn.remove { border-color: var(--bad); color: var(--bad); }
   @media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
 </style>
@@ -38,6 +42,7 @@
 <main id="main"><div class="empty">Asking the board…</div></main>
 <footer><i id="dot"></i><span id="status" role="status"></span><button class="btn" id="restart" title="Back to the blue start screen, without a cartridge">Restart C64</button></footer>
 <dialog id="dlg"><h2 id="what"></h2><div id="form" hidden></div><pre id="log"></pre><button class="btn primary" id="send" hidden>Add to the card</button> <button class="btn" id="close" hidden>Close</button></dialog>
+<dialog id="pic"><h2 id="picwhat"></h2><img id="show" alt="" hidden><p id="pictext" role="status"></p><button class="btn primary" id="picfile">Choose a file</button> <button class="btn remove" id="picgone" hidden>Remove picture</button> <button class="btn" id="picclose">Close</button><input type="file" id="picpick" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden></dialog>
 <script>
 const $ = (s) => document.querySelector(s);
 const NAMES = { cartridge: "Cartridge", disk: "Disk", program: "Program" };
@@ -51,12 +56,44 @@ function draw(games) {
   if (!games.length) return add($("#main"), "div", "No games yet: Add game takes a .crt, .d64, .g64, .prg or .zip file.", "empty");
   const grid = add($("#main"), "div", "", "grid");
   for (const g of games) {
-    const row = add(grid, "div", "", "row"), text = add(row, "div");
+    const row = add(grid, "div", "", "row"), pic = add(row, "button", g.picture ? "" : "Add picture", g.picture ? "thumb has" : "thumb"), text = add(row, "div");
+    pic.ariaLabel = pic.title = `${g.picture ? "Change" : "Add"} the picture of ${g.title}`; pic.onclick = () => picture(g);
+    if (g.picture) { const i = add(pic, "img"); i.alt = ""; i.loading = "lazy"; i.src = address(g); }
     add(text, "b", g.title); add(text, "br"); add(text, "span", NAMES[g.files[0].kind]);
     if (tidying) { add(row, "button", "Remove", "btn remove").onclick = () => run(`Remove ${g.title}`, "api/remove", { title: g.title }); continue; }
     g.files.forEach((f, i) => { add(row, "button", i ? NAMES[f.kind] : "Play", i ? "btn" : "btn primary").onclick = () => run(g.title, "api/play", { file: f.file }); });
   }
 }
+const address = (g) => `api/picture?title=${encodeURIComponent(g.title)}&v=${g.picture}`;
+let game = null, sending = false;
+function picture(g) {
+  game = g; $("#picwhat").textContent = g.title; $("#pictext").className = "";
+  $("#pictext").textContent = "Choose a picture, drop one here, or copy one and press Ctrl+V.";
+  $("#show").hidden = $("#picgone").hidden = !g.picture; if (g.picture) $("#show").src = address(g);
+  if (!$("#pic").open) $("#pic").showModal();
+}
+async function change(path, type, body) {
+  if (sending || !game) return;
+  sending = true; $("#pictext").className = ""; $("#pictext").textContent = "Saving…";
+  let r;
+  try { r = await (await fetch(path, { method: "POST", headers: { "Content-Type": type }, body })).json(); }
+  catch (e) { r = { ok: false, log: ["The picture could not be sent"] }; }
+  sending = false;
+  if (r.ok) { $("#pic").close(); return look(); }
+  $("#pictext").className = "bad"; $("#pictext").textContent = r.log.join(" ");
+}
+function send(files) {
+  if (files.length) return change("api/picture?title=" + encodeURIComponent(game.title), "application/octet-stream", files[0]);
+  $("#pictext").className = "bad"; $("#pictext").textContent = "There was no picture in that: save it as a file first, or copy the picture itself.";
+}
+$("#picfile").onclick = () => $("#picpick").click();
+$("#picpick").onchange = () => { const f = [...$("#picpick").files]; $("#picpick").value = ""; if (f.length) send(f); };
+$("#picgone").onclick = () => change("api/picture/remove", "application/json", JSON.stringify({ title: game.title }));
+$("#picclose").onclick = () => $("#pic").close();
+document.addEventListener("paste", (e) => { if ($("#pic").open) { e.preventDefault(); send([...e.clipboardData.files]); } });
+$("#pic").ondragover = (e) => { e.preventDefault(); $("#pic").className = "over"; };
+$("#pic").ondragleave = () => { $("#pic").className = ""; };
+$("#pic").ondrop = (e) => { e.preventDefault(); $("#pic").className = ""; send([...e.dataTransfer.files]); };
 async function look() {
   if (running) return;
   let r;

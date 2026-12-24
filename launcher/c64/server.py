@@ -12,7 +12,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from .. import board, paths
-from . import addgame
+from . import addgame, gamepics
 from .keys import GAP_S, HOLD_S, KEYS, RUN, SHIFT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +74,7 @@ class Launcher:
                     self.read_card()
             except (OSError, RuntimeError) as e:
                 got["error"] = str(e)
-        return {**got, "games": games(self.names)}
+        return {**got, "games": [{**g, "picture": gamepics.version(g["title"])} for g in games(self.names)]}
 
     # ---- jobs, one at a time with the other sides' too
     def job(self, work):
@@ -218,13 +218,13 @@ class Launcher:
 class Handler(BaseHTTPRequestHandler):
     launcher = None
 
-    def _send(self, code, body, kind="application/json"):
+    def _send(self, code, body, kind="application/json", keep="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Type", kind if kind.startswith("image/") else kind + "; charset=utf-8")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", keep)
         self.end_headers()
         self.wfile.write(data)
 
@@ -233,6 +233,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html")
+        if path == "/api/picture":                       # (its address has the version in it)
+            data = gamepics.load(self._query("title"))
+            return self._send(200, data, "image/webp", "private, max-age=31536000") if data else self._send(404, {"error": "no picture"})
         if path == "/api/games":
             return self._send(200, self.launcher.view())
         if path == "/api/progress":
@@ -241,9 +244,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # another web site's page can't send these types without asking first, so it can't start anything here
-        path, _, query = self.path.partition("?")
-        if path == "/api/look" and self.headers.get_content_type() == "application/octet-stream":
-            return self._look(query)
+        path = self.path.partition("?")[0]
+        if path in ("/api/look", "/api/picture") and self.headers.get_content_type() == "application/octet-stream":
+            return self._file(path)
         if self.headers.get_content_type() != "application/json":
             return self._send(415, {"ok": False, "log": ["JSON only"]})
         try:
@@ -256,6 +259,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.launcher.restart())
             if self.path == "/api/add":
                 return self._send(200, self.launcher.add(b["turn"], b["files"]))
+            if self.path == "/api/picture/remove":
+                gamepics.remove(self._title(b["title"]))
+                return self._send(200, {"ok": True, "log": []})
             if self.path == "/api/remove":
                 files = [f["file"] for g in games(self.launcher.names) for f in g["files"] if g["title"] == b["title"]]
                 if not files:
@@ -267,18 +273,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"ok": False, "log": [f"bad request: {e}"]})
         self._send(404, {"ok": False, "log": ["not found"]})
 
-    def _look(self, query):
+    def _query(self, name):
+        return urllib.parse.parse_qs(self.path.partition("?")[2]).get(name, [""])[0]
+
+    def _title(self, title):
+        if title not in [g["title"] for g in games(self.launcher.names)]:
+            raise ValueError("no such game")
+        return title
+
+    def _file(self, path):
+        """A download with games, or a game's picture."""
+        most = addgame.MOST_IN if path == "/api/look" else gamepics.MOST_IN
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= addgame.MOST_IN:
+            if not 0 < size <= most:
                 self.close_connection = True            # (what it sends isn't read)
-                raise addgame.Problem("this file is empty" if not size else f"larger than {addgame.MOST_IN >> 20} MB: unpack it and add the game itself")
+                raise addgame.Problem("this file is empty" if not size else f"larger than {most >> 20} MB")
             data = self.rfile.read(size)
             if len(data) != size:
                 raise addgame.Problem("the file didn't arrive whole")
-            name = urllib.parse.parse_qs(query).get("name", [""])[0]
-            return self._send(200, self.launcher.look(name, data))
-        except (addgame.Problem, ValueError) as e:
+            if path == "/api/look":
+                return self._send(200, self.launcher.look(self._query("name"), data))
+            gamepics.save(self._title(self._query("title")), data)
+            return self._send(200, {"ok": True, "log": []})
+        except (addgame.Problem, gamepics.BadPicture, ValueError, OSError) as e:
             return self._send(200, {"ok": False, "log": [str(e)]})
 
     def log_message(self, fmt, *args):
