@@ -1,9 +1,23 @@
-"""Type commands on the Tang's BL616 console (clock chip): python tools/bl616_console.py COM7 "pll_clk" ...
+"""Type commands on the Tang's BL616 console (clock chip): python tools/bl616_console.py [--wait <s>] COM7 "pll_clk" ...
 It ignores fast typing, so each character is sent on its own; ^X ^C Enter opens the console."""
 import sys, time
 import serial
 
-s = serial.Serial(sys.argv[1], 115200, timeout=0.1)
+WAIT = 0
+if sys.argv[1] == "--wait":                     # so many seconds for the port to appear or to get free
+    WAIT = float(sys.argv[2])
+    del sys.argv[1:3]
+end = time.time() + WAIT
+while True:
+    try:
+        s = serial.Serial(sys.argv[1], 115200, timeout=0.1)
+        break
+    except serial.SerialException:
+        if time.time() > end:
+            raise
+        time.sleep(0.05)
+if WAIT:
+    time.sleep(3)                               # just plugged in: its own start first
 
 
 def read(t):

@@ -1,4 +1,5 @@
-"""Send commands to Multicore-1's Pico over Bluetooth, with the time each took (needs bleak). Only this board's address is used.
+"""Send commands to Multicore-1's Pico over Bluetooth, with the time each took (needs bleak). Only this board's address is used,
+or with "--board <name>" first the one board of that name (a new board, e.g. Nigel-1).
 
   python tools/pico_cmd.py version machine "ls /Games/P" """
 import asyncio, sys, time
@@ -8,8 +9,22 @@ ADDRESS = "2C:CF:67:EC:51:B0"     # Multicore-1 (was Amiga-3)
 RX, TX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e", "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
 
+BOARD = None
+if sys.argv[1:2] == ["--board"]:
+    BOARD = sys.argv[2]
+    del sys.argv[1:3]
+
+
 async def main(commands):
-    d = await BleakScanner.find_device_by_address(ADDRESS, timeout=20)
+    if BOARD:
+        found = await BleakScanner.discover(timeout=8, return_adv=True)
+        named = [(d, a) for d, a in found.values() if (a.local_name or d.name or "") == BOARD and d.address.upper() != ADDRESS]
+        if len(named) != 1:
+            sys.exit(f"{len(named)} boards named {BOARD}")
+        d = named[0][0]
+        print("address", d.address)
+    else:
+        d = await BleakScanner.find_device_by_address(ADDRESS, timeout=20)
     if not d:
         sys.exit("Multicore-1 not found")
     buf = bytearray()

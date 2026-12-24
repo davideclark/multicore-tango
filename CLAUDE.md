@@ -19,6 +19,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
   `602A305D641C5D8D`. Check the serial before every UF2.
 - **Amiga-1 and Acorn-1 are references: flash nothing on them and don't use their Picos for tests.** Files may be copied from
   their SD cards. To rule them out: Amiga-1's Pico is `88:A2:9E:5B:A9:F7`; Acorn-1's is `2C:CF:67:EC:50:E2`, BOOTSEL serial `98B507D04D7C9155`.
+- **Nigel-1** (set up 2026-12-24 as a copy of Multicore-1: Tang flash `fpga/out/c64-awake/flash.bin`, clock chip, Pico `multi24`, card copied from it): Pico's BOOTSEL serial `3B2896E975B14EE4`. It is a finished system for somebody else: no tests on it. How a board is set up: `docs/new-board.md`.
 - **Identify the board before every flash.** Every Tang reports the same USB serial, so read its core back and check the Pico
   (a Bluetooth tool may reach another board's Pico first: check `name`). One Tang on USB at a time.
 - **Power from the PSU or USB, never both** (the shield ties the Pico's USB 5 V to the board's 5 V).
