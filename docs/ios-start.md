@@ -9,7 +9,7 @@ The job: the iPhone version of `android/` (0.5), a new app beside the old RetroN
 
 ## Start
 1. Copy `amiga-tango/ios/RetroNano` to `ios/` here (amiga-tango itself stays unchanged). New bundle id and name ("Multicore"), so both apps can be on the phone. Run `xcodegen`; its tests must pass before anything is changed.
-2. See what the new app has that the old one hasn't: `diff -ru ../amiga-tango/android/app/src android/app/src`. The Swift files have the same names as the Kotlin ones. The old iPhone app is also behind the old Android app in places: `HANDOFF.md`, "iOS not done".
+2. See what the new app has that the old one hasn't: `diff -ru --strip-trailing-cr ../amiga-tango/android/app/src android/app/src`. The Swift files have the same names as the Kotlin ones. The old iPhone app is also behind the old Android app in places: `HANDOFF.md`, "iOS not done".
 3. In this order, trying each on the board: `play/Board.kt` and `ui/MachineScreen.kt` (first page, what runs, switching, updates) and the check of the machine before every Amiga command (`ConnectorShell` in `play/Steps.kt`); the Acorn list (`library/AcornTitles.kt`,
    `AcornChanges.kt`, sync in `sync/LibrarySync.kt`), its pages and Play; controls; pictures and Add disk (`AcornEditor.kt`, `AcornDisk.kt`); the C64 (`C64*.kt`); Test joystick; the icon (`res/drawable/ic_launcher_fg.xml`).
 4. Tests: `android/app/src/test/resources/acorn_cases.json` and `c64_cases.json` come from the web launcher's code; use the same files in Swift.
