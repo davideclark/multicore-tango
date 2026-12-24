@@ -25,6 +25,10 @@ targets:
       # the Amiga's CRC checker for the WHDLoad install floppy (amiga-tango's tools/amiga/crc), Android's asset here
       - path: ../../android/app/src/main/assets/amiga/crc
         buildPhase: resources
+      # the user's own Acorn logo, from the NAS into the git-ignored launcher/data (as Android's build); left out if not there
+      - path: ../../launcher/data/android-res/drawable-nodpi/logo_acorn_own.png
+        buildPhase: resources
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.davidclark.multicore

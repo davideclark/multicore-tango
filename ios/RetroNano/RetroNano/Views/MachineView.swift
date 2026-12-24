@@ -34,14 +34,14 @@ struct MachineView: View {
                     busyRow(connector.activity ?? "Asking the board...")
                 }
                 NavigationLink { SystemHomeView(systemID: systemID) } label: {
-                    MachineTile(color: Theme.rgb(0, 0x55, 0xAA), logo: "logo_amiga", name: "Amiga", about: "Games, demos, Workbench")
+                    MachineTile(color: Theme.rgb(0, 0x55, 0xAA), logo: Image("logo_amiga"), name: "Amiga", about: "Games, demos, Workbench")
                 }
                 .buttonStyle(.plain)
                 if now?.onlyAmiga != true {
                     // their pages come next in the port
                     MachineTile(color: Theme.rgb(0x1F, 0x8F, 0x50), logo: Self.acornLogo, name: "Acorn",
                                 about: "BBC Micro, Master, Electron, Atom", enabled: false)
-                    MachineTile(color: Theme.rgb(0x6A, 0x45, 0xC0), logo: "logo_c64", name: "Commodore 64",
+                    MachineTile(color: Theme.rgb(0x6A, 0x45, 0xC0), logo: Image("logo_c64"), name: "Commodore 64",
                                 about: "Cartridges and disks", enabled: false)
                 }
                 if let u = update {
@@ -86,8 +86,13 @@ struct MachineView: View {
         }
     }
 
-    /// The private Acorn logo if this build has it, else the public one.
-    static var acornLogo: String { UIImage(named: "logo_acorn_own") != nil ? "logo_acorn_own" : "logo_acorn" }
+    /// The private Acorn logo if this build has it (a file in the bundle, not in git), else the public one.
+    static var acornLogo: Image {
+        if let path = Bundle.main.path(forResource: "logo_acorn_own", ofType: "png"), let ui = UIImage(contentsOfFile: path) {
+            return Image(uiImage: ui)
+        }
+        return Image("logo_acorn")
+    }
 }
 
 /// What `update` says: the installed number, and a newer or other one on the stick.
@@ -114,14 +119,14 @@ struct UpdateInfo: Equatable {
 
 private struct MachineTile: View {
     let color: Color
-    let logo: String
+    let logo: Image
     let name: String
     let about: String
     var enabled = true
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(logo).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 92)
+            logo.resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 92)
                 .accessibilityLabel(name)
             Text(about).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.text)
         }
