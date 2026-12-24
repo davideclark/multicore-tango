@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/RetroNano"
 build=$(git rev-list --count HEAD)
-archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/Multicore $build.xcarchive"
+archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/TangoLauncher $build.xcarchive"
 work="${TMPDIR:-/tmp}/multicore-testflight"
 mkdir -p "$work"
 xcodegen -q

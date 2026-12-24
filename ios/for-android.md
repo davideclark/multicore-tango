@@ -3,6 +3,9 @@
 Written on the Mac, for the PC. Each entry is something the iPhone app now does differently from `android/` on purpose. Newest first.
 When Android has it, the PC marks the entry "done in Android <version>". iPhone-only fixes aren't listed.
 
+## 6. The app's name (user, 2026-12-24) - the user's choice for Android
+- On the iPhone it is called **TangoLauncher** since version 1.0: under the icon, on the first page and in App Store Connect. The bundle id stays `com.davidclark.multicore`. Not asked for on Android.
+
 ## 5. Play fails right after a change of machine (bug, 2026-12-24) - to do
 - **Seen on Nigel-1 (iPhone):** Play Firetrack: "Changing to the BBC Micro", then "The link dropped: the connection has timed out unexpectedly". The machine had changed; no start command was typed. The Pico then said `0 steps`: it had restarted with the Beeb already running.
 - **Likely cause (from the code, not proven):** the Pico restarts once more when it notices the new core's cold start (`sysctrl.c`, "FPGA cold boot detected"), after it has already answered `running: beeb`.

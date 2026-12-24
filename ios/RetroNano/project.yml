@@ -1,4 +1,4 @@
-# XcodeGen spec for the Multicore app (copied from amiga-tango's RetroNano; target and module keep the old name).
+# XcodeGen spec for the TangoLauncher app (copied from amiga-tango's RetroNano; target and module keep the old name).
 # Needs amiga-tango cloned beside multicore-tango for the WHDLoad test files. Generate the Xcode project with:
 #   cd ios/RetroNano && xcodegen   (in multicore-tango)
 # The generated RetroNano.xcodeproj is not committed (see .gitignore); run xcodegen after a pull.
@@ -44,10 +44,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Multicore
+        INFOPLIST_KEY_CFBundleDisplayName: TangoLauncher
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO      # only SHA-1 sums of pictures
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Multicore connects to your FPGA computer's controller over Bluetooth to start games and change disks."
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Multicore connects to your FPGA computer's controller over your WiFi network when Bluetooth is out of range."
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "TangoLauncher connects to your FPGA computer's controller over Bluetooth to start games and change disks."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "TangoLauncher connects to your FPGA computer's controller over your WiFi network when Bluetooth is out of range."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"

@@ -53,7 +53,7 @@ struct ScanView: View {
                     }
                 }
             }
-            .amigaPage("Multicore")
+            .amigaPage("TangoLauncher")
             .navigationDestination(for: UUID.self) { id in
                 MachineView(systemID: id)
             }

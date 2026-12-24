@@ -177,7 +177,7 @@ final class BLELink: NSObject, PicoLink {
     static func describe(_ s: CBManagerState) -> String {
         switch s {
         case .poweredOff: return "Bluetooth is off"
-        case .unauthorized: return "Multicore is not allowed to use Bluetooth (Settings > Multicore)"
+        case .unauthorized: return "TangoLauncher is not allowed to use Bluetooth (Settings > TangoLauncher)"
         case .unsupported: return "this device has no Bluetooth LE"
         case .resetting: return "Bluetooth is restarting"
         case .poweredOn: return "on"
