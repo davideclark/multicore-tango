@@ -1,6 +1,10 @@
 """Type on Multicore-1's C64 over Bluetooth (needs bleak). Each argument is a line, ended with Enter; =<seconds> waits.
 
-  python tools/c64_type.py 'LOAD"*",8,1' =20 RUN
+  python tools/c64_type.py @run          the first program of the disk in the drive: loads it and starts it
+  python tools/c64_type.py 'LOAD"*",8,1' =60 RUN
+
+@run puts R, shift-U (short for RUN) and Enter into the C64's own keyboard buffer before the load; BASIC takes them from there when
+the load is done. Typing RUN after a guessed time loses letters: the C64 hardly looks at its keyboard while it loads (user saw "UN").
 
 Refuses if another machine runs. Keys are held 60 ms: the C64 looks at its keyboard 50 or 60 times a second."""
 import asyncio, sys, time
@@ -71,4 +75,5 @@ async def main(items):
         finally:
             await ask("key release")
 
-asyncio.run(main(sys.argv[1:]))
+RUN = 'POKE631,82:POKE632,213:POKE633,13:POKE198,3:LOAD"*",8,1'
+asyncio.run(main([RUN if s == "@run" else s for s in sys.argv[1:]]))
