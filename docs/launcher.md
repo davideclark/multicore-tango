@@ -61,7 +61,7 @@ Acorn runs.
 
 ## What it has to deal with
 
-- **An Acorn restarts at every card access of the Pico.** No polling of the board, FTP or picture loading while an Acorn runs. amiga-tango's launcher polls: with it open, the Atom restarted every 5-15 s.
+- **An Acorn restarts at every card access of the Pico** (until the cores and Pico firmware that share the card are on the board, `docs/card-format-acorn.md`)**.** No polling of the board, FTP or picture loading while an Acorn runs. amiga-tango's launcher polls: with it open, the Atom restarted every 5-15 s.
 - **Leaving the Amiga stops it at once** (`machine <name>` waits half a second for the last card write), so unsaved work in a program is lost.
 - `machine <name>` answers `OK: switching`, then the Pico restarts, so the connection drops; reconnect and check with `machine`. One command of the first test never took effect,
   probably because of a time limit of only 6 s on the Bluetooth call; with 25 s all worked.

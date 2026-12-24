@@ -162,7 +162,7 @@ As on the Amiga: `version.txt` first; then `system.json` and the letter files wh
 ## When an Acorn is running
 
 Until now a running Acorn restarted each time the Pico used the card. That was how the cores were built, not a limit of the hardware (the user asked, 2026-12-24). The card bridge has been changed so that the Pico and the Acorn take turns, one
-512-byte block at a time (`fpga/acorn/acorn_sdc.vhd`). **It passes in the simulator; it is not in a core and not on a board yet.** What each Acorn does with the card, from the sources:
+512-byte block at a time (`fpga/acorn/acorn_sdc.vhd`). **It passes in the simulator, and the Pico's side (`multi23`) passes its tests on the PC; neither has run on a board yet.** What each Acorn does with the card, from the sources:
 
 | Machine | Writes | Waits for a block | So the Pico may |
 |---|---|---|---|
@@ -172,7 +172,8 @@ Until now a running Acorn restarted each time the Pico used the card. That was h
 - So on the Beeb, Master and Electron notes, controls, "tested" and favourites are saved while the game runs, and lists and pictures load meanwhile.
 - **On the Atom** a change waits in the launcher, marked "not saved yet", until the next Play, another machine, or "Save now (restarts the Atom)". Controls go to the Pico at once and can be tried.
 - Writing into `BEEB.MMB` (Add disk) restarts any Acorn: MMFS keeps a disk's catalogue in memory.
-- With an older Acorn core every use of the card still restarts it. The Pico finds out by itself which kind it has: an old core always answers "busy" while the machine runs.
+- With an older Acorn core every use of the card still restarts it. The Pico finds out by itself which kind it has: a core that shares answers 5A in the third byte of the card's status (`machine` then says "card shared while it runs").
+- On the Atom only file and folder downloads over FTP and reading the title list and favourites go on beside the program; any other card command still restarts it. Deleting, renaming or replacing `BEEB.MMB` itself also restarts the others.
 - Not looked at: ADFS on the Master (its partition isn't on this card). The MMFS source read is today's, the ROMs in the cores are older.
 
 ## Add disk, without the PC
