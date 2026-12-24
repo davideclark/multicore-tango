@@ -1,6 +1,12 @@
 import SwiftUI
 import UIKit
 
+/// The pages the first page opens. By value, as the sections and titles below them: a page opened with a view link is not
+/// in the stack's path, and a value link on it (Games) then goes nowhere.
+enum BoardPage: Hashable {
+    case amiga(UUID)
+}
+
 /// A board's first page (the web launcher's): which machine to use, what runs now, and updates from the stick in the
 /// board (Android's MachineScreen).
 struct MachineView: View {
@@ -33,7 +39,7 @@ struct MachineView: View {
                 } else {
                     busyRow(connector.activity ?? "Asking the board...")
                 }
-                NavigationLink { SystemHomeView(systemID: systemID) } label: {
+                NavigationLink(value: BoardPage.amiga(systemID)) {
                     MachineTile(color: Theme.rgb(0, 0x55, 0xAA), logo: Image("logo_amiga"), name: "Amiga", about: "Games, demos, Workbench")
                 }
                 .buttonStyle(.plain)

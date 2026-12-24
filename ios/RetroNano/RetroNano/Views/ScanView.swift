@@ -57,6 +57,11 @@ struct ScanView: View {
             .navigationDestination(for: UUID.self) { id in
                 MachineView(systemID: id)
             }
+            .navigationDestination(for: BoardPage.self) { page in
+                switch page {
+                case .amiga(let id): SystemHomeView(systemID: id)
+                }
+            }
         }
         .onAppear {
             central.startScan()
@@ -69,6 +74,8 @@ struct ScanView: View {
                 // one page at a time, as a person taps: each page has appeared before the next opens
                 Task { @MainActor in
                     await lib.reloadIfChanged()
+                    try? await Task.sleep(for: .milliseconds(800))
+                    path.append(BoardPage.amiga(id))
                     try? await Task.sleep(for: .milliseconds(800))
                     if let sec = d.string(forKey: "RNSection"), let x = lib.index?.sections.first(where: { $0.id == sec }) {
                         path.append(x)

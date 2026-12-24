@@ -67,10 +67,13 @@ final class LibrarySync {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var checking = false
     @ObservationIgnored private var stopRequested = false
+    /// Files fetched since the app started.
+    @ObservationIgnored private var arrived = 0
     @ObservationIgnored private var ftp: FTPClient?
     /// The last try could not reach the system at all (no connection made), not a connection cut off part-way.
     private(set) var unreachable = false
 
+    /// Drops in a row with nothing fetched in between; a file that arrived starts the count again.
     static let maxRetries = 5
     static let retryDelay: TimeInterval = 5
     static let checkEvery: TimeInterval = 15
@@ -150,12 +153,14 @@ final class LibrarySync {
     private func syncOnce(host: String, quiet: Bool) async -> Bool {
         stopRequested = false
         filesTotal = 0; filesDone = 0; bytesTotal = 0; bytesCompleted = 0; bytesCurrent = 0
+        current = nil; stepFrom = nil; pictureStep = "Fetching pictures"
         if !quiet {
             state = .running
             startedAt = Date(); finishedAt = nil
             log = []
         }
         var failures = 0
+        var arrivedBefore = arrived
         var changed = false
         defer {
             ftp?.close()
@@ -187,6 +192,7 @@ final class LibrarySync {
                 client.close()
                 checkedAt = Date()
                 if stopRequested { break }
+                if arrived != arrivedBefore { failures = 0; arrivedBefore = arrived }
                 failures += 1
                 let retryable = Self.isRetryable(error)
                 let routine = quiet && !isActive
@@ -249,6 +255,7 @@ final class LibrarySync {
             let data = try await client.retrieveData("/\(TitleList.remote)/\(rel)")
             if rel != "system.json" { media.before(rel) }
             try write(rel, data)
+            arrived += 1
             if rel != "system.json" { media.after(rel) }
             filesDone += 1
         }
@@ -296,24 +303,78 @@ final class LibrarySync {
         let wanted = picturesWanted().filter { !fm.fileExists(atPath: url($0).path) }
         if !wanted.isEmpty {
             if !isActive { state = .running; startedAt = Date(); finishedAt = nil }
-            var sizes = [String: Int]()
-            for rel in wanted { sizes[rel] = try await client.size("/\(TitleList.remote)/\(rel)") }
-            let present = wanted.filter { sizes[$0] != nil }
-            // the pictures counted on their own ("Fetching pictures: 0 of 57"), not after the list's files
-            filesTotal = present.count
-            filesDone = 0
-            bytesTotal = present.reduce(0) { $0 + sizes[$1]! }
-            bytesCompleted = 0
-            log.append("\(present.count) picture file(s) to fetch (\(SyncText.mb(present.reduce(0) { $0 + sizes[$1]! })))")
-            for rel in present {
-                if stopRequested { throw FTPError.closed }
-                current = rel
-                try await fetch(rel, size: sizes[rel]!, client)
-                filesDone += 1
+            // the bundles first: they hold most of the pictures. A single picture's size is asked only when it is fetched:
+            // asking for all 2,449 at once took over 4 minutes with nothing to show for it (2026-12-24)
+            let bundles = wanted.filter { $0.hasPrefix("packs/") }
+            let singles = wanted.filter { !$0.hasPrefix("packs/") }
+            if !bundles.isEmpty {
+                try await fetchAll("Fetching picture bundles", bundles, top: top, client, sizesFirst: true, showEvery: 1)
             }
+            if !singles.isEmpty {
+                try await fetchAll("Fetching later pictures", singles, top: top, client, sizesFirst: false, showEvery: 100)
+            }
+            runs.removeAll()
             picturesGeneration += 1
         }
         try Data("\(top)\n".utf8).write(to: done, options: .atomic)
+    }
+
+    /// One kind of picture files, with its own count: "Fetching picture bundles: 12 of 55". `showEvery`: so many files
+    /// arrived, the pages look for their pictures again.
+    private func fetchAll(_ name: String, _ wanted: [String], top: Int, _ client: FTPClient, sizesFirst: Bool,
+                          showEvery: Int) async throws {
+        // a run cut off (connection dropped, then tried again; or Stop, then Carry on) carries on counting:
+        // "250 of 1691", not back to "0 of 1441"
+        let run: PictureRun
+        if let r = runs[name], r.top == top, Set(r.files).isSuperset(of: wanted) { run = r }
+        else { run = PictureRun(top: top, files: wanted); runs[name] = run }
+        filesTotal = 0; filesDone = 0; bytesTotal = 0; bytesCompleted = 0
+        pictureStep = name
+        if sizesFirst {
+            for rel in run.files where run.sizes[rel] == nil {
+                if stopRequested { throw FTPError.closed }
+                run.sizes[rel] = .some(try await client.size("/\(TitleList.remote)/\(rel)"))
+            }
+        }
+        let have = Set(run.files.filter { FileManager.default.fileExists(atPath: url($0).path) })
+        filesTotal = run.files.count
+        filesDone = have.count
+        if sizesFirst {
+            bytesTotal = run.files.reduce(0) { $0 + run.size($1) }
+            bytesCompleted = have.reduce(0) { $0 + run.size($1) }
+        }
+        stepFrom = (Date(), filesDone, bytesCompleted)
+        log.append("\(name): \(filesTotal - filesDone) to fetch" + (sizesFirst ? " (\(SyncText.mb(bytesTotal - bytesCompleted)))" : ""))
+        for rel in run.files where !have.contains(rel) {
+            if stopRequested { throw FTPError.closed }
+            current = rel
+            if run.sizes[rel] == nil { run.sizes[rel] = .some(try await client.size("/\(TitleList.remote)/\(rel)")) }
+            if case .some(.some(let size)) = run.sizes[rel] { try await fetch(rel, size: size, client) }   // none: not on the card
+            filesDone += 1
+            if filesDone % showEvery == 0 { picturesGeneration += 1 }
+        }
+    }
+
+    /// The files one step set out to fetch, kept until all steps finish; a size of nil = not on the card.
+    private final class PictureRun {
+        let top: Int
+        let files: [String]
+        var sizes = [String: Int?]()
+        init(top: Int, files: [String]) { self.top = top; self.files = files }
+        func size(_ rel: String) -> Int { (sizes[rel] ?? nil) ?? 0 }
+    }
+    @ObservationIgnored private var runs = [String: PictureRun]()
+    /// What the page calls the step that runs.
+    private var pictureStep = "Fetching pictures"
+    /// Where the step started, for the time left.
+    @ObservationIgnored private var stepFrom: (at: Date, files: Int, bytes: Int)?
+
+    private var timeLeft: String? {
+        guard let f = stepFrom else { return nil }
+        let bytes = bytesTotal > 0
+        return SyncText.left(elapsed: Date().timeIntervalSince(f.at), done: bytes ? bytesDone - f.bytes : filesDone - f.files,
+                             rest: bytes ? bytesTotal - bytesDone : filesTotal - filesDone)
+            .map { "about \(SyncText.duration($0)) left" }
     }
 
     /// Every picture file the copy's records name: bundles and later titles' own phone pictures.
@@ -367,6 +428,7 @@ final class LibrarySync {
         }
         if fm.fileExists(atPath: final.path) { try fm.removeItem(at: final) }
         try fm.moveItem(at: part, to: final)
+        arrived += 1
         bytesCompleted += size
     }
 
@@ -427,6 +489,7 @@ final class LibrarySync {
 
     func clearCopy() {
         try? FileManager.default.removeItem(at: root)
+        runs.removeAll()
         version = 0
         state = .idle
         log = ["Copy cleared."]
@@ -439,9 +502,13 @@ final class LibrarySync {
         switch state {
         case .idle: return hasCopy ? "Title list on this phone (version \(version))" : "No title list on this phone yet"
         case .running:
-            if filesTotal == 0 { return "Checking the system for changes..." }
-            if let c = current, c.hasSuffix(".txt") || c == "system.json" { return "Fetching the title list..." }
-            return "Fetching pictures: \(SyncText.count(filesDone)) of \(SyncText.count(filesTotal))"
+            if filesTotal == 0 {
+                return current == nil ? "Checking the system for changes..." : "Looking which pictures are missing..."
+            }
+            if let c = current, c.hasSuffix(".txt") || c == "system.json" { 
+                return "Fetching the title list: \(SyncText.count(filesDone)) of \(SyncText.count(filesTotal)) files"
+            }
+            return "\(pictureStep): \(SyncText.count(filesDone)) of \(SyncText.count(filesTotal))"
         case .retrying(let attempt, let of, let at) where unreachable:
             return "Can't reach the system: is the phone on the same WiFi? Trying again in \(max(0, Int(at.timeIntervalSinceNow.rounded(.up)))) s (try \(attempt) of \(of))"
         case .retrying(let attempt, let of, let at):
@@ -457,10 +524,12 @@ final class LibrarySync {
         switch state {
         case .running, .retrying:
             guard filesTotal > 0, let t = elapsed else { return nil }
-            return "\(SyncText.duration(t)) so far · \(SyncText.mb(bytesDone)) of \(SyncText.mb(bytesTotal)) · you can browse while this runs"
+            return [bytesTotal > 0 ? "\(SyncText.mb(bytesDone)) of \(SyncText.mb(bytesTotal))" : nil,
+                    timeLeft ?? "\(SyncText.duration(t)) so far", "you can browse while this runs"]
+                .compactMap { $0 }.joined(separator: " · ")
         case .done:
             guard filesTotal > 0, let t = elapsed else { return nil }
-            return "Fetched \(SyncText.count(filesDone)) files (\(SyncText.mb(bytesDone))) in \(SyncText.duration(t))."
+            return "Fetched in \(SyncText.duration(t))."
         case .paused, .stopped: return "Everything fetched is kept: Carry on continues from here."
         default: return nil
         }

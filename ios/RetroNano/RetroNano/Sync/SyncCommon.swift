@@ -25,6 +25,11 @@ enum SyncText {
         return "\(m / 60) h \(m % 60) min"
     }
 
+    /// How long the rest takes at the speed so far; nil while it is too early to say.
+    static func left(elapsed: TimeInterval, done: Int, rest: Int) -> TimeInterval? {
+        elapsed < 5 || done <= 0 || rest < 0 ? nil : elapsed / Double(done) * Double(rest)
+    }
+
     static func count(_ n: Int) -> String { n.formatted(.number) }
 
     static func mb(_ bytes: Int) -> String {

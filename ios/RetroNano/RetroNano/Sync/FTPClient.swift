@@ -108,6 +108,13 @@ final class TCPConnection {
         isOpen = false
     }
 
+    /// What the phone says about its own network, for the log (WiFi off, local network access refused, a VPN...).
+    private static func network(_ c: NWConnection) -> String {
+        guard let p = c.currentPath else { return "state \(c.state), no network path" }
+        return "state \(c.state), path \(p.status), reason \(p.unsatisfiedReason), over "
+            + p.availableInterfaces.map { "\($0.name) \($0.type)" }.joined(separator: ", ")
+    }
+
     /// Runs `body`; if it has not finished in time the connection is cancelled (which ends the pending callback)
     /// and a timeout is thrown.
     private func withDeadline<T>(_ seconds: TimeInterval, what: String,
@@ -116,7 +123,11 @@ final class TCPConnection {
         let timedOut = Flag()
         let timer = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            if !Task.isCancelled { timedOut.value = true; c.cancel() }
+            if !Task.isCancelled {
+                timedOut.value = true
+                FTPClient.log("\(what) timed out; \(Self.network(c))")
+                c.cancel()
+            }
         }
         defer { timer.cancel() }
         do {
