@@ -4,11 +4,13 @@
 -- The Pico's side is as before (FPGA-Companion SPI target 3, "SDC"; the same protocol as NanoMig's):
 --   CMD 1 STATUS     reply: status, then 0 (no requests from the core) for every further byte
 --                    status: 7..4 card state (0001 starting, 1000 ready, 1111 failed or no card),
---                            3..2 type (01 SDv1, 10 SDv2, 11 SDHC), 1 busy (also: machine running), 0 last write failed
+--                            3..2 type (01 SDv1, 10 SDv2, 11 SDHC), 1 busy, 0 last write failed
 --   CMD 3 MCU_READ   4 bytes sector (MSB first); then every byte answers non-zero while busy, 0 when the sector is
 --                    there, then the 512 bytes follow
 --   CMD 5 MCU_WRITE  4 bytes sector, 512 bytes data; then every byte answers non-zero while busy, 0 when done
--- It still gets the card only while the machine is held in reset (own_req): a file system can't be shared.
+-- The Pico and the core take turns, one sector at a time, also while the machine runs. Who may write where is the Pico's
+-- business (acorn_disks.c): MMFS writes only inside BEEB.MMB, but the Atom's AtoMMC keeps a file system of its own.
+-- (Until 2026-12-24 the Pico got the card only while the machine was held in reset: busy was always 1 while it ran.)
 -- Replies are one byte behind, as in all targets of acorn_spi_slave: data_out after a strobe goes out with the next byte.
 --
 -- The core's side pretends to be an SDHC card in SPI mode, with what MMFS and AtoMMC use: CMD0, 1, 8, 10, 12, 13, 16, 17,
@@ -33,7 +35,7 @@ entity acorn_sdc is
         data_in        : in  std_logic_vector(7 downto 0);
         data_out       : out std_logic_vector(7 downto 0);
 
-        own_req        : in  std_logic;   -- the machine is held in reset: the Pico may use the card
+        own_req        : in  std_logic;   -- the machine is held in reset
 
         -- the core's SPI port, in its own clock
         core_clk       : in  std_logic;
@@ -170,12 +172,7 @@ begin
             h_restart <= (own_req and not own_req_d) or c_restart;
             if h_active = '0' then
                 if (p_rd = '1' or p_wr = '1') and p_fin = '0' and p_we = '0' then
-                    if own_req = '1' then
-                        h_active <= '1'; h_core <= '0'; h_lba <= lba; h_rd <= p_rd; h_wr <= p_wr;
-                    else
-                        p_fin <= '1';          -- the machine runs: answer at once (rubbish; the status says why)
-                        if p_wr = '1' then wr_err <= '1'; end if;
-                    end if;
+                    h_active <= '1'; h_core <= '0'; h_lba <= lba; h_rd <= p_rd; h_wr <= p_wr;
                 elsif c_go = '1' then
                     h_active <= '1'; h_core <= '1'; h_lba <= c_lba; h_rd <= not c_wr; h_wr <= c_wr;
                 end if;
@@ -193,7 +190,8 @@ begin
     -- Pico side
     ---------------------------------------------------------------------------------------------------------------
     card_state <= "1111" when h_failed = '1' else "1000" when h_ready = '1' else "0001";
-    busy <= '1' when own_req = '0' or h_active = '1' or p_rd = '1' or p_wr = '1' or (h_ready = '0' and h_failed = '0') else '0';
+    -- the core's own transfers don't count while it runs: a request waits its turn. In the reset they do: the last one ends first
+    busy <= '1' when (h_active = '1' and own_req = '1') or p_rd = '1' or p_wr = '1' or (h_ready = '0' and h_failed = '0') else '0';
     process(clk)
     begin
         if rising_edge(clk) then

@@ -1,6 +1,6 @@
 # The Acorn title list on the SD card: format
 
-**Status 2026-12-24: a proposal for the user to read. Nothing of it is built.** Why and what was decided: `docs/shared-titles-and-apps.md`. Six questions for the user are at the end.
+**Status 2026-12-24: agreed with the user (the answers are at the end). Built so far: only the card sharing, in the simulator.** Why and what was decided: `docs/shared-titles-and-apps.md`.
 
 The numbers here were measured with the real collection: trial records for every title were made on the PC and compared with the Pico's limits.
 
@@ -47,7 +47,7 @@ Nothing outside this folder changes: the games stay in `BEEB.MMB` and `ASA`.
 | `disks` | 629 | the disk's number in the collection | its hundreds: disk 360 is in `disks/3.txt`; `A` for 1000-1099 and so on |
 
 - That is 91 letter files; the Pico can keep 160 per list. The largest is 108 KB (the Amiga's largest is 205 KB, which takes 1.4 s to change).
-- **"Demos, magazines and more" is no section of its own any more.** Today a disk like 360 is there twice, as `more/disk360` and as `disks/disk360`, with separate notes. On the card it is one title with `"more":true`, shown in both lists, with one set of notes.
+- **"Demos, magazines and more" is no section of its own any more.** Today a disk like 360 is there twice, as `more/disk360` and as `disks/disk360`, with separate notes. On the card it is one title with `"more":true`, shown under "Demos, magazines and more". There is no "All disks" list any more; the other `disks` records are only there for the title pages (which files are on the disk) and for Add disk.
 - Today's text name goes into the record as `key`, to carry over notes, controls, tested, favourites and pictures.
 - Numbers are never used again. The PC keeps the table text name -> number (git-ignored, backed up to the NAS), so that a list made for another board gets the same numbers.
 
@@ -161,12 +161,19 @@ As on the Amiga: `version.txt` first; then `system.json` and the letter files wh
 
 ## When an Acorn is running
 
-**Each time the Pico uses the card, a running Acorn restarts.** On the PC this didn't matter: notes, controls and "tested" were files there. On the card, saving while a game runs would end the game, just when one is trying out its controls. So:
+Until now a running Acorn restarted each time the Pico used the card. That was how the cores were built, not a limit of the hardware (the user asked, 2026-12-24). The card bridge has been changed so that the Pico and the Acorn take turns, one
+512-byte block at a time (`fpga/acorn/acorn_sdc.vhd`). **It passes in the simulator; it is not in a core and not on a board yet.** What each Acorn does with the card, from the sources:
 
-- **First ask `machine`**, which doesn't touch the card. While an Acorn runs, don't check for news and don't fetch pictures; show the copy.
-- **Changes made while an Acorn runs wait in the launcher**, marked "not saved yet". Controls go to the Pico at once (`padmap set` doesn't use the card), so they can be tried in the game.
-- They are saved with the next Play (which restarts the Acorn anyway), when the Amiga or the C64 runs, or with a button "Save now (restarts the game)".
-- If the title was changed elsewhere meanwhile, the launcher reads it again and puts only the fields changed here into it.
+| Machine | Writes | Waits for a block | So the Pico may |
+|---|---|---|---|
+| Beeb, Master, Electron (MMFS) | only inside `BEEB.MMB`; it only reads the card's folders | without limit | read everything, write everything but `BEEB.MMB`, while a game runs |
+| Atom (AtoMMC) | creates and changes files itself, and keeps parts of the card's file tables in memory | about 0.1 s | read while a program runs; **a write still restarts the Atom**, or a later save on the Atom could damage the card |
+
+- So on the Beeb, Master and Electron notes, controls, "tested" and favourites are saved while the game runs, and lists and pictures load meanwhile.
+- **On the Atom** a change waits in the launcher, marked "not saved yet", until the next Play, another machine, or "Save now (restarts the Atom)". Controls go to the Pico at once and can be tried.
+- Writing into `BEEB.MMB` (Add disk) restarts any Acorn: MMFS keeps a disk's catalogue in memory.
+- With an older Acorn core every use of the card still restarts it. The Pico finds out by itself which kind it has: an old core always answers "busy" while the machine runs.
+- Not looked at: ADFS on the Master (its partition isn't on this card). The MMFS source read is today's, the ROMs in the cores are older.
 
 ## Add disk, without the PC
 
@@ -191,11 +198,11 @@ If this is interrupted, the record with `adding` remains: it isn't shown as a ti
 
 Instructions are taken from the disks once, when the list is made or a disk is added. Removing a disk from `BEEB.MMB` isn't offered today and stays that way.
 
-## Questions for the user
+## The user's answers (2026-12-24)
 
-1. **Saving while an Acorn game runs:** let changes wait until the next Play, as described above? The other way is to save at once and restart the game each time. *Proposed: wait.*
-2. **"Demos, magazines and more" and "All disks" share their titles** (one set of notes per disk)? *Proposed: yes.*
-3. **Instructions and Wikipedia texts on the card**, as part of the title? The card already holds the disks they come from. *Proposed: yes.*
-4. **Going back to the original picture from any launcher**, which keeps a second picture on the card for changed titles? *Proposed: yes.*
-5. **New disks added on the PC:** is it all right that the PC's copy of the collection is no longer kept the same as the card's? *Proposed: yes, with the NAS backup of the card's `BEEB.MMB` made by hand when wanted.*
-6. **Pictures for the small screens now**, although their Acorn pages come later? It saves going through all titles again. *Proposed: yes.*
+1. Saving while a game runs: to do, by sharing the card (above).
+2. "Demos, magazines and more" stays. **"All disks" goes**: the Amiga side has no such list either.
+3. Instructions and Wikipedia texts: they must go on the card.
+4. Going back to the original picture from any launcher: yes.
+5. The PC's copy of the collection needn't match any more: the card is the master.
+6. Pictures for the small screens now: yes.

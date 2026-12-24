@@ -1,6 +1,6 @@
 # One title list on the card, for every launcher (Android first)
 
-**Status 2026-12-24: step 1 is written, `docs/card-format-acorn.md` (it also answers the open questions below, as proposals): the user reads it and answers its six questions. Nothing is built until then.**
+**Status 2026-12-24: step 1 is written, `docs/card-format-acorn.md` (it also answers the open questions below, as proposals): the user has read and answered it. First comes sharing the card with a running Acorn: done in the simulator, next the cores and the Pico firmware.**
 
 ## What the user decided (2026-12-24)
 
@@ -62,7 +62,7 @@ Open questions for step 1:
 
 ## The rule for the card while an Acorn runs
 
-Every use of the card restarts an Acorn. So all launchers:
+**Being changed: see "When an Acorn is running" in `docs/card-format-acorn.md`.** With today's cores every use of the card restarts an Acorn. So all launchers:
 
 - ask `machine` first (it doesn't touch the card), and again before each job;
 - fetch lists and pictures while the Amiga or the C64 runs, or as part of Play, which restarts the Acorn anyway;

@@ -229,9 +229,10 @@ begin
         rd(10, 0, 16, s, crc_a); expect("CMD10", s, x"FE");
         assert buf(0) = x"03" and buf(7) = x"01" and crc_a = dcrc(buf, 16) report "CID" severity failure;
         cmdx(9, x"00000000", s); expect("CMD9 (not there)", s, x"04");
-        -- the Pico asks while the machine runs: answered at once, status busy
-        status(s); assert s(1) = '1' report "not busy while running" severity failure;
-        n := reads; pxfer(x"03", 1, 0); assert reads = n report "Pico read the card of a running machine" severity failure;
+        -- the Pico asks while the machine runs: it gets its turn (more of it in acorn_share_tb.vhd)
+        status(s); assert s(1) = '0' and s(7 downto 4) = x"8" report "not ready while running" severity failure;
+        n := reads; pxfer(x"03", 1, 0); check(1, "Pico read while the machine runs");
+        assert reads = n + 1 report "Pico: not from the card" severity failure;
         -- a bad CRC once: read again, unnoticed
         n := inits; bad_read <= bad_read + 1; wait for 1 us;
         rd(17, 2, 512, s, crc_a); expect("after a bad CRC", s, x"FE"); check(2, "read tried twice");
