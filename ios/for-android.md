@@ -52,3 +52,12 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 
 ## B. FTP's `CWD` restarts the Atom
 - One word in `ftpd.c`: see entry 3 above.
+
+## C. The board stops at a change from the Atom to the C64 (Nigel-1, 2026-12-24; user: document it, don't fix it now)
+- **Seen:** an Atom game was running, a C64 cartridge game was started from the iPhone app: blank screen, and the board was gone from the network (no ping, no telnet, for 30 s and more; the rest of the WiFi was fine).
+  Nigel-1: Pico `c3eb2e7` (1.875), Tang set up with `c64-awake`.
+- **Perhaps the same earlier that evening:** the board was silent for at least 40 s and came back after a power-on. The phone had gone to sleep during a Play; which change of machine it was isn't known, nor whether the user had just switched it off.
+- **Not known:** the cause. Nothing could be read from the board while it was silent, and the Pico's trace starts afresh at each power-on. Guess: the C64 core didn't load, and without a core the Pico doesn't get as far as WiFi.
+- **What the tests covered:** `tools/switch_test.py` (40 changes, none hung, on Multicore-1) goes to the C64 from every machine, the Atom too, but only with an idle machine, never with a game running and not on Nigel-1.
+- **To look at:** the same change with an Atom game running, many times; the debug UART (the hang watch prints there) or the flash ID while it hangs.
+- **Way out for the user:** power off and on. The launchers can only say that the board doesn't answer.
