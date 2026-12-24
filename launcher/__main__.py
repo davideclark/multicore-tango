@@ -17,9 +17,9 @@ from .c64 import server as c64
 from .amiga import cardlib, ftp_put, server as amiga, sysdata
 
 # the first page's buttons, in order; a new system is a line here and a part in ROUTES
-SYSTEMS = [{"name": "Amiga", "path": "/amiga/", "color": "#ff9d3c", "about": "Games, demos, Workbench"},
-           {"name": "Acorn", "path": "/acorn/", "color": "#5cc8a0", "about": "BBC Micro, Master, Electron, Atom"},
-           {"name": "Commodore 64", "path": "/c64/", "color": "#8f8bff", "about": "Cartridges and disks"}]
+SYSTEMS = [{"name": "Amiga", "path": "/amiga/", "logo": "/logos/amiga.svg", "color": "#ff9d3c", "about": "Games, demos, Workbench"},
+           {"name": "Acorn", "path": "/acorn/", "logo": "/logos/acorn.svg", "color": "#5cc8a0", "about": "BBC Micro, Master, Electron, Atom"},
+           {"name": "Commodore 64", "path": "/c64/", "logo": "/logos/c64.svg", "color": "#8f8bff", "about": "Cartridges and disks"}]
 ROUTES = {"amiga": amiga.Handler, "acorn": acorn.Handler, "c64": c64.Handler}
 BLUETOOTH = {"multicore-1": "2C:CF:67:EC:51:B0"}           # the boards this launcher may type on; never a search by name
 
@@ -58,6 +58,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             with open(os.path.join(paths.HERE, "index.html"), "rb") as f:
                 return self._body(200, f.read(), "text/html; charset=utf-8")
+        if path in [s["logo"] for s in SYSTEMS]:
+            with open(paths.DATA + path if os.path.exists(paths.DATA + path) else paths.HERE + path, "rb") as f:
+                return self._body(200, f.read(), "image/svg+xml")
         if path[1:] in ROUTES:
             self.send_response(302)
             self.send_header("Location", path + "/")

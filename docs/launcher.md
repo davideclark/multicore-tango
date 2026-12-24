@@ -19,6 +19,7 @@ against a pretended Pico over WiFi and Bluetooth).
 - The Acorn titles come from acorn-tango's `downloads/sdcard/multi_disk_image.img`, which is what went onto Multicore-1's card. A disk added there later would be in the list but not on this card.
 - Acorn notes, controls, descriptions and tested titles: `launcher/acorn/*.json`, in git. The rest of what it writes: `launcher/data/`, not in git.
 
+- **First page (user's wish, 2026-12-24):** big tiles with each system's logo, heading and footer as before. Where the logos come from, and why the Acorn is our own drawing: `launcher/logos/README.md`.
 - **C64 page (2026-12-24, `launcher/c64/`): done, tried by the user on Multicore-1 ("all seems to be working well"; asked to try cartridge, disk, a switch from another machine, and a `.prg`).** The games are the files in the card's `C64` folder, one row per name; Play takes
   the cartridge if there is one, else the disk, else the program; the other forms have their own button. All over WiFi: the C64, like the Amiga, doesn't mind card accesses. No pictures, no Add game yet; new files on the card show up by themselves.
   A command now names the machines it is for (`board.command(..., on=)`), and the Acorn side types only while an Acorn runs, no longer whenever it isn't the Amiga.

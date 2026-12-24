@@ -8,13 +8,12 @@
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #12151c; color: #e8ebf2; font: 17px/1.5 system-ui, sans-serif; }
   h1 { margin: 40px 0 4px; text-align: center; font-size: 28px; }
   #now { text-align: center; color: #a3acbd; min-height: 1.5em; }
-  main { flex: 1; display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-content: center; padding: 24px; }
-  a { width: min(320px, 100%); box-sizing: border-box; padding: 44px 20px; border-radius: 16px; border: 2px solid var(--c); background: #1b202b;
-    color: inherit; text-align: center; text-decoration: none; }
-  a[href]:hover, a[href]:focus-visible { background: #252c3a; outline: none; box-shadow: 0 0 0 3px var(--c); }
-  a b { display: block; font-size: 32px; color: var(--c); }
-  a span { color: #a3acbd; }
-  a:not([href]) { opacity: .4; }
+  main { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; padding: 18px; }
+  a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 220px; padding: 28px;
+    border-radius: 18px; border: 5px solid var(--c); background: #f6f5f0; color: #3a4152; text-align: center; text-decoration: none; }
+  a:hover, a:focus-visible { background: #fff; outline: none; box-shadow: 0 0 0 5px var(--c); }
+  a img { width: min(420px, 86%); height: min(190px, 24vh); min-height: 90px; object-fit: contain; }
+  a span { font-size: 19px; }
   footer { padding: 16px 24px 32px; text-align: center; color: #a3acbd; }
   footer p { margin: 0 0 10px; }
   button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid #56607a; background: #1b202b; color: #e8ebf2; cursor: pointer; }
@@ -33,9 +32,9 @@ const $ = (s) => document.querySelector(s);
   const r = await (await fetch("/api/systems")).json();
   $("#name").textContent = document.title = r.name;
   for (const s of r.systems) {
-    const a = document.createElement("a"), b = document.createElement("b"), t = document.createElement("span");
-    if (s.path) a.href = s.path; a.style.setProperty("--c", s.color); b.textContent = s.name; t.textContent = s.about;
-    a.append(b, t); $("#systems").append(a);
+    const a = document.createElement("a"), i = document.createElement("img"), t = document.createElement("span");
+    a.href = s.path; a.style.setProperty("--c", s.color); i.src = s.logo; i.alt = s.name; t.textContent = s.about;
+    a.append(i, t); $("#systems").append(a);
   }
 })();
 async function now() {

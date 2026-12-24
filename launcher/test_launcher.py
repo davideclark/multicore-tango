@@ -523,6 +523,8 @@ class Tests(unittest.TestCase):
     def test_first_page(self):
         self.assertIn(b"Multicore Launcher", self.get("/", raw=True))
         self.assertEqual(self.get("/api/board"), {"machine": "Atom"})
+        for s in self.get("/api/systems")["systems"]:
+            self.assertIn(b"<svg", self.get(s["logo"], raw=True))
         self.assertIn(b"All systems", self.get("/amiga", raw=True))         # sent on to /amiga/
 
     def update(self, release):
