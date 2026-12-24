@@ -31,15 +31,23 @@ module tb;
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
   real rise = 0, off = 0; reg slow = 1; wire chipcs;
   integer mid = 0;
-  always @(fcs) if(fcs === 1'bz) begin if(!slow) begin : up #(rise) if(fcs === 1'bz) slow = 1; end end else slow = fcs;
-  assign #(10, 0) chipcs = slow;
+  // let go, the select line gets to the level fl after rise ns: 1 = a pull-up, 0 = it drifts down beside the running clock
+  integer fl = 1; reg seen = 1;
+  always @(fcs) if(fcs === 1'bz) begin if(slow != fl) begin : up #(rise) if(fcs === 1'bz) slow = fl; end end else slow = fcs;
+  // the chip only sees it high when it was so for a while (XT25F64: 20 ns)
+  always @(slow) if(!slow) seen = 0; else begin : high #20 if(slow) seen = 1; end
+  assign chipcs = seen;
   integer i, k, wrong = 0; reg [31:0] c; reg [7:0] got; reg [7:0] e;
   always #HALF clk = ~clk;
-  flash dut(clk, resetn && !(resets != 0 && fo), ready, addr, cs && !lv, dout, fcs, di, h, w, d_o, busy);
+  flash dut(clk, resetn && !(resets != 0 && fo),
+`ifdef PINS
+    resetn,
+`endif
+    ready, addr, cs && !lv, dout, fcs, di, h, w, d_o, busy);
   assign di = ldr ? ldi : 1'bz;
   chip u(ldr ? lcs : chipcs, ldr ? lck : ~clk, di, d_o);
   initial begin
-    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); if($value$plusargs("rise=%f", rise)); if($value$plusargs("off=%f", off)); if($value$plusargs("mid=%d", mid)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
+    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); if($value$plusargs("rise=%f", rise)); if($value$plusargs("off=%f", off)); if($value$plusargs("mid=%d", mid)); if($value$plusargs("fl=%d", fl)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
     for(i = 0; i < 100; i = i + 1) begin
       addr = $random; @(negedge clk) cs = 1; wait(busy); @(negedge clk) cs = 0; wait(!busy); #60;
       e = u.at(addr); if(dout !== e) wrong = wrong + 1;

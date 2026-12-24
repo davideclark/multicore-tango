@@ -56,6 +56,7 @@ def patch(name, *pairs):
 
 
 ez = "_" + a.variant if a.variant else ""
+subprocess.run([sys.executable, os.path.join(HERE, "patch_flash.py"), os.path.join(SRC, "misc", "flash_dspi.v")], check=True)
 shutil.copyfile(os.path.join(HERE, "..", "nanomig", "handover.v"), os.path.join(SRC, "misc", "handover.v"))
 patch("misc/sysctrl.v", ("                if(state == 4'd2) data_out <= 8'h00;   // old: core id 2 = C64\n",
                          "                if(state == 4'd2) data_out <= 8'h00;   // old: core id 2 = C64\n"
@@ -63,7 +64,7 @@ patch("misc/sysctrl.v", ("                if(state == 4'd2) data_out <= 8'h00;  
 patch(f"tang/tn20k/c64nano{ez}.vhd",
       ("    ws2812      : out std_logic;\n", "    ws2812      : out std_logic;\n    reconfig_n  : out std_logic; -- multicore-tango\n"),
       ("signal flash_lock      : std_logic;\n", "signal flash_lock      : std_logic;\nsignal flash_off       : std_logic; -- multicore-tango\nsignal leaving         : std_logic;\n"),
-      ("    resetn    => flash_lock,\n", "    resetn    => flash_lock and not flash_off,\n"),
+      ("    resetn    => flash_lock,\n", "    resetn    => flash_lock and not flash_off,\n    pins_on   => flash_lock,\n"),
       ("    cs        => c1541rom_cs,\n", "    cs        => c1541rom_cs and not leaving,\n"),
       ('(X"2" & "000" & dos_sel & c1541rom_addr)', f'("{a.roms >> 17:07b}" & dos_sel & c1541rom_addr)'),
       ("-- decode SPI/MCU data received for human input devices (HID) \n",

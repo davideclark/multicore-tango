@@ -23,9 +23,10 @@ reg       go;
 // reader ends that mode at the start (16 ones, 17 of its 85 MHz clocks after the reset), but enters it again with its first
 // read (from clock 38; the C64's reader is the same at 64 MHz with a 32 MHz clock here). So: reset, 9 of our 28 MHz clocks (27 of its) without, reset again, and then the hand-over.
 // The C64's drive reads its ROM from the flash chip all the time. A switch in the middle of a read (2026-12-24: the board hung between
-// the C64 and the next core): in the first reset nothing drives the chip's select line, and a pull-up takes a while to end the read; in
-// HOLD clocks it has. With 4 clocks, or with new reads going on, the 16 ones got lost in up to 4 of 10 switches (../c64/flash_tb.v).
-localparam END = HOLD + 12;
+// the C64 and the next core). In NanoMig's reader the reset lets go of the chip's select line; nothing pulls it up for sure, and waiting longer
+// for that made it worse on the board (it hung at the first switch). In the C64 the pins stay driven (../c64/patch_flash.py): the first
+// reset ends a read, the second one the start of the next. Simulated with every case in ../c64/run_tests.sh.
+localparam END = HOLD + FREE + 3;
 reg [6:0] count;
 wire last = count == END;
 assign reconfig_n = !last;
