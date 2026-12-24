@@ -323,6 +323,10 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
             tn_puts(fd, "ERROR: no such drive (try 'help')\r\n");
         } else {
             sdc_image_open(drive, NULL);
+            /* C64: drive 1 is the cartridge slot. The core has copied the cartridge into its memory, so it only goes
+             * with the menu's "Detach Cartridge + Reset". No other core has an action of this name. */
+            if (drive == 1 && config_get_action("detach_reset"))
+                sys_run_action_by_name("detach_reset");
             tn_puts(fd, "OK\r\n");
         }
     } else if (!strcasecmp(verb, "reset")) {
