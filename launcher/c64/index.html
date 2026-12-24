@@ -41,7 +41,7 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const NAMES = { cartridge: "Cartridge", disk: "Disk", program: "Program" };
-let shown = "", running = false, tidying = false, list = [];
+let shown = "", running = false, tidying = false, list = [], machine = "";
 const add = (to, tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; to.append(e); return e; };
 function draw(games) {
   list = games;
@@ -63,8 +63,9 @@ async function look() {
   try { r = await (await fetch("api/games")).json(); } catch (e) { r = { error: "The launcher on the PC has stopped" }; }
   if (running) return;
   if (r.games) draw(r.games);
+  if (r.machine) machine = r.machine;
   $("#dot").className = r.error ? "bad" : r.busy ? "" : "ok";
-  $("#status").textContent = r.error || (r.busy ? "The board is busy" : r.machine === "Commodore 64" ? "Commodore 64 is running" : `${r.machine} is running. Play switches the board to the Commodore 64.`);
+  $("#status").textContent = r.error || (r.busy ? "The board is busy" : r.machine === "Commodore 64" ? "Commodore 64 is running" : `${r.machine} is running. Play, Add and Remove switch the board to the Commodore 64.`);
 }
 async function run(title, path, body, form) {
   if (running) return;
@@ -102,6 +103,7 @@ async function choose(file) {
     if (f.problem) add(text, "small", `Can't be used: ${f.problem}`, "bad");
     return { i, tick, name };
   });
+  if (machine && !["Commodore 64", "Amiga"].includes(machine)) add($("#form"), "small", `This switches the board from the ${machine} to the Commodore 64.`);
   $("#send").hidden = !rows.some((x) => x.tick.checked);
   $("#send").onclick = () => run("Add game", "api/add", { turn: r.turn, files: rows.filter((x) => x.tick.checked).map((x) => ({ file: x.i, title: x.name.value })) }, true);
 }

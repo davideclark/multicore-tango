@@ -141,6 +141,14 @@ class Launcher:
         f.login("amiga", "x")
         return f
 
+    def card_ready(self, say):
+        """An Acorn restarts at every use of the card, so the C64 takes over first."""
+        m = self.pico.running()
+        if m not in CARD_OK:
+            say(f"the {board.MACHINES[m]} can't run while the card is written: switching to the Commodore 64")
+            self.pico.switch("c64", say)
+            time.sleep(BOOT_S)
+
     def look(self, name, data):
         """What a download holds; kept here until the next one, so that adding needs only its number."""
         found = addgame.look(name, data)
@@ -165,13 +173,18 @@ class Launcher:
         if not names or len({n.lower() for n in names}) != len(names):
             raise addgame.Problem("choose at least one, and give each file of the same kind its own name")
 
-        def work(say):
-            self.pico.require(CARD_OK)
-            self.read_card()
+        def free():
             there = {n.lower() for n in self.names}
             for n in names:
                 if n.lower() in there:
                     raise addgame.Problem(f"{n} is on the card already: choose another name")
+
+        def work(say):
+            if self.pico.running() not in CARD_OK:
+                free()                                  # by the list we have: no change of machine for nothing
+            self.card_ready(say)
+            self.read_card()
+            free()
             try:
                 for (f, _), n in zip(todo, names):
                     say(f"copying {n} ({f['size'] // 1024} KB)")
@@ -186,7 +199,7 @@ class Launcher:
         keep = os.path.join(paths.C64_DATA, "removed")
 
         def work(say):
-            self.pico.require(CARD_OK)
+            self.card_ready(say)
             inside = [l.split(": ", 1) for l in self.ask("drives", on=CARD_OK) if ": " in l]
             try:
                 for n in files:

@@ -584,8 +584,10 @@ class Tests(unittest.TestCase):
     def test_c64_add(self):
         self.c64_card()
         disk = bytes(range(256)) * 683
-        for start in ("c64", "amiga"):
+        for start in ("c64", "amiga", "atom"):
             self.fake.c64 = dict(C64_CARD)
+            if start == "atom":
+                self.get("/c64/api/games")              # (the list it remembers)
             self.be(start)
             r = self.look("ouch.zip", self.zip(ouch_run_v1__crt=crt(), ouch_run_v1__d64=disk, readme__txt=b"x", bad__crt=crt(77)))
             self.assertEqual([(f["title"], f["ext"], f["problem"][:19]) for f in r["files"]],
@@ -593,6 +595,8 @@ class Tests(unittest.TestCase):
             CardFtp.drop, CardFtp.flip = 1, 1               # a dropped line and a wrong byte: both noticed
             got = self.post("/c64/api/add", turn=r["turn"], files=[{"file": 0, "title": "Ouch!  Run"}, {"file": 1, "title": "Ouch! Run"}])
             self.assertTrue(got["ok"], got)
+            self.assertEqual(self.fake.machine, "amiga" if start == "amiga" else "c64")
+            self.assertEqual(self.sent("atom"), ["machine c64"] if start == "atom" else [])
             self.assertEqual((CardFtp.drop, CardFtp.flip), (0, 0))
             self.assertEqual(self.fake.c64, {**C64_CARD, "Ouch! Run.crt": crt(), "Ouch! Run.d64": disk})
             self.assertIn("Ouch! Run", [g["title"] for g in self.get("/c64/api/games")["games"]])
@@ -622,16 +626,17 @@ class Tests(unittest.TestCase):
         CardFtp.flip = 9
         self.assertIn("doesn't read back right", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "New"}])["log"][-1])
         self.assertEqual({n: d for n, d in self.fake.c64.items() if n != addgame.PART}, C64_CARD)
-        self.be("atom")
-        self.assertIn("Atom is running", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "New"}])["log"][-1])
-        self.assertIn("Atom is running", self.post("/c64/api/remove", title="Tool")["log"][-1])
+        self.be("atom")                                 # a name that is taken: no change of machine for it
+        self.assertIn("already", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "tool"}])["log"][-1])
+        self.assertEqual(self.fake.machine, "atom")
 
     def test_c64_remove(self):
         self.c64_card()
         self.be("c64")
         self.get("/c64/api/games")
         self.assertIn("bad request", self.post("/c64/api/remove", title="notes")["log"][0])
-        for title in ("Both", "Other"):
+        for title, start in (("Both", "c64"), ("Other", "atom")):
+            self.be(start) if start == "atom" else None
             r = self.post("/c64/api/remove", title=title)
             self.assertTrue(r["ok"], r)
         self.assertEqual(sorted(self.fake.c64), ["Tool.prg", "notes.txt"])
