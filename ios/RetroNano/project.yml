@@ -39,7 +39,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.davidclark.tangolauncher
-        PRODUCT_NAME: RetroNano
+        PRODUCT_NAME: TangoLauncher           # Xcode takes the App Store Connect name from the build
+        PRODUCT_MODULE_NAME: RetroNano
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
@@ -72,9 +73,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.davidclark.tangolauncher.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/RetroNano.app/RetroNano"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/TangoLauncher.app/TangoLauncher"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
+  TangoLauncher:                              # for the archive: its name is the scheme's
+    build:
+      targets:
+        RetroNano: all
   RetroNano:
     build:
       targets:
