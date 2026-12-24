@@ -1,0 +1,66 @@
+# XcodeGen spec for the Multicore app (copied from amiga-tango's RetroNano; target and module keep the old name).
+# Needs amiga-tango cloned beside multicore-tango for the WHDLoad test files. Generate the Xcode project with:
+#   cd ios/RetroNano && xcodegen   (in multicore-tango)
+# The generated RetroNano.xcodeproj is not committed (see .gitignore); run xcodegen after a pull.
+name: RetroNano
+options:
+  bundleIdPrefix: com.davidclark
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.2"
+settings:
+  base:
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: Y6T4299ML8
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  RetroNano:
+    type: application
+    platform: iOS
+    sources:
+      - RetroNano
+      # the Amiga's CRC checker for the WHDLoad install floppy (amiga-tango's tools/amiga/crc), Android's asset here
+      - path: ../../android/app/src/main/assets/amiga/crc
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.davidclark.multicore
+        PRODUCT_NAME: RetroNano
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Multicore
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Multicore connects to your FPGA computer's controller over Bluetooth to start games and change disks."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Multicore connects to your FPGA computer's controller over your WiFi network when Bluetooth is out of range."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  RetroNanoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - RetroNanoTests
+      # the WHDLoad quick check's shared test files (amiga-tango's tools/make_whdcheck_tests.py), as a folder in the test bundle
+      - path: ../../../amiga-tango/tests/whdcheck
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: RetroNano
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.davidclark.multicore.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/RetroNano.app/RetroNano"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  RetroNano:
+    build:
+      targets:
+        RetroNano: all
+        RetroNanoTests: [test]
+    test:
+      targets: [RetroNanoTests]

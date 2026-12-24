@@ -1,0 +1,26 @@
+{
+ "block": {
+  "title": "LastNinja2",
+  "dir": "L/LastNinja2",
+  "aga": false,
+  "launch": [
+   {
+    "label": "LastNinja2",
+    "slave": "LastNinja2.Slave",
+    "args": [
+     "PreLoad"
+    ],
+    "command": "whd \"DH1:L/LastNinja2\" \"LastNinja2.Slave\" PreLoad"
+   }
+  ],
+  "slaves": {
+   "LastNinja2.Slave": {
+    "release": "Version 1.1 99.09.30",
+    "sha256": "91006358beae8e985b7989c42c27992131e477e9c5a585be565a732b18d14264",
+    "dir": "data"
+   }
+  }
+ },
+ "crc": "170dae7e 1233 Games:L/LastNinja2.info\nba0ce860 2442 Games:L/LastNinja2/Install\n4531738a 691 Games:L/LastNinja2/Install.info\nc5550030 892 Games:L/LastNinja2/LastNinja2.Slave\n462f77c5 16085 Games:L/LastNinja2/LastNinja2.info\n7607cc5d 780 Games:L/LastNinja2/README\n",
+ "script": "; NanoMig: add a WHDLoad game, made by the web launcher (tools/whdpack.py)\nFailAt 21\nEcho \"Adding Last Ninja 2 (WHDLoad) as Games:L/LastNinja2\"\nEcho \"Waiting for the network...\"\nSet n 0\nLab waitnet\nping -c 1 192.168.253.1 >NIL:\nIf VAL $RC GT 0\n  Set n `Eval $n + 1`\n  If VAL $n GT 90\n    Echo >WHDLAUNCH:done \"FAILED no network after 90 s\"\n    Skip fail\n  EndIf\n  Wait 1\n  Skip waitnet BACK\nEndIf\nIf EXISTS \"Games:L/LastNinja2\"\n  Echo >WHDLAUNCH:done \"FAILED Games:L/LastNinja2 is already there\"\n  Skip fail\nEndIf\nEcho \"Fetching the pack (7 KB, about 1 min)...\"\nDelete >NIL: Games:whdinstall.lha QUIET\nwget -nv --tries=3 --timeout=60 -o RAM:wget.log -O Games:whdinstall.lha ftp://192.168.253.1/Launcher/whdinstall/pack.lha\nEcho >RAM:pack.crc \"bca6ab88 7932 Games:whdinstall.lha\"\nWHDLAUNCH:crc -c RAM:pack.crc\nIf WARN\n  Echo >WHDLAUNCH:done \"FAILED the pack did not arrive whole\"\n  Skip cleanup\nEndIf\nIf NOT EXISTS Games:L\n  MakeDir Games:L\nEndIf\nEcho \"Unpacking...\"\nWHDLAUNCH:lha -N -m -q x Games:whdinstall.lha Games:L/\nIf WARN\n  Echo >WHDLAUNCH:done \"FAILED LhA could not unpack it (disk full?)\"\n  Skip undo\nEndIf\nEcho \"Checking the files...\"\nWHDLAUNCH:crc -c WHDLAUNCH:files.crc >RAM:check.log\nIf WARN\n  Copy RAM:check.log WHDLAUNCH:check.log QUIET\n  Echo >WHDLAUNCH:done \"FAILED some files differ after unpacking\"\n  Skip undo\nEndIf\nDelete >NIL: Games:whdinstall.lha QUIET\nEcho >WHDLAUNCH:done \"OK\"\nEcho \"Done: Last Ninja 2 is installed in Games:L/LastNinja2.\"\nEcho \"Starting it...\"\nWait 3\ncd \"Games:L/LastNinja2\"\nWHDLoad SLAVE=\"LastNinja2.Slave\" PreLoad\nSkip end\nLab undo\nDelete >NIL: \"Games:L/LastNinja2\" \"Games:L/LastNinja2.info\" ALL QUIET\nLab cleanup\nDelete >NIL: Games:whdinstall.lha QUIET\nLab fail\nEcho \"*** The install did not work (see above). Nothing was added. ***\"\nWait 30\nLab end\n"
+}
