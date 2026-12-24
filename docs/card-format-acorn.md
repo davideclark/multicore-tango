@@ -1,0 +1,201 @@
+# The Acorn title list on the SD card: format
+
+**Status 2026-12-24: a proposal for the user to read. Nothing of it is built.** Why and what was decided: `docs/shared-titles-and-apps.md`. Six questions for the user are at the end.
+
+The numbers here were measured with the real collection: trial records for every title were made on the PC and compared with the Pico's limits.
+
+## In short
+
+- All Acorn titles go onto the card, in files like those of the Amiga list. Every launcher reads them from there and none needs the PC.
+- It is **a list of its own beside the Amiga's**, so nothing changes for the Amiga or for the old launchers.
+- Only the Pico writes it. If two launchers change the same title, the second is told, loads it again and tries again, as on the Amiga.
+- A title's record holds everything needed to show **and start** it, including the exact text to type. So a fix for one game (as for Cholo or Airlift) is made once and every launcher has it.
+- About 1.9 MB of titles and texts, plus pictures (18 MB in their present size, and the smaller sizes made from them).
+
+## Why not inside the Amiga's list
+
+The old launchers read `Launcher/library/version.txt`. The web launcher, the Android app and the iPhone app skip sections they don't know. The two small screens don't: they would fetch every Acorn letter file over Bluetooth (1.9 MB, at
+about 5 KB/s), throw it away, and leave their quick way of updating at each Acorn change. A separate list avoids that, and also keeps the two version numbers apart: marking an Acorn game as tested doesn't make an Amiga launcher look for news.
+
+The C64 gets a third list the same way later (`Launcher/c64/`).
+
+## Files
+
+```
+Launcher/acorn/
+  version.txt              "<version>", then "<section>/<L> <version>" lines, then "system <version>"
+  changes.log              "<version> put|remove <section>/<L> <entry>", only ever added to
+  next.txt                 "<section> <next free number>"
+  system.json              machines, waiting times, key tables (below)
+  favorites.txt            one title per line: "beeb/1209"
+  <section>/<L>.txt        titles: "<entry> TAB <rev> TAB <record>"
+  media/<section>/<NN>/<entry>/    a title's pictures (NN = entry / 100, two digits)
+  packs/<section>/<L>.pack         the phones' pictures of one letter in one file, for the first fetch
+  incoming/<file>          what a launcher uploaded for the Pico to take in
+```
+
+All as in `Launcher/library/` (amiga-tango's `docs/master-title-list-design-2026-12-07.md`, "As built"). `rev` is the list's version at the title's last change; the Pico sets it.
+Nothing outside this folder changes: the games stay in `BEEB.MMB` and `ASA`.
+
+## Sections and numbers
+
+| Section | Titles | Number | Letter file |
+|---|---|---|---|
+| `beeb` | 1,216 | new, given once | first letter of the title, `0` for the rest |
+| `electron` | 603 | new, given once | the same |
+| `atom` | 1,105 | the archive's own number (`atom/890` stays) | the same |
+| `disks` | 629 | the disk's number in the collection | its hundreds: disk 360 is in `disks/3.txt`; `A` for 1000-1099 and so on |
+
+- That is 91 letter files; the Pico can keep 160 per list. The largest is 108 KB (the Amiga's largest is 205 KB, which takes 1.4 s to change).
+- **"Demos, magazines and more" is no section of its own any more.** Today a disk like 360 is there twice, as `more/disk360` and as `disks/disk360`, with separate notes. On the card it is one title with `"more":true`, shown in both lists, with one set of notes.
+- Today's text name goes into the record as `key`, to carry over notes, controls, tested, favourites and pictures.
+- Numbers are never used again. The PC keeps the table text name -> number (git-ignored, backed up to the NAS), so that a list made for another board gets the same numbers.
+
+## A title's record
+
+One line of compact JSON, at most 32 KB (largest in the trial: 6.6 KB). Shown here over several lines:
+
+```json
+{"title":"Zalaga","entry":1209,"section":"beeb","folder":"Z","key":"beeb/ZALAGA|A1-R1",
+ "publisher":"Aardvark","profile":"beeb","machine":"master","disk":27,
+ "start":{"type":["OS.\"DIN 0 27\":OS.\"DIN 2 28\":PA.=&1900:CH.\":0.$.ZALAGA\""]},
+ "notes":"...","controls":{"1":{"left":"1d","cross":"28"}},"tested":"2026-12-21",
+ "about":"...","wiki":{"text":"...","title":"...","url":"..."},"instructions":"...",
+ "media":{...}}
+```
+
+| Field | Meaning |
+|---|---|
+| `title`, `entry`, `section`, `folder` | needed by the Pico; `folder` is the letter file |
+| `key` | today's text name |
+| `publisher`, `genre`, `collections` | as today (the last two: Atom only) |
+| `profile` | the machine it is made for: `beeb`, `master`, `electron`, `atom` |
+| `machine` | the machine the user chose; left out when it is `profile`. Same two names as on the Amiga |
+| `disk` | its disk's number; none for the Atom |
+| `start` | how to start it, see below |
+| `start_electron` | the same for the Electron, only where it differs (999 titles and disks) |
+| `notes` | the user's notes, up to 2,000 characters |
+| `controls` | per player ("1", "2"): pad input -> key code or joystick action, as in today's `controls.json` |
+| `tested` | the day it was marked; left out when not tested |
+| `about` | the user's own description. Deleting it brings `wiki` back |
+| `wiki` | the Wikipedia text with its page's title and address (300 titles) |
+| `instructions` | the text found on the disk (295 titles, 449 KB together) |
+| `added` | file name and day, for a disk added by the user |
+
+A launcher that changes a record keeps every field it doesn't know, so that a newer launcher's data survives an older one.
+
+### Start
+
+```json
+"start":{"type":["<line>", "<line>"],"shift":true}
+```
+
+1. Switch to the machine if another one runs, and bring it to a fresh BASIC prompt.
+2. Type each line, with Return.
+3. With `"shift":true`: Shift+Break afterwards (the disk starts itself).
+4. Send the title's `controls` to the Pico: `padmap clear`, then one `padmap set` for each.
+
+The lines are those the web launcher types today, with all its special cases already in them. The longest is 126 characters.
+
+### Disks
+
+A `disks` record also has what the title page shows, so that no launcher reads disk images:
+
+```json
+{"title":"...","entry":360,"section":"disks","folder":"3","more":true,"profile":"beeb","name":"...",
+ "second":361,"opt":3,"files":[["$.!BOOT",25,6400,6400,0], ...], "start":{...}}
+```
+
+- `name`: the disk's name in the collection. `first` or `second`: the disk's other side. `opt`: its start option.
+- `files`: name, size, load address, start address, 1 for BASIC. A sixth item is a ready line to type where the usual rule doesn't work (Airlift).
+- To start a file picked from the list, the launcher builds the line itself. That rule goes into a file of test cases which every launcher's tests use, as `search_cases.json` does for the search.
+- Titles sharing the disk: all with the same `disk`, found in the launcher's copy of the list.
+
+## Pictures
+
+The Acorn pictures are screenshots, nearly all 640 pixels wide, WebP, 116 KB at most: 986 pictures for 1,383 titles.
+
+```json
+"media":{"shot":"media/beeb/12/1209/shot.webp","phone":"packs/beeb/Z.pack",
+         "screen":["shot-s.jpg","shot-l.jpg","icon-s.565","icon-l.565"],"stamp":"..."}
+```
+
+- Same file names, sizes and `stamp` as in the Amiga list, so the apps and screens can use the code they have. `stamp` changes with the picture, which tells a launcher to fetch it again.
+- A picture used by several titles is stored with each of them.
+- A picture set later gets its phone size as a file (`phone_files`), not in the bundle.
+- **Back to the first picture**: when a user's picture first replaces the original, the original stays beside it as `first.webp` and `"first":true` is set. Any launcher can then go back to it, not only the one that changed it (on the Amiga only that one can).
+- "No picture" is `"media":{"none":true}`.
+
+## `system.json`
+
+```json
+{"format":1,"profiles":["beeb","master","electron","atom"],
+ "machines":{"beeb":{"name":"BBC Micro","boot":2.5,"line":0.3,"reset":"full","copro_off":true,"keys":{"A":[4,0]}}}}
+```
+
+Per machine: seconds until the prompt is there, the pause after a line, how to reset it, and which key gives which character. The web launcher has these in its program today; here, every launcher gets the same values and a correction reaches
+all of them. With the key tables it is about 3.5 KB (limit 8 KB).
+
+## Pico commands
+
+The commands of the Amiga list with the list's name in front; replies unchanged. Without the name they mean the Amiga list, as now.
+
+```
+lib acorn version | changes <since> | newentry <section>
+lib acorn get <section>/<entry> <L>
+lib acorn put <section>/<entry> <L>|- <rev> <file>
+lib acorn remove <section>/<entry> <L> <rev>
+lib acorn system <file> <rev>
+lib acorn read <file> <offset> <count>      lib acorn write <file> <offset> <base64>
+fav acorn                                   fav acorn add|remove <section>/<entry>
+```
+
+- `ERROR: CHANGED <rev>`: changed elsewhere since. `ERROR: EXISTS <rev>`: that number is taken.
+- Favourites have a file of their own: the Amiga's holds about 1,300 titles and old launchers don't see entries they can't show.
+- At power-on the Pico finishes or drops a change that a power cut interrupted, in each list.
+- A Pico with older firmware gives no `OK`: the launcher then says that the Pico needs an update.
+
+## Reading the list
+
+As on the Amiga: `version.txt` first; then `system.json` and the letter files whose version changed; then new pictures; the launcher's own copy of `version.txt` last, so that a fetch that was cut off is done again. Each launcher keeps a copy and shows it at once, also without the board.
+
+## When an Acorn is running
+
+**Each time the Pico uses the card, a running Acorn restarts.** On the PC this didn't matter: notes, controls and "tested" were files there. On the card, saving while a game runs would end the game, just when one is trying out its controls. So:
+
+- **First ask `machine`**, which doesn't touch the card. While an Acorn runs, don't check for news and don't fetch pictures; show the copy.
+- **Changes made while an Acorn runs wait in the launcher**, marked "not saved yet". Controls go to the Pico at once (`padmap set` doesn't use the card), so they can be tried in the game.
+- They are saved with the next Play (which restarts the Acorn anyway), when the Amiga or the C64 runs, or with a button "Save now (restarts the game)".
+- If the title was changed elsewhere meanwhile, the launcher reads it again and puts only the fields changed here into it.
+
+## Add disk, without the PC
+
+Today the PC's copy of the collection is compared with the card. From now on the card alone counts:
+
+1. Read the catalogue of `BEEB.MMB` on the card (8 KB for each 511 disks) and choose a slot that is free there **and** has no record in `disks`. Free now: 159 for the Beeb, 234 for the Electron.
+2. `lib acorn put disks/<n> - 0` with `"adding":true`. If another launcher is taking the same slot, the Pico answers `EXISTS`: choose the next one.
+3. Write the disk into the slot, read it back and compare; then its catalogue entry. `BEEB.MMB` keeps its size and place.
+4. Put the finished record, and a title in `beeb` or `electron`.
+
+If this is interrupted, the record with `adding` remains: it isn't shown as a title, and Add disk offers to finish or clear it. The launcher must read the disk's catalogue itself (names, sizes, start option), about as much work as the web launcher's `mmb.py`.
+
+## Making the first list
+
+- The web launcher makes it once from the collection, the notes, controls, tested, favourites, chosen machines, texts and pictures on the PC, and copies it to the card while the Amiga runs. Every file is compared after copying. `version.txt` is written last, so a launcher never sees half a list.
+- After that the web launcher is a launcher like the others. Its files on the PC are only a copy; it also keeps a backup of the list, because the card then holds the only master.
+- `notes.json`, `controls.json` and `tested.json` stay in git as they are now and are no longer updated.
+- **Never in this public repo:** the list itself, Wikipedia texts, instructions, pictures.
+- A list belongs to its collection. All Acorn boards have the same one so far; another board's added disks need their own records.
+
+## Not in this format
+
+Instructions are taken from the disks once, when the list is made or a disk is added. Removing a disk from `BEEB.MMB` isn't offered today and stays that way.
+
+## Questions for the user
+
+1. **Saving while an Acorn game runs:** let changes wait until the next Play, as described above? The other way is to save at once and restart the game each time. *Proposed: wait.*
+2. **"Demos, magazines and more" and "All disks" share their titles** (one set of notes per disk)? *Proposed: yes.*
+3. **Instructions and Wikipedia texts on the card**, as part of the title? The card already holds the disks they come from. *Proposed: yes.*
+4. **Going back to the original picture from any launcher**, which keeps a second picture on the card for changed titles? *Proposed: yes.*
+5. **New disks added on the PC:** is it all right that the PC's copy of the collection is no longer kept the same as the card's? *Proposed: yes, with the NAS backup of the card's `BEEB.MMB` made by hand when wanted.*
+6. **Pictures for the small screens now**, although their Acorn pages come later? It saves going through all titles again. *Proposed: yes.*

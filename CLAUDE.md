@@ -132,7 +132,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
-   **Next (user, 2026-12-24): a new Android app for all machines, Acorn first, with the SD card as the master copy of all titles and nothing depending on the PC. Decisions, facts and steps: `docs/shared-titles-and-apps.md`. Not started: the user wants to be asked first.**
+   **Next (user, 2026-12-24): a new Android app for all machines, Acorn first, with the SD card as the master copy of all titles and nothing depending on the PC. Decisions, facts and steps: `docs/shared-titles-and-apps.md`. The card format is written, `docs/card-format-acorn.md`: build nothing until the user has read it and answered its questions.**
    `android/` is an unchanged, uncommitted copy of amiga-tango's app. Don't open the old app on Multicore-1 while an Acorn runs: it restarts it.
    The C64 page has Play, Add game, Remove and pictures (user: add, play and pictures work); any machine may be running, as it switches to the C64 itself.
 7. **C64: sixth machine; disks, cartridges, controller and sound work (user, 2026-12-24; `docs/c64.md`, "Games").** The drive stays on CBM DOS (user's choice; Dolphin DOS doesn't work in our core). Its page in the launcher works (user; `docs/launcher.md`).

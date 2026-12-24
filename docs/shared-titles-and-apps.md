@@ -1,6 +1,6 @@
 # One title list on the card, for every launcher (Android first)
 
-**Status 2026-12-24: discussed with the user, nothing started. The user said "document everything and don't start yet": ask before step 1.**
+**Status 2026-12-24: step 1 is written, `docs/card-format-acorn.md` (it also answers the open questions below, as proposals): the user reads it and answers its six questions. Nothing is built until then.**
 
 ## What the user decided (2026-12-24)
 
