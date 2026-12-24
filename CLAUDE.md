@@ -123,7 +123,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 1. At each milestone: `python tools/backup_nas.py` copies what isn't in git, and the repo as a bundle, to `\\DS1621plus\Development\multicore-tango` and compares every file (user's choice of place;
    last run 2026-12-22: 625 files). The Acorn collection `multi_disk_image.img` is there too, copied by hand (`acorn-collection`).
-2. Try a Master and an Electron game on Multicore-1 (`tools/run_title.py <title> [machine]`); Zalaga loads on the Beeb (user, 2026-12-22).
+2. (done: games tried on all six machines. User, 2026-12-24: Elite, its Tube and its Master version, and Alphatron on the Electron work; `tools/run_title.py <title> [machine]` starts a title.)
    PPP on the new Amiga core works (user, 2026-12-22): ping, and an 880 KB download from the card with `wget` arrived with its full size (speed and contents not checked).
    PPP must stay in every Amiga core (Workbench TCP/IP, WHDLoad updates).
 3. Updates from a USB stick (acorn-tango's `docs/usb-stick-updates.md`, section 13; its steps 1, 3 and 4 are done): its step 2 is done too (2026-12-23): the stick reads right through the hub beside keyboard, mouse and PS4 pad (450 KB/s,
