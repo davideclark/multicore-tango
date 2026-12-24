@@ -4,7 +4,7 @@
   python tools/pico_split.py split <firmware.uf2>       backup, then the table and the firmware into half A; settings and pairings stay
   python tools/pico_split.py restore <backup.bin>       the whole flash as it was
 
-Only for Multicore-1 so far (its serial is checked). Backups hold the Bluetooth pairing keys: git-ignored, never publish them.
+For Multicore-1, or with "--serial <serial>" in front for another board (never Acorn-1): exactly that Pico must be in BOOTSEL mode. Backups hold the Bluetooth pairing keys: git-ignored, never publish them.
 """
 import os
 import struct
@@ -16,6 +16,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "toolchain", "picotool-2.3.1", "picotool", "picotool.exe")
 WORK = os.path.join(ROOT, "firmware", "ab")
 SERIAL = "602A305D641C5D8D"
+if sys.argv[1:2] == ["--serial"] and len(sys.argv) > 3:
+    SERIAL = sys.argv[2].upper()
+    del sys.argv[1:3]
+    if SERIAL == "98B507D04D7C9155":
+        sys.exit("that is Acorn-1")
 SIZE, KEEP, HALF_A, HALF = 0x400000, 0x3E2000, 0x2000, 1984 * 1024
 
 
@@ -31,7 +36,7 @@ def right_board():
     ids = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.split("\n")
     serials = {i.strip().split("\\")[-1] for i in ids if i.strip() and "&MI_" not in i}
     if serials != {SERIAL}:
-        sys.exit(f"not (only) Multicore-1's Pico in BOOTSEL mode: {serials or 'none'}")
+        sys.exit(f"not (only) the Pico {SERIAL} in BOOTSEL mode: {serials or 'none'}")
 
 
 def read(name):
