@@ -305,12 +305,13 @@ final class FTPClient {
         _ = try await command("CWD \(path)", expect: [250])
     }
 
-    /// The working folder's `LIST` lines (latin-1).
-    func list() async throws -> [String] {
+    /// `LIST` lines (latin-1) of the working folder, or of `path` (a plain name). With a path nothing is entered first: the
+    /// Pico's CWD restarts a running Atom (its ftpd.c checks the folder with the lock for writing), LIST doesn't.
+    func list(_ path: String? = nil) async throws -> [String] {
         let data = try await openPassive()
         dataConnection = data
         defer { data.close(); dataConnection = nil }
-        _ = try await command("LIST", expect: [150, 125])
+        _ = try await command(path.map { "LIST \($0)" } ?? "LIST", expect: [150, 125])
         var text = Data()
         while let chunk = try await data.receive(timeout: Self.dataTimeout) { text.append(chunk) }
         _ = try await expect([226, 250])

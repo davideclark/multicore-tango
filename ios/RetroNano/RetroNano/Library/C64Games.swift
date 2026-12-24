@@ -201,8 +201,7 @@ final class FTPCard: CardFiles {
     static func files(_ lines: [String]) -> [String] { lines.compactMap { line.whole($0) }.filter { $0[1] == "-" }.map { $0[3] } }
 
     func list(_ folder: String) async throws -> [String] {
-        do { try await f.cwd("/\(folder)") } catch FTPError.reply(550, _) { return [] }
-        return Self.files(try await f.list())
+        do { return Self.files(try await f.list("/\(folder)")) } catch FTPError.reply(550, _) { return [] }
     }
     func get(_ path: String) async throws -> Data { try await f.retrieveData("/\(path)") }
     func put(_ path: String, _ data: Data) async throws { try await f.store("/\(path)", data) }

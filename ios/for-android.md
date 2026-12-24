@@ -3,6 +3,12 @@
 Written on the Mac, for the PC. Each entry is something the iPhone app now does differently from `android/` on purpose. Newest first.
 When Android has it, the PC marks the entry "done in Android <version>". iPhone-only fixes aren't listed.
 
+## 3. Opening the C64 page restarts a running Atom (bug, found by the user, 2026-12-24) - to do
+- **Cause, in the Pico:** FTP's `CWD` checks the folder with `sdc_lock()` instead of `sdc_lock_read()` (`pico/FPGA-Companion/src/ftpd.c`, the `f_stat` under `"CWD"`), and on the Atom everything but reading holds the machine in reset.
+  The other reads (`LIST`, `SIZE`, `RETR`) have the right lock. **Best fixed there**, in the next Pico firmware: that one word.
+- **Android has it too:** `FtpCard.list` in `library/C64Games.kt` does `f.cwd("/$folder")`, then `f.list()`, every 15 s while a C64 page is open.
+- **iPhone:** lists the folder by name, `LIST /C64`, without `CWD` (`FTPCard.list` in `Library/C64Games.swift`, `list(path)` in `Sync/FTPClient.swift`), so it works with the firmware boards have now. A missing folder answers 550 after the listing instead of before it.
+
 ## 1. Title list: the button and the progress in one place (user's request, 2026-12-24) - to do
 - **Wanted:** "Check for changes" and the download progress (with Stop) share one "Title list" panel, right under the tiles (Workbench, Games, Demos ...). The panel never moves, so neither do the tiles.
 - **Android now (0.6):** the progress panel is above the tiles while copying, the button's panel is below them: `ui/SystemHomeScreen.kt` (`if (sync.isActive) item(key = "progress")` and `if (!sync.isActive) item`),
