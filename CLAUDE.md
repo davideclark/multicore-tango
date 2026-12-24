@@ -37,7 +37,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - Pico 2 W: `python tools/build_pico.py --board pico2 --name <suffix>` -> `firmware/multicore_PICO2W+<suffix>.uf2` (about a minute the first time). Commit first: the
   version string is `git describe`. After a fresh clone: `git submodule update --init -j 4`; the SDK and BTstack are fetched into `toolchain/`.
 
-## Current state (2026-12-22)
+## Current state (2026-12-24)
 
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
   Kickstart 3.1 movable and 1.3 stored once; in use: `u9-one`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
@@ -112,6 +112,11 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
     the launcher should switch machine and set up the title in one go.
   - Known limits: `acorn_status_settle()` adds at least 0.1 s to an Amiga start (to measure).
   - Later fixes from the old repos: `git subtree pull --prefix=pico/FPGA-Companion` from `local/ble`, or from a new split of acorn-tango.
+- **SIX MACHINES on Multicore-1 since 2026-12-24: the C64 is in, by update 22 from the stick** (Pico `multi21` = `eab3d1d`, image 1.848 in half A, 1.836 in half B; Atom with the new next address; C64 `def1-hdmi0`; its drive ROMs). **Whole flash now =
+  `fpga/out/c64-six/flash.bin`** (md5 5f560e73..., checked with `flash_check.py`). Chain: rescue, Amiga, Beeb, Master, Electron, Atom, C64, rescue. User: switching to the C64 and back from the menu, start screen, keyboard, BASIC, `LOAD"$",8`
+  without a disk. Update files with C64 or Acorn ROMs are named `-private`: only for people with a ROM licence. Undo: `fpga/out/rescue-sticktest/flash.bin`.
+- **Gowin 1.9.12.04 joins the input ports of a VHDL entity that have a default value into one net** (C64, 2026-12-24: processor without wait and interrupts; `docs/c64.md`). Never give input ports defaults; the Acorn bridge and the Amiga's
+  `bram.vhd` have some and work, but their netlists haven't been checked for it.
 - **Flash layout: `docs/flash-layout.md`;** room for a C64 with its ROMs, and 288 KB free.
 
 ## To do
@@ -127,8 +132,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 4. (done: see 1)
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
-7. **C64, started 2026-12-24: `docs/c64.md`** (source, sizes, patch, chain, steps). The patched core (`c64-chain1`) builds and fits, the Pico firmware (machine `c64`) and the tools know it, tested on the PC only.
-   Next: the unchanged core in the Tang's RAM on Multicore-1, then flash. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
+7. **C64: runs from the flash as sixth machine (2026-12-24; `docs/c64.md`).** Next: disks (a `.d64` on the card; DolphinDOS fast loading or not), joysticks, sound, a long run or memory test, then its page in the launcher
+   (`launcher/board.py` doesn't know the C64) and where its games come from. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
    Later: the other boards (one guided set-up).
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.
