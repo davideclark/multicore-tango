@@ -91,5 +91,5 @@ Open questions for step 1:
   The old app asks for the size of every picture (2,449 on the Amiga side, 0.1 s each) before it fetches the first: minutes of "0 KB of 0 KB" on a first copy; the new one fetches the bundles first.
 - **Bluetooth and a copy don't go together (2026-12-24):** while the phone copied picture bundles, nine Bluetooth connects in a row got no answer; telnet answered in 0.1 s (one radio in the Pico). So while this phone copies, commands
   go over WiFi first, and one unanswered connect is enough to try WiFi (`link/PicoConnector.kt`; not yet tried in a Play).
-- **Open: the pad missed movements in Zalaga** (user, first Play from the app, a copy running), then "seems ok now", with the copy still running. Suspect, not proven: mapped keys go out from `key_task` in `hid.c`, priority idle + 2, so a copy
-  may delay them. To compare: the same game without a copy.
+- **The pad lags in a game while the phone copies pictures** (user, 2026-12-24, Zalaga: fine without a copy, a bit laggy with one). The user is happy with that, as it only happens while the phone syncs: no firmware change.
+  If it ever matters (the other screens copy too): mapped keys go out from `key_task` in `hid.c` at priority idle + 2, the FTP session runs at `configMAX_PRIORITIES - 3`.
