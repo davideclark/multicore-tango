@@ -10,10 +10,17 @@ struct SectionListView: View {
     private var library: Library { session.library }
     private var favourites: Favourites { session.favourites }
 
-    @State private var letter: String?
+    /// Kept in the session: leaving the list and coming back shows it as it was.
+    private var letter: String? {
+        get { session.listChoices[section.id]?.letter }
+        nonmutating set { session.listChoices[section.id, default: .init()].letter = newValue }
+    }
     @State private var query = ""
     /// The star is a filter over the letters: on, only favourites, and only the letters that have some.
-    @State private var favOnly = false
+    private var favOnly: Bool {
+        get { session.listChoices[section.id]?.favOnly ?? false }
+        nonmutating set { session.listChoices[section.id, default: .init()].favOnly = newValue }
+    }
     /// A title just added from this page: shown once Add is done.
     @State private var added: CatalogTitle?
     /// Add's title, held until its page has gone: pushing the title's page while Add's is still being popped left a

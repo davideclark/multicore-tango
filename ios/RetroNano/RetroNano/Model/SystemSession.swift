@@ -16,6 +16,13 @@ final class SystemSession {
     let board: Board
     /// New WHDLoad game / Add WHDLoad version: one install at a time, kept here while its page is closed.
     let whdPack = WhdPackJob()
+    /// Each section's star filter and letter, kept while its list is closed (as Android's saved page state).
+    var listChoices: [String: ListChoice] = [:]
+
+    struct ListChoice: Equatable {
+        var favOnly = false
+        var letter: String?
+    }
 
     private init(systemID: UUID, connector: PicoConnector) {
         self.systemID = systemID
