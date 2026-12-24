@@ -28,6 +28,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **ROM, Kickstart and disk images are copyrighted: never commit them**, nor flash images that contain them. This repo is public.
 - **Never edit upstream submodules in place.** Patch a copy at build time, or keep patches in this repo.
 - **Push to GitHub when a feature is complete.**
+- **No FPGA core changes or rebuilds until the Android app is finished** (user, 2026-12-24), unless the user asks. The C64's hand-over fix waits until then: a hung switch needs the power off and on.
 - Never load one of the chained cores into RAM on a board whose flash holds other cores in the chain: it could hand over to them.
 - Pico firmware: code for one machine runs only when that machine's core is loaded, and telnet/Bluetooth commands keep
   the names and replies the existing launchers use.
