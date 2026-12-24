@@ -22,6 +22,9 @@ extern volatile int sdc_amiga_held;
 sdc_dir_entry_t *sdc_readdir(int drive, char *name, const char *exts);
 int sdc_handle_event(void);
 void sdc_lock(void);
+void sdc_lock_read(void);         // the same for work that only reads: a running Atom goes on meanwhile (acorn_disks.c)
+void sdc_forget_tables(void);     // FatFs reads the card's tables afresh; sdc locked by the caller
+bool sdc_core_shares(void);       // the core lets the Pico use the card while its machine runs
 void sdc_unlock(void);
 char *sdc_get_image_name(int drive);
 char *sdc_get_cwd(int drive);

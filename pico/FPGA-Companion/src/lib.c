@@ -128,7 +128,7 @@ static char *read_small(const char *path, FRESULT *res) {
   if(!t) { *res = FR_NOT_ENOUGH_CORE; return NULL; }
   FIL f;
   UINT got = 0;
-  sdc_lock();
+  sdc_lock_read();
   FRESULT r = f_open(&f, path, FA_READ);
   if(r == FR_OK) {
     r = f_read(&f, t, SMALL_MAX, &got);
@@ -215,7 +215,7 @@ typedef int (*line_fn)(void *ctx, char *line, size_t len);   /* 0 go on, 1 stop 
    FR_INT_ERR for a line longer than LINE_MAX_ */
 static FRESULT each_line(const char *path, char *buf, line_fn fn, void *ctx) {
   FIL f;
-  sdc_lock();
+  sdc_lock_read();
   FRESULT r = f_open(&f, path, FA_READ);
   sdc_unlock();
   if(r == FR_NO_PATH) r = FR_NO_FILE;
@@ -227,7 +227,7 @@ static FRESULT each_line(const char *path, char *buf, line_fn fn, void *ctx) {
     if(!eof) {
       UINT want = (UINT)(LINE_MAX_ - have), got = 0;
       if(want > PIECE) want = PIECE;
-      sdc_lock();
+      sdc_lock_read();
       r = f_read(&f, buf + have, want, &got);
       sdc_unlock();
       if(r != FR_OK) break;
@@ -258,7 +258,7 @@ static FRESULT each_line(const char *path, char *buf, line_fn fn, void *ctx) {
     }
     if(have == LINE_MAX_) { r = FR_INT_ERR; break; }
   }
-  sdc_lock();
+  sdc_lock_read();
   f_close(&f);
   sdc_unlock();
   return r;
@@ -887,7 +887,7 @@ static void cmd_read(const char *arg, lib_out_fn out, void *ctx) {
   unsigned long size = 0;
   FRESULT r;
   if(!data || !line) { out(ctx, "ERROR: out of memory\r\n"); goto done; }
-  sdc_lock();
+  sdc_lock_read();
   r = f_open(&f, path, FA_READ);
   if(r == FR_OK) {
     size = (unsigned long)f_size(&f);

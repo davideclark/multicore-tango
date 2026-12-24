@@ -66,8 +66,12 @@ const char *acorn_disk_letter(void);
 void acorn_disk_start(int number);
 // the start, step by step, for "machine" (each with its time since the Pico's start)
 void acorn_trace(const char *fmt, ...);
-// the card while the machine runs (acorn_disks.c): sdc.c asks before each sector; true = just claimed, wait for the FPGA
-bool acorn_card_need(bool write);
+// the card while the machine runs (acorn_disks.c): sdc.c asks before each sector; true = the machine was
+// just stopped for it, wait for the FPGA
+bool acorn_card_need(unsigned long sector, bool write);
+// for sdc_lock_read() and sdc_unlock(); FTP: this file is about to be deleted, renamed or replaced
+bool acorn_card_reader(bool on);
+void acorn_card_replacing(const char *path);
 // main.c, after the "ready" action: the card is the core's from now on
 void acorn_card_started(void);
 // after the FPGA first answers: wait until its replies are steady (its clock may still be settling)

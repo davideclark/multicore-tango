@@ -91,10 +91,10 @@ static LBA_t clst2sect(DWORD clst) {
 }
 
 #ifdef ACORN_TANGO
-// acorn-tango: the card is the core's while the machine runs; ask for it (the machine is then held in reset) and wait
-// until the FPGA has it ready (acorn_disks.c, fpga/common/acorn_sdc.vhd)
-static int acorn_sdc_claim(bool write) {
-  if(!acorn_card_need(write)) return 0;
+// acorn-tango: may this sector be used while the machine runs? If not, the machine is held in reset: wait until the FPGA
+// has the card ready (acorn_disks.c, fpga/acorn/acorn_sdc.vhd)
+static int acorn_sdc_claim(unsigned long sector, bool write) {
+  if(!acorn_card_need(sector, write)) return 0;
   unsigned char status = 0;
   TickType_t t0 = xTaskGetTickCount();
   do {
@@ -115,7 +115,7 @@ int sdc_read_sector(unsigned long sector, unsigned char *buffer) {
   // may change the data direction from core to mcu while
   // the core is still reading
 #ifdef ACORN_TANGO
-  if(acorn_sdc_claim(false)) return -1;
+  if(acorn_sdc_claim(sector, false)) return -1;
 #endif
   unsigned char status;
   TickType_t t0 = xTaskGetTickCount();
@@ -170,7 +170,7 @@ int sdc_write_sector(unsigned long sector, const unsigned char *buffer) {
   // check if sd card is still busy as it may
   // be reading a sector for the core.
 #ifdef ACORN_TANGO
-  if(acorn_sdc_claim(true)) return -1;
+  if(acorn_sdc_claim(sector, true)) return -1;
 #endif
   unsigned char status;
   TickType_t t0 = xTaskGetTickCount();
@@ -1356,6 +1356,35 @@ void sdc_lock(void) {
 
 SemaphoreHandle_t sdc_lock_handle(void) { return sdc_sem; }  /* rp2040/hangwatch.c */
 
+// what FatFs remembers of the card's tables is one sector; as f_mount() leaves it
+void sdc_forget_tables(void) {
+  if(!fs.wflag) fs.winsect = (LBA_t)0 - 1;
+}
+
+void sdc_lock_read(void) {
+  sdc_lock();
+#ifdef ACORN_TANGO
+  if(!fs.wflag && acorn_card_reader(true)) sdc_forget_tables();
+#endif
+}
+
+#ifdef ACORN_TANGO
+// the third byte of the status reply: 5A from the cores that share the card (fpga/acorn/acorn_sdc.vhd), 0 from older ones
+bool sdc_core_shares(void) {
+  sdc_spi_begin();
+  mcu_hw_spi_tx_u08(SPI_SDC_STATUS);
+  mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_tx_u08(0);
+  unsigned char mark = mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_end();
+  acorn_trace("card %s", mark == 0x5a ? "shared" : "not shared");
+  return mark == 0x5a;
+}
+#endif
+
 void sdc_unlock(void) {
+#ifdef ACORN_TANGO
+  if(acorn_card_reader(false)) sdc_forget_tables();
+#endif
   xSemaphoreGive(sdc_sem);
 }

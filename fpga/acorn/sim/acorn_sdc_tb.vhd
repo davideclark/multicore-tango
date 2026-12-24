@@ -212,7 +212,10 @@ begin
         ss <= '1'; sck <= '0'; c_sclk <= '0'; c_cs <= '1';
         wait for 1 us;
         -- the machine is held: the Pico reads and writes
-        pwait(x"8"); status(s); assert s(3 downto 2) = "11" report "type " & to_hstring(s) severity failure;
+        pwait(x"8");
+        pbegin; pbyte(x"01", s); pbyte(x"00", s); pbyte(x"00", s); expect("no request", s, x"00");
+        pbyte(x"00", s); expect("the mark for sharing", s, x"5A"); pbyte(x"00", s); expect("after it", s, x"00"); pend;
+        status(s); assert s(3 downto 2) = "11" report "type " & to_hstring(s) severity failure;
         pxfer(x"03", 5, 0); check(5, "Pico read");
         pxfer(x"05", 6, 9); status(s); assert s(0) = '0' report "write error" severity failure;
         pxfer(x"03", 6, 0); wcheck(9, "Pico write");

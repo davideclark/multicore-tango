@@ -34,6 +34,11 @@
 #include "ftpd.h"
 #if defined(PICO_RP2040) || defined(PICO_RP2350)
 #include "bluetooth.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#else
+#define acorn_card_replacing(path) ((void)0)
+#endif
 #define WIFI_FIRST(on) bluetooth_wifi_first(on)   /* WiFi gets the radio while a client is connected */
 #else
 #define WIFI_FIRST(on)
@@ -261,7 +266,7 @@ static list_result_t send_list(int dfd, const char *path, bool names_only,
 #endif
     FILINFO fno;
 
-    sdc_lock();
+    sdc_lock_read();
     FRESULT res = f_opendir(&dir, full);
     sdc_unlock();
     if (res != FR_OK) {
@@ -271,7 +276,7 @@ static list_result_t send_list(int dfd, const char *path, bool names_only,
 
     size_t out_len = 0;
     for (;;) {
-        sdc_lock();
+        sdc_lock_read();
         res = f_readdir(&dir, &fno);
         sdc_unlock();
         if (res != FR_OK) {
@@ -305,7 +310,7 @@ static list_result_t send_list(int dfd, const char *path, bool names_only,
 
         if (out_len + (size_t)n > out_cap) {
             if (!send_all(dfd, out, out_len)) {
-                sdc_lock();
+                sdc_lock_read();
                 f_closedir(&dir);
                 sdc_unlock();
                 return LIST_DATA_ERROR;
@@ -317,13 +322,13 @@ static list_result_t send_list(int dfd, const char *path, bool names_only,
     }
 
     if (out_len && !send_all(dfd, out, out_len)) {
-        sdc_lock();
+        sdc_lock_read();
         f_closedir(&dir);
         sdc_unlock();
         return LIST_DATA_ERROR;
     }
 
-    sdc_lock();
+    sdc_lock_read();
     f_closedir(&dir);
     sdc_unlock();
     return res == FR_OK ? LIST_OK : LIST_FILESYSTEM_ERROR;
@@ -339,7 +344,7 @@ static void do_retr(ftps_t *fs, const char *path)
     fs->restart_at = 0;                 /* REST only applies to the next transfer */
 
     FIL f;
-    sdc_lock();
+    sdc_lock_read();
     if (f_open(&f, full, FA_OPEN_EXISTING | FA_READ) != FR_OK) {
         sdc_unlock();
         reply(fs, "550 Not found.");
@@ -356,7 +361,7 @@ static void do_retr(ftps_t *fs, const char *path)
     reply(fs, "150 Opening data connection.");
     int dfd = data_accept(fs);
     if (dfd < 0) {
-        sdc_lock();
+        sdc_lock_read();
         f_close(&f);
         sdc_unlock();
         reply(fs, "425 No data connection.");
@@ -366,7 +371,7 @@ static void do_retr(ftps_t *fs, const char *path)
     bool ok = true;
     for (;;) {
         UINT br = 0;
-        sdc_lock();
+        sdc_lock_read();
         FRESULT rr = f_read(&f, fs->xbuf, XFER_CHUNK, &br);
         sdc_unlock();
         if (rr != FR_OK) {
@@ -383,7 +388,7 @@ static void do_retr(ftps_t *fs, const char *path)
             break;
     }
 
-    sdc_lock();
+    sdc_lock_read();
     f_close(&f);
     sdc_unlock();
     lwip_close(dfd);
@@ -410,6 +415,7 @@ static void do_stor(ftps_t *fs, const char *path)
      * offset; only a fresh upload (no REST) truncates the file */
     FIL f;
     sdc_lock();
+    if (!restart_at) acorn_card_replacing(path);
     if (f_open(&f, full, restart_at ? (FA_OPEN_EXISTING | FA_WRITE)
                                      : (FA_CREATE_ALWAYS | FA_WRITE)) != FR_OK) {
         sdc_unlock();
@@ -575,7 +581,7 @@ static void session(ftps_t *fs)
                     char full[FPATH_MAX];
                     full_path(path, full, sizeof(full));
                     FILINFO fno;
-                    sdc_lock();
+                    sdc_lock_read();
                     FRESULT r = f_stat(full, &fno);
                     sdc_unlock();
                     if (r == FR_OK && !(fno.fattrib & AM_DIR)) {
@@ -600,6 +606,7 @@ static void session(ftps_t *fs)
                     full_path(path, full, sizeof(full));
                     sdc_lock();
                     bool mounted = disk_path_mounted(path);
+                    acorn_card_replacing(path);
                     FRESULT r = mounted ? FR_DENIED : f_unlink(full);
                     sdc_unlock();
                     if (!mounted && r == FR_OK) {
@@ -655,6 +662,8 @@ static void session(ftps_t *fs)
                     full_path(path, full_to, sizeof(full_to));
                     sdc_lock();
                     bool mounted = disk_path_mounted(fs->rnfr) || disk_path_mounted(path);
+                    acorn_card_replacing(fs->rnfr);
+                    acorn_card_replacing(path);
                     FRESULT r = mounted ? FR_DENIED : f_rename(full_from, full_to);
                     sdc_unlock();
                     if (!mounted && r == FR_OK) {

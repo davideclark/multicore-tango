@@ -2,7 +2,8 @@
 -- Takes the place of acorn-tango's fpga/common/acorn_sdc.vhd, which drove the card in SPI mode.
 --
 -- The Pico's side is as before (FPGA-Companion SPI target 3, "SDC"; the same protocol as NanoMig's):
---   CMD 1 STATUS     reply: status, then 0 (no requests from the core) for every further byte
+--   CMD 1 STATUS     reply: status, 0 (no requests from the core), 5A = the card is shared with the running machine
+--                    (cores before 2026-12-24: 0), then 0
 --                    status: 7..4 card state (0001 starting, 1000 ready, 1111 failed or no card),
 --                            3..2 type (01 SDv1, 10 SDv2, 11 SDHC), 1 busy, 0 last write failed
 --   CMD 3 MCU_READ   4 bytes sector (MSB first); then every byte answers non-zero while busy, 0 when the sector is
@@ -214,6 +215,9 @@ begin
                     end if;
                 else
                     case ps is
+                        when P_STATUS =>
+                            if lba_n = 1 then dout <= x"5A"; else dout <= x"00"; end if;
+                            if lba_n < 3 then lba_n <= lba_n + 1; end if;
                         when P_LBA =>
                             lba <= lba(23 downto 0) & data_in;
                             if lba_n = 3 then

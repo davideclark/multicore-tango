@@ -1,8 +1,7 @@
 /* acorn_disks.c: the SD card and BEEB.MMB's disks (acorn-tango).
  *
- * The cores drive the card themselves (MMFS, AtoMMC); the FPGA gives it to the Pico only while the machine is held in
- * reset (fpga/common/acorn_sdc.vhd). So everything the menu needs from it is read at the start, before the "ready"
- * action lets the machine go: BEEB.MMB's catalogue, the names of its formatted disks.
+ * What the menu needs from the card is read at the start, before the "ready" action lets the machine go: BEEB.MMB's
+ * catalogue, the names of its formatted disks. After that see "the card while the machine runs" below.
  *
  * BEEB.MMB is one or more parts of 511 disks: an 8 KB table (16 bytes a disk: the name in the first 12, its state in
  * the last: 00 locked, 0F unlocked, F0 not formatted, FF not there; the first 16 bytes are the header), then the disks,
@@ -54,10 +53,30 @@ void acorn_card_hold(void) {
 }
 
 /* ---------------- the card while the machine runs (FTP over WiFi, settings saved to the card) ----------------
- * The Pico has the card from its start until the "ready" action; after that the core has it. A sector read or write
- * then holds the machine in its power-up reset (the FPGA gives the card to the Pico while it is held) and the keeper
- * renews that hold; 4 s after the last sector it lets the machine go, which starts it afresh. If anything was written,
- * the lists are read again first (a disk added to BEEB.MMB shows in the menu). */
+ * Cores since 2026-12-24 (fpga/acorn/acorn_sdc.vhd) let the Pico and the machine take turns, sector by sector. What the
+ * machine writes decides what is safe (docs/card-format-acorn.md):
+ *   Beeb, Master, Electron   MMFS writes only inside BEEB.MMB and keeps a disk's catalogue in memory: everything is
+ *                            shared but writes into that file
+ *   Atom                     AtoMMC writes files itself and keeps parts of the card's tables in memory: only reads are
+ *                            shared, and only between sdc_lock_read() and sdc_unlock(): what FatFs remembered of the
+ *                            tables is forgotten before and after, so no write is ever based on it
+ * Everything else, and all of it with an older core, holds the machine in its power-up reset. The keeper renews that
+ * hold; 4 s after the last such sector it lets the machine go, which starts it afresh. If anything was written, the
+ * lists are read again first (a disk added to BEEB.MMB shows in the menu). */
+static bool shares;                    // this core shares the card
+static bool is_atom;
+static volatile bool reading;          // the holder of sdc_lock() only reads (Atom)
+static volatile bool whole;            // BEEB.MMB itself is being deleted or replaced: nothing is shared until the hold ends
+static LBA_t mmb_first;                // BEEB.MMB's sectors; it lies in one piece (MMFS needs that)
+static uint32_t mmb_count;             // 0: not known
+
+static bool may_share(unsigned long sector, bool write) {
+  if(!shares || whole) return false;
+  if(is_atom) return reading && !write;
+  if(!write) return true;
+  return mmb_count && (sector < mmb_first || sector - mmb_first >= mmb_count);
+}
+
 static volatile bool card_mine = true, card_claimed, card_written;
 static volatile TickType_t card_used;
 static TaskHandle_t keeper;
@@ -76,6 +95,8 @@ static void keeper_task(void *p) {
         card_written = false;
         card_read_locked();
       }
+      if(is_atom) sdc_forget_tables();         // the Atom may change them from now on
+      whole = false;
       card_claimed = false;
       card_mine = false;
       xSemaphoreGive(sdc_lock_handle());
@@ -90,8 +111,9 @@ static void keeper_task(void *p) {
   }
 }
 
-bool acorn_card_need(bool write) {
+bool acorn_card_need(unsigned long sector, bool write) {
   if(!acorn_present_cached()) return false;
+  if(may_share(sector, write)) return false;
   card_used = xTaskGetTickCount();
   if(write) card_written = true;
   if(card_mine) return false;
@@ -102,7 +124,25 @@ bool acorn_card_need(bool write) {
   return true;
 }
 
+// sdc_lock_read() and the sdc_unlock() after it: true = forget FatFs's tables now
+bool acorn_card_reader(bool on) {
+  if(on) return reading = shares && is_atom && !card_mine;
+  bool was = reading;
+  reading = false;
+  return was;
+}
+
+// FTP is about to delete, rename or replace this file (sdc locked by the caller)
+void acorn_card_replacing(const char *path) {
+  if(shares && !is_atom && !strcasecmp(path, "BEEB.MMB")) whole = true;
+}
+
 void acorn_card_started(void) {
+  if(acorn_present()) {
+    is_atom = acorn_machine() == ACORN_ATOM;
+    shares = sdc_core_shares();
+    if(is_atom) sdc_forget_tables();
+  }
   card_written = false;
   card_mine = false;
 }
@@ -138,12 +178,17 @@ static void card_read_locked(void) {
   card_result = 0;
   atom_read();
   acorn_card_hold();
+  mmb_count = 0;
   if(f_open(&f, MMB_FILE, FA_READ) != FR_OK) {
     read_ms = (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS);
     debugf("acorn: no " MMB_FILE);
     return;
   }
 
+  if(f.obj.sclust >= 2) {
+    mmb_first = f.obj.fs->database + (LBA_t)f.obj.fs->csize * (f.obj.sclust - 2);
+    mmb_count = (uint32_t)((f_size(&f) + 511) / 512);
+  }
   int parts = (int)((f_size(&f) + MMB_PART - 1) / MMB_PART);
   if(parts > MMB_PARTS) parts = MMB_PARTS;
   static uint8_t table[0x2000];   // one part's table, read in one go
@@ -266,6 +311,8 @@ void acorn_card_report(char *out, int size) {
              natoms, read_ms, ndisks ? disks[0].number : -1, ndisks ? disks[0].name : "-",
              ndisks ? disks[ndisks - 1].number : -1, ndisks ? disks[ndisks - 1].name : "-");
   }
+  size_t n = strlen(out);
+  if(shares && card_result >= 0) snprintf(out + n, size - n, "card shared while it runs%s\r\n", is_atom ? " (reading only)" : "");
 }
 
 /* ---------------- the menu's list: letters, then the disks under one ---------------- */

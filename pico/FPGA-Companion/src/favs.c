@@ -39,7 +39,7 @@ static char *read_all(FRESULT *res) {
   if(!text) { *res = FR_NOT_ENOUGH_CORE; return NULL; }
   FIL f;
   UINT got = 0;
-  sdc_lock();
+  sdc_lock_read();
   FRESULT r = f_open(&f, FAVS_FILE, FA_READ);
   if(r == FR_OK) {
     r = f_read(&f, text, FAVS_MAX, &got);
