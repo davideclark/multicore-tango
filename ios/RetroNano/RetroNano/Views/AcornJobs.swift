@@ -89,6 +89,36 @@ final class AcornJobs {
         }
     }
 
+    /// Something with files on the card. `restarts`: it restarts a running Acorn anyway, so the Atom is no reason to wait.
+    func edit(_ name: String, restarts: Bool,
+              _ work: @escaping @MainActor (AcornEditor, inout StepLog, @escaping (String) -> Void) async throws -> Void) {
+        start(name) { [self] in
+            await board.act { log in
+                let now = await board.refresh()
+                switch Cores.writeBlock(now) {
+                case nil: break
+                case "atom", "acorn":
+                    if !restarts {
+                        throw StepsError.refused("The \(Cores.name(now.running)) is running, and saving would restart it: change to another machine first.")
+                    }
+                case let block?: throw StepsError.refused(block)
+                }
+                guard let host = session.wifiHost else { throw StepsError.refused("This needs WiFi: the board has no WiFi address yet.") }
+                if !changes.pending.isEmpty, !(await changes.flush(force: restarts)) {
+                    throw StepsError.refused("Your earlier changes could not be saved first: \(changes.why)")
+                }
+                let editor = AcornEditor(board: board, host: host, library: session.acornLibrary, sync: session.acornSync)
+                do {
+                    try await work(editor, &log) { [board] in board.step = $0 }
+                } catch {
+                    await session.acornLibrary.reloadIfChanged()
+                    throw error
+                }
+                await session.acornLibrary.reloadIfChanged()
+            }
+        }
+    }
+
     func sendControls(_ t: CatalogTitle, quiet: Bool = false) {
         start(quiet ? "Controls" : "Send the controls") { [self] in
             await board.act { log in

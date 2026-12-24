@@ -1,6 +1,16 @@
 import Foundation
 import Observation
 
+/// The board for a `TitleListWriter`, when the job that has the board has looked already whether the card may be written.
+@MainActor
+final class BoardShell: ShellRunner {
+    private let board: Board
+    init(_ board: Board) { self.board = board }
+    func run(_ commands: [String], stopWhen: ((CommandReply) -> Bool)?) async -> BatchResult {
+        await board.run(commands, stopWhen: stopWhen)
+    }
+}
+
 /// This phone's changes to Acorn titles, shown at once and kept on the phone until the card has them (the web launcher's
 /// launcher/acorn/cardlist.py and Android's library/AcornChanges.kt, the same rules). Usually that is a second or two. They
 /// wait while the board is off, or while the Atom runs, which a write restarts: then until the next Play, another machine or
@@ -169,15 +179,6 @@ final class AcornChanges {
         try? Data(f.sorted().map { $0 + "\n" }.joined().utf8).write(to: sync.url(Self.favsFile), options: .atomic)
     }
 
-    /// The card may be written: `flush` looked.
-    private final class Shell: ShellRunner {
-        let board: Board
-        init(_ board: Board) { self.board = board }
-        func run(_ commands: [String], stopWhen: ((CommandReply) -> Bool)?) async -> BatchResult {
-            await board.run(commands, stopWhen: stopWhen)
-        }
-    }
-
     private func save(_ id: String, host: String) async throws {
         let mine = pending.filter { $0.id == id }
         if let c = mine.first(where: { $0.field == "fav" }) {
@@ -204,7 +205,7 @@ final class AcornChanges {
                 }
                 if use.isEmpty { break }
                 do {
-                    try await TitleListWriter(shell: Shell(board), host: host, sync: sync, lib: "lib acorn")
+                    try await TitleListWriter(shell: BoardShell(board), host: host, sync: sync, lib: "lib acorn")
                         .put(t, use.reduce(rec) { Self.withField($0, $1.field, $1.value) })
                     break
                 } catch is TitleListWriter.Changed {

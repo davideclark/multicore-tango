@@ -10,6 +10,10 @@ enum BoardPage: Hashable {
     case acornTitle(UUID, CatalogTitle)
     case acornControls(UUID, CatalogTitle)
     case acornList(UUID)
+    case acornAddDisk(UUID)
+    case c64(UUID)
+    case c64Title(UUID, String)
+    case c64Add(UUID)
 
     @MainActor @ViewBuilder
     var view: some View {
@@ -20,6 +24,10 @@ enum BoardPage: Hashable {
         case .acornTitle(let id, let t): AcornTitleView(systemID: id, title: t)
         case .acornControls(let id, let t): AcornControlsView(systemID: id, title: t)
         case .acornList(let id): TitleListView(session: SystemSession.of(id), acorn: true)
+        case .acornAddDisk(let id): AcornAddDiskView(systemID: id)
+        case .c64(let id): C64HomeView(systemID: id)
+        case .c64Title(let id, let key): C64TitleView(systemID: id, key: key)
+        case .c64Add(let id): C64AddView(systemID: id)
         }
     }
 }
@@ -66,9 +74,11 @@ struct MachineView: View {
                                     about: "BBC Micro, Master, Electron, Atom")
                     }
                     .buttonStyle(.plain)
-                    // its pages come later in the port
-                    MachineTile(color: Theme.rgb(0x6A, 0x45, 0xC0), logo: Image("logo_c64"), name: "Commodore 64",
-                                about: "Cartridges and disks", enabled: false)
+                    NavigationLink(value: BoardPage.c64(systemID)) {
+                        MachineTile(color: Theme.rgb(0x6A, 0x45, 0xC0), logo: Image("logo_c64"), name: "Commodore 64",
+                                    about: "Cartridges and disks")
+                    }
+                    .buttonStyle(.plain)
                 }
                 if let u = update {
                     Panel(title: "Updates") {
@@ -148,7 +158,6 @@ private struct MachineTile: View {
     let logo: Image
     let name: String
     let about: String
-    var enabled = true
 
     var body: some View {
         VStack(spacing: 8) {
@@ -160,7 +169,6 @@ private struct MachineTile: View {
         .frame(maxWidth: .infinity)
         .background(color, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.text, lineWidth: 3))
-        .opacity(enabled ? 1 : 0.45)
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }

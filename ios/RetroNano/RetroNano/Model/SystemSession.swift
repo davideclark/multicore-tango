@@ -20,6 +20,8 @@ final class SystemSession {
     let acornLibrary: Library
     let acornSync: LibrarySync
     let acornChanges: AcornChanges
+    /// The C64's games and pictures (docs/card-format-c64.md).
+    let c64: C64Library
     /// Each section's filters and letter, kept while its list is closed (as Android's saved page state).
     var listChoices: [String: ListChoice] = [:]
 
@@ -38,6 +40,7 @@ final class SystemSession {
         favourites = Favourites(systemID: systemID)
         acornLibrary = Library(systemID: systemID, acorn: true)
         acornSync = LibrarySync(systemID: systemID, folder: TitleList.acornRemote, allowed: { SystemSession.mayRead(board.now) })
+        c64 = C64Library(root: systemCacheRoot(systemID: systemID, remoteRoot: "Launcher/c64"))
         acornChanges = AcornChanges(file: systemCacheRoot(systemID: systemID, remoteRoot: "").appendingPathComponent("acorn-changes.json"),
                                     library: acornLibrary, sync: acornSync, board: board,
                                     host: { connector.store.system(systemID)?.telnetHosts.first })
@@ -48,6 +51,7 @@ final class SystemSession {
         guard let now, let running = now.running else { return true }
         return !Cores.acorn.contains(running) || now.shares
     }
+    var wifiHost: String? { Self.connector.store.system(systemID)?.telnetHosts.first }
     var mayRead: Bool { Self.mayRead(board.now) }
 
     private static var all: [UUID: SystemSession] = [:]

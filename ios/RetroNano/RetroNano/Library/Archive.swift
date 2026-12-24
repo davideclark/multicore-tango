@@ -6,8 +6,9 @@ import Foundation
 enum Archive {
     struct Bad: Error, CustomStringConvertible { var description: String }
 
-    /// The files of a .zip: (name with its folders, bytes), directories left out, in the zip's order.
-    static func unzip(_ d: Data) throws -> [(String, Data)] {
+    /// The files of a .zip: (name with its folders, bytes), directories left out, in the zip's order. `wanted`: only those;
+    /// one larger than `most` isn't unpacked but comes as `most` + 1 empty bytes.
+    static func unzip(_ d: Data, most: Int = .max, wanted: (String) -> Bool = { _ in true }) throws -> [(String, Data)] {
         let b = [UInt8](d)
         func u16(_ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
         func u32(_ i: Int) -> Int { u16(i) | u16(i + 2) << 16 }
@@ -27,10 +28,12 @@ enum Archive {
             let method = u16(p + 10)
             let csize = u32(p + 20), usize = u32(p + 24)
             let nlen = u16(p + 28), xlen = u16(p + 30), clen = u16(p + 32)
+            guard p + 46 + nlen <= b.count else { throw Bad(description: "the zip's directory is damaged") }
             let local = u32(p + 42)
             let name = String(decoding: b[(p + 46)..<(p + 46 + nlen)], as: UTF8.self)
             p += 46 + nlen + xlen + clen
-            if name.hasSuffix("/") { continue }
+            if name.hasSuffix("/") || !wanted(name) { continue }
+            if usize > most { out.append((name, Data(count: most + 1))); continue }
             guard local + 30 <= b.count, u32(local) == 0x0403_4B50 else { throw Bad(description: "\(name): damaged in the zip") }
             let start = local + 30 + u16(local + 26) + u16(local + 28)
             guard start + csize <= b.count else { throw Bad(description: "\(name): cut short in the zip") }

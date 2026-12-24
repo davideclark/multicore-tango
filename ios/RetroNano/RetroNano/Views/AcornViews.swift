@@ -101,11 +101,12 @@ struct AcornHomeView: View {
                     }
                     .disabled(host == nil)
                     NavigationLink("Details", value: BoardPage.acornList(systemID))
+                    NavigationLink("Add disk", value: BoardPage.acornAddDisk(systemID))
                 }
             }
             .buttonStyle(.amigaCompact)
             if !library.acornAdding.isEmpty {
-                Text("Adding a disk was cut off, or another launcher is adding one.").font(.caption).foregroundStyle(Theme.star)
+                Text("Adding a disk was cut off, or another launcher is adding one: see Add disk.").font(.caption).foregroundStyle(Theme.star)
             }
             if let e = library.error { Text(e).foregroundStyle(Theme.warn) }
         }

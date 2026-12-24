@@ -238,11 +238,13 @@ final class FTPClient {
 
     /// Uploads `data` as `path` (replacing it). `progress` gets the bytes handed over so far; the Pico may still be
     /// writing the end to the card after the last of them, so its 226 is waited for as long as the file could take.
-    func store(_ path: String, _ data: Data, progress: (Int) -> Void = { _ in }) async throws {
+    /// `offset`: into the file, which keeps its size and the rest.
+    func store(_ path: String, _ data: Data, offset: Int? = nil, progress: (Int) -> Void = { _ in }) async throws {
         let started = Date()
         let conn = try await openPassive()
         dataConnection = conn
         defer { conn.close(); dataConnection = nil }
+        if let offset { _ = try await command("REST \(offset)", expect: [350]) }
         _ = try await command("STOR \(path)", expect: [150, 125])
         let piece = 32 * 1024
         var off = 0
@@ -281,6 +283,17 @@ final class FTPClient {
     func delete(_ path: String) async throws -> Bool {
         do {
             _ = try await command("DELE \(path)", expect: [250])
+            return true
+        } catch FTPError.reply(550, _) {
+            return false
+        }
+    }
+
+    /// Renames or moves; false if the card refuses it (the new name exists, or the file is in a drive).
+    func rename(_ from: String, _ to: String) async throws -> Bool {
+        do {
+            _ = try await command("RNFR \(from)", expect: [350])
+            _ = try await command("RNTO \(to)", expect: [250])
             return true
         } catch FTPError.reply(550, _) {
             return false

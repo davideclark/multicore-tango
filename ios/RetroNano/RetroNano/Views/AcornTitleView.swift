@@ -40,6 +40,17 @@ struct AcornTitleView: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.button, lineWidth: 1))
                         .frame(maxWidth: .infinity, maxHeight: 260)
                 }
+                PictureButtons(has: t.shot != nil, original: AcornEditor.hasOriginal(rec), problem: $notice) { data in
+                    jobs.edit("Change the picture", restarts: false) { editor, _, say in
+                        say("Making the picture's sizes")
+                        try await editor.setPicture(t, .new(try Pictures.load(data)), say: say)
+                    }
+                } remove: {
+                    jobs.edit("Remove the picture", restarts: false) { try await $0.setPicture(t, .none, say: $2) }
+                } restore: {
+                    jobs.edit("Original picture", restarts: false) { try await $0.setPicture(t, .original, say: $2) }
+                }
+                .disabled(gone || jobs.running != nil)
                 details(t, rec, machine, number, disk)
                 if gone {
                     Text("This title has been removed from the list (on another launcher).")
