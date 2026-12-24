@@ -25,28 +25,35 @@
   dialog { width: min(560px, 92%); border: 2px solid var(--accent); border-radius: 14px; background: var(--panel); color: var(--text); padding: 18px; }
   dialog::backdrop { background: rgba(0,0,0,.55); } h2 { margin: 0 0 8px; font-size: 18px; color: var(--accent); }
   pre { margin: 0 0 12px; white-space: pre-wrap; color: var(--dim); font: 13px/1.5 ui-monospace, Consolas, monospace; }
+  #form { display: grid; gap: 10px; margin: 0 0 12px; } #form label { display: flex; gap: 10px; align-items: center; }
+  #form div { flex: 1; min-width: 0; } #form small { display: block; color: var(--dim); overflow-wrap: anywhere; } #form small.bad { color: var(--bad); }
+  #form input[type=text] { width: 100%; font: inherit; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  #form input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+  .btn.remove { border-color: var(--bad); color: var(--bad); }
   @media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<header><a class="btn" href="/" title="All systems">&lt;</a><h1>Commodore 64</h1></header>
+<header><a class="btn" href="/" title="All systems">&lt;</a><h1>Commodore 64</h1><button class="btn" id="tidy" aria-pressed="false">Remove games</button><button class="btn primary" id="add">Add game</button><input type="file" id="pick" accept=".crt,.d64,.g64,.prg,.zip" hidden></header>
 <main id="main"><div class="empty">Asking the board…</div></main>
 <footer><i id="dot"></i><span id="status" role="status"></span><button class="btn" id="restart" title="Back to the blue start screen, without a cartridge">Restart C64</button></footer>
-<dialog id="dlg"><h2 id="what"></h2><pre id="log"></pre><button class="btn" id="close" hidden>Close</button></dialog>
+<dialog id="dlg"><h2 id="what"></h2><div id="form" hidden></div><pre id="log"></pre><button class="btn primary" id="send" hidden>Add to the card</button> <button class="btn" id="close" hidden>Close</button></dialog>
 <script>
 const $ = (s) => document.querySelector(s);
 const NAMES = { cartridge: "Cartridge", disk: "Disk", program: "Program" };
-let shown = "", running = false;
+let shown = "", running = false, tidying = false, list = [];
 const add = (to, tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; to.append(e); return e; };
 function draw(games) {
-  if (JSON.stringify(games) === shown) return;
-  shown = JSON.stringify(games);
+  list = games;
+  if (JSON.stringify([games, tidying]) === shown) return;
+  shown = JSON.stringify([games, tidying]);
   $("#main").replaceChildren();
-  if (!games.length) return add($("#main"), "div", "No games yet: put .crt, .d64 or .prg files into the card's C64 folder.", "empty");
+  if (!games.length) return add($("#main"), "div", "No games yet: Add game takes a .crt, .d64, .g64, .prg or .zip file.", "empty");
   const grid = add($("#main"), "div", "", "grid");
   for (const g of games) {
     const row = add(grid, "div", "", "row"), text = add(row, "div");
     add(text, "b", g.title); add(text, "br"); add(text, "span", NAMES[g.files[0].kind]);
+    if (tidying) { add(row, "button", "Remove", "btn remove").onclick = () => run(`Remove ${g.title}`, "api/remove", { title: g.title }); continue; }
     g.files.forEach((f, i) => { add(row, "button", i ? NAMES[f.kind] : "Play", i ? "btn" : "btn primary").onclick = () => run(g.title, "api/play", { file: f.file }); });
   }
 }
@@ -59,10 +66,11 @@ async function look() {
   $("#dot").className = r.error ? "bad" : r.busy ? "" : "ok";
   $("#status").textContent = r.error || (r.busy ? "The board is busy" : r.machine === "Commodore 64" ? "Commodore 64 is running" : `${r.machine} is running. Play switches the board to the Commodore 64.`);
 }
-async function run(title, path, body) {
+async function run(title, path, body, form) {
   if (running) return;
   running = true;
-  $("#what").textContent = title; $("#log").textContent = "Starting…"; $("#close").hidden = true; $("#dlg").showModal();
+  $("#form").hidden = $("#send").hidden = true;
+  $("#what").textContent = title; $("#log").textContent = "Starting…"; $("#close").hidden = true; if (!$("#dlg").open) $("#dlg").showModal();
   const steps = setInterval(async () => {
     try { const s = (await (await fetch("api/progress")).json()).steps; if (running && s.length) $("#log").textContent = s.join("\n"); } catch (e) { }
   }, 500);
@@ -71,9 +79,35 @@ async function run(title, path, body) {
   catch (e) { r = { ok: false, log: ["The launcher on the PC has stopped"] }; }
   clearInterval(steps); running = false;
   $("#log").textContent = r.log.join("\n"); $("#close").hidden = false;
-  if (r.ok) setTimeout(() => { if (!running) $("#dlg").close(); }, 1500);
+  if (form && !r.ok) $("#form").hidden = $("#send").hidden = false;           // to change a name and try again
+  if (r.ok && path !== "api/remove") setTimeout(() => { if (!running) $("#dlg").close(); }, 1500);
   look();
 }
+async function choose(file) {
+  if (running) return;
+  $("#pick").value = "";
+  $("#what").textContent = `Add ${file.name}`; $("#log").textContent = "Looking into it…"; $("#form").hidden = $("#send").hidden = $("#close").hidden = true;
+  $("#dlg").showModal();
+  let r;
+  try { r = await (await fetch("api/look?name=" + encodeURIComponent(file.name), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file })).json(); }
+  catch (e) { r = { ok: false, log: ["The file could not be read, or is too large"] }; }
+  $("#close").hidden = false; $("#log").textContent = r.ok ? "" : r.log.join("\n");
+  if (!r.ok) return;
+  $("#form").replaceChildren(); $("#form").hidden = false;
+  const rows = r.files.map((f, i) => {
+    const row = add($("#form"), "label"), tick = add(row, "input"), text = add(row, "div"), name = add(text, "input");
+    tick.type = "checkbox"; tick.checked = !f.problem; tick.disabled = !!f.problem; tick.ariaLabel = `Add ${f.from}`;
+    name.type = "text"; name.value = f.title; name.maxLength = 60; name.disabled = !!f.problem; name.ariaLabel = `Name for ${f.from}`;
+    add(text, "small", `${NAMES[{ crt: "cartridge", prg: "program" }[f.ext] || "disk"]}, ${Math.ceil(f.size / 1024)} KB: ${f.from}`);
+    if (f.problem) add(text, "small", `Can't be used: ${f.problem}`, "bad");
+    return { i, tick, name };
+  });
+  $("#send").hidden = !rows.some((x) => x.tick.checked);
+  $("#send").onclick = () => run("Add game", "api/add", { turn: r.turn, files: rows.filter((x) => x.tick.checked).map((x) => ({ file: x.i, title: x.name.value })) }, true);
+}
+$("#add").onclick = () => $("#pick").click();
+$("#pick").onchange = () => { if ($("#pick").files[0]) choose($("#pick").files[0]); };
+$("#tidy").onclick = () => { tidying = !tidying; $("#tidy").textContent = tidying ? "Done" : "Remove games"; $("#tidy").ariaPressed = tidying; draw(list); };
 $("#close").onclick = () => $("#dlg").close();
 $("#dlg").oncancel = (e) => { if (running) e.preventDefault(); };
 $("#restart").onclick = () => run("Restart the C64", "api/restart", {});

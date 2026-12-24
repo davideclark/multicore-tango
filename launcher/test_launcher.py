@@ -9,6 +9,7 @@ import base64
 import ftplib
 import json
 import os
+import re
 import shutil
 import socket
 import socketserver
@@ -19,6 +20,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
@@ -26,12 +28,13 @@ from PIL import Image
 
 from . import __main__ as launcher, board, paths
 from .acorn import adddisk, mmb
-from .c64 import server as c64_server
+from .c64 import addgame, server as c64_server
 from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
-C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "ls /C64", "key ")      # what may reach a running C64
+C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "eject 0", "drives", "ls /C64", "key ")      # what may reach a running C64
+C64_CARD = {"Both.d64": b"b", "Both.crt": b"c", "Other.D64": b"o", "Tool.prg": b"t", "notes.txt": b"n"}
 SAFE = ("machine", "name", "version", "quiet", "wifi status", "update")
 
 
@@ -42,6 +45,7 @@ class FakePico(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), Session)
         self.machine, self.host, self.away, self.log, self.bad, self.socks = "atom", "multicore-1", 0, [], [], set()
         self.dead, self.links, self.stick = False, [], True
+        self.c64 = dict(C64_CARD)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def restart(self, machine):
@@ -65,7 +69,9 @@ class FakePico(socketserver.ThreadingTCPServer):
             if self.machine != "c64" or not line.startswith(C64_ONLY):
                 self.bad.append(line)
         if line == "ls /C64":
-            return "Both.d64\r\nBoth.crt\r\nOther.D64\r\nTool.prg\r\nnotes.txt\r\nsub/\r\nOK 6", None
+            return "".join(n + "\r\n" for n in self.c64) + f"sub/\r\nOK {len(self.c64) + 1}", None
+        if line == "drives":
+            return "0: C64/Other.D64\r\n1: -\r\nOK", None
         if line == "machine":
             return f"running: {self.machine}\r\nsaved: {self.machine}\r\n0 steps", None
         if line.startswith("machine "):
@@ -133,6 +139,44 @@ class NoFtp(ftplib.FTP):
     def connect(self, *a, **k):
         NoFtp.tried.append(self.fake.machine)
         raise ConnectionRefusedError("no FTP in this test")
+
+
+class CardFtp:
+    """The card's C64 folder, by the Pico's rules. drop: how many of the next copies end early; flip: arrive changed."""
+    drop = flip = 0
+
+    def __init__(self, fake):
+        self.fake = fake
+        assert fake.machine in ("c64", "amiga"), "FTP while an Acorn ran"
+
+    def close(self):
+        pass
+
+    def storbinary(self, cmd, src):
+        data = src.read()
+        self.fake.c64[cmd[len("STOR C64/"):]] = data[:-1] + b"?" if CardFtp.flip else data[:9] if CardFtp.drop else data
+        CardFtp.flip = max(0, CardFtp.flip - 1)
+        if CardFtp.drop:
+            CardFtp.drop -= 1
+            raise ConnectionResetError("dropped")
+
+    def retrbinary(self, cmd, take):
+        take(self.fake.c64[cmd[len("RETR C64/"):]])
+
+    def size(self, path):
+        return len(self.fake.c64[path[4:]])
+
+    def rename(self, a, b):
+        if b[4:].lower() in [n.lower() for n in self.fake.c64]:
+            raise ftplib.error_perm("550 Rename failed.")
+        self.fake.c64[b[4:]] = self.fake.c64.pop(a[4:])
+
+    def delete(self, path):
+        del self.fake.c64[path[4:]]
+
+
+def crt(kind=0):
+    return b"C64 CARTRIDGE   " + bytes([0, 0, 0, 0x40, 1, 0]) + kind.to_bytes(2, "big") + bytes(40) + b"CHIP" + bytes(8300)
 
 
 class PictureTests(unittest.TestCase):
@@ -509,6 +553,92 @@ class Tests(unittest.TestCase):
         self.be("atom")
         self.assertIn("this needs the Commodore 64", self.post("/c64/api/restart")["log"][0])
         self.assertEqual(self.sent("atom"), [])
+
+    def c64_card(self):
+        self.fake.c64 = dict(C64_CARD)
+        CardFtp.drop = CardFtp.flip = 0
+        self.addCleanup(self.fake.__setattr__, "c64", dict(C64_CARD))
+        for p in (mock.patch.object(launcher.c64.Handler.launcher.card, "connect", self.c64_connect), mock.patch.object(addgame, "WAIT_S", 0)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def c64_connect(self):
+        self.pico.require(c64_server.CARD_OK)
+        return CardFtp(self.fake)
+
+    def look(self, name, data, kind="application/octet-stream"):
+        r = urllib.request.Request(self.url + "/c64/api/look?name=" + urllib.parse.quote(name), data, {"Content-Type": kind})
+        try:
+            with urllib.request.urlopen(r, timeout=60) as f:
+                return json.loads(f.read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read())
+
+    def zip(self, **files):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, d in files.items():
+                z.writestr(n.replace("__", "."), d)
+        return b.getvalue()
+
+    def test_c64_add(self):
+        self.c64_card()
+        disk = bytes(range(256)) * 683
+        for start in ("c64", "amiga"):
+            self.fake.c64 = dict(C64_CARD)
+            self.be(start)
+            r = self.look("ouch.zip", self.zip(ouch_run_v1__crt=crt(), ouch_run_v1__d64=disk, readme__txt=b"x", bad__crt=crt(77)))
+            self.assertEqual([(f["title"], f["ext"], f["problem"][:19]) for f in r["files"]],
+                             [("Ouch Run V1", "crt", ""), ("Ouch Run V1", "d64", ""), ("Bad", "crt", "a cartridge of type")])
+            CardFtp.drop, CardFtp.flip = 1, 1               # a dropped line and a wrong byte: both noticed
+            got = self.post("/c64/api/add", turn=r["turn"], files=[{"file": 0, "title": "Ouch!  Run"}, {"file": 1, "title": "Ouch! Run"}])
+            self.assertTrue(got["ok"], got)
+            self.assertEqual((CardFtp.drop, CardFtp.flip), (0, 0))
+            self.assertEqual(self.fake.c64, {**C64_CARD, "Ouch! Run.crt": crt(), "Ouch! Run.d64": disk})
+            self.assertIn("Ouch! Run", [g["title"] for g in self.get("/c64/api/games")["games"]])
+
+    def test_c64_cartridge_types(self):
+        core = os.path.join(os.path.dirname(paths.REPO), "C64Nano", "src", "cartridge.sv")
+        if not os.path.exists(core):
+            self.skipTest("the C64 core's source isn't on this PC")
+        with open(core, encoding="utf-8", errors="replace") as f:
+            src = re.sub(r"//[^\n]*", "", f.read())
+        src = src[src.index("case(cart_id)"):]
+        labels = re.findall(r"(?m)^\t\t((?:\d+\s*,\s*)*\d+)\s*:", src[:src.index("endcase", src.index("99:"))])
+        self.assertEqual({int(n) for l in labels for n in re.findall(r"\d+", l)}, addgame.CARTRIDGES)
+
+    def test_c64_add_refuses(self):
+        self.c64_card()
+        self.be("c64")
+        for name, data in (("a.txt", b"x"), ("a.zip", b"PK not"), ("a.zip", self.zip(a__txt=b"x"))):
+            self.assertFalse(self.look(name, data)["ok"], name)
+        self.assertEqual(self.look("a.crt", crt(), "text/plain")["log"], ["JSON only"])
+        self.assertTrue(all(self.look(n, b"x" * 999)["files"][0]["problem"] for n in ("a.crt", "a.d64", "a.g64")))
+        old = self.look("new.prg", b"x" * 99)
+        turn = self.look("../../new.prg", b"x" * 99)["turn"]
+        for t, i, title in ((old["turn"], 0, "New"), (turn, 0, "TOOL"), (turn, 0, "../x"), (turn, 0, ""), (turn, 0, "con"), (turn, 0, "a."), (turn, 5, "New"), (turn, "0", "New")):
+            self.assertFalse(self.post("/c64/api/add", turn=t, files=[{"file": i, "title": title}])["ok"], title)
+        self.assertFalse(self.post("/c64/api/add", turn=turn, files=[])["ok"])
+        CardFtp.flip = 9
+        self.assertIn("doesn't read back right", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "New"}])["log"][-1])
+        self.assertEqual({n: d for n, d in self.fake.c64.items() if n != addgame.PART}, C64_CARD)
+        self.be("atom")
+        self.assertIn("Atom is running", self.post("/c64/api/add", turn=turn, files=[{"file": 0, "title": "New"}])["log"][-1])
+        self.assertIn("Atom is running", self.post("/c64/api/remove", title="Tool")["log"][-1])
+
+    def test_c64_remove(self):
+        self.c64_card()
+        self.be("c64")
+        self.get("/c64/api/games")
+        self.assertIn("bad request", self.post("/c64/api/remove", title="notes")["log"][0])
+        for title in ("Both", "Other"):
+            r = self.post("/c64/api/remove", title=title)
+            self.assertTrue(r["ok"], r)
+        self.assertEqual(sorted(self.fake.c64), ["Tool.prg", "notes.txt"])
+        self.assertEqual([c for c in self.sent() if c.startswith("eject")], ["eject 0"])       # only the one in the drive
+        for n in ("Both.crt", "Both.d64", "Other.D64"):
+            with open(f"{self.dir}/c64/removed/{n}", "rb") as f:
+                self.assertEqual(f.read(), C64_CARD[n])
 
     def test_the_others_leave_the_c64_alone(self):
         self.be("c64")

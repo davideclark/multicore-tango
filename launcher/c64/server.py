@@ -2,19 +2,24 @@
 
 A cartridge (.crt) goes into the core's drive 1 and starts by itself; a program (.prg) into drive 2, the same; a disk (.d64, .g64) into
 drive 0, and then the C64 is made to load and start its first program (keys.py). All over WiFi (../board.py): this core, like the Amiga's,
-doesn't mind the Pico using the card. The list is read from the card while the C64 or the Amiga runs, and kept for when an Acorn does."""
+doesn't mind the Pico using the card. Games are added and removed over FTP (addgame.py). The list is read from the card while the C64 or the Amiga runs, and kept for when an Acorn does."""
+import ftplib
 import json
 import os
+import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from .. import board, paths
+from . import addgame
 from .keys import GAP_S, HOLD_S, KEYS, RUN, SHIFT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = "C64"
 KINDS = {"crt": ("cartridge", 1), "d64": ("disk", 0), "g64": ("disk", 0), "prg": ("program", 2)}     # what Play takes first; the core's drive
 ORDER = list(KINDS)
+CARD_OK = ("c64", "amiga")       # the machines that don't mind the card being used
 BOOT_S = 4                      # from a reset until it takes keys
 
 
@@ -34,6 +39,8 @@ class Launcher:
         self.pico, self.steps = pico, []
         self.path = os.path.join(paths.C64_DATA, "files.json")
         self.names = []
+        self.found, self.turn, self.finding = [], 0, threading.Lock()       # the last download looked at, and its number
+        self.card = addgame.Card(self.ftp, FOLDER)
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as f:
                 self.names = json.load(f)
@@ -45,7 +52,7 @@ class Launcher:
         return reply
 
     def read_card(self):
-        names = [l for l in self.ask(f"ls /{FOLDER}", on=("c64", "amiga")) if not l.endswith("/")]
+        names = [l for l in self.ask(f"ls /{FOLDER}", on=CARD_OK) if not l.endswith("/")]
         if not names or not names[-1].startswith("OK"):         # (its last line, with the number of files)
             raise RuntimeError("the list of the card's C64 folder is not complete")
         names.pop()
@@ -63,7 +70,7 @@ class Launcher:
             try:
                 m = self.pico.running()
                 got["machine"] = board.MACHINES[m]
-                if m in ("c64", "amiga"):
+                if m in CARD_OK:
                     self.read_card()
             except (OSError, RuntimeError) as e:
                 got["error"] = str(e)
@@ -77,8 +84,8 @@ class Launcher:
         try:
             work(log.append)
             return {"ok": True, "log": log}
-        except (OSError, RuntimeError) as e:
-            return {"ok": False, "log": log + [str(e)]}
+        except (OSError, RuntimeError, EOFError, ftplib.Error) as e:
+            return {"ok": False, "log": log + [str(e) or type(e).__name__]}
         finally:
             self.pico.job.release()
 
@@ -126,6 +133,74 @@ class Launcher:
             say("the C64 has restarted, without a cartridge")
         return self.job(work)
 
+    # ---- games onto the card and off it
+    def ftp(self):
+        self.pico.require(CARD_OK)
+        f = ftplib.FTP()
+        f.connect(self.pico.addr(), 21, timeout=30)
+        f.login("amiga", "x")
+        return f
+
+    def look(self, name, data):
+        """What a download holds; kept here until the next one, so that adding needs only its number."""
+        found = addgame.look(name, data)
+        with self.finding:
+            self.turn += 1
+            self.found = found
+            turn = self.turn
+        return {"ok": True, "turn": turn, "files": [{k: v for k, v in f.items() if k != "data"} for f in found]}
+
+    def add(self, turn, wanted):
+        """wanted: [{"file": its place in the list, "title"}]"""
+        with self.finding:
+            if turn != self.turn:
+                raise addgame.Problem("another file was chosen since: choose this one again")
+            todo = [(self.found[w["file"]], " ".join(str(w["title"]).split())) for w in wanted if w["file"] >= 0]
+        names = []
+        for f, title in todo:
+            addgame.check_name(title)
+            if f["problem"]:
+                raise addgame.Problem(f"{f['from']}: {f['problem']}")
+            names.append(f"{title}.{f['ext']}")
+        if not names or len({n.lower() for n in names}) != len(names):
+            raise addgame.Problem("choose at least one, and give each file of the same kind its own name")
+
+        def work(say):
+            self.pico.require(CARD_OK)
+            self.read_card()
+            there = {n.lower() for n in self.names}
+            for n in names:
+                if n.lower() in there:
+                    raise addgame.Problem(f"{n} is on the card already: choose another name")
+            try:
+                for (f, _), n in zip(todo, names):
+                    say(f"copying {n} ({f['size'] // 1024} KB)")
+                    self.card.add(n, f["data"])
+                    say("read back: the same")
+            finally:
+                self.read_card()
+            say("done: ready to play")
+        return self.job(work)
+
+    def remove(self, files):
+        keep = os.path.join(paths.C64_DATA, "removed")
+
+        def work(say):
+            self.pico.require(CARD_OK)
+            inside = [l.split(": ", 1) for l in self.ask("drives", on=CARD_OK) if ": " in l]
+            try:
+                for n in files:
+                    for drive, what in inside:
+                        if what.lower() == f"{FOLDER}/{n}".lower():
+                            say(f"taking {n} out of the C64")
+                            self.ask(f"eject {int(drive)}", on=CARD_OK)
+                    self.card.remove(n, keep)
+                    say(f"{n} removed from the card")
+            finally:
+                self.read_card()
+            say(f"a copy is on this PC, in {keep}")
+        return self.job(work)
+
 
 class Handler(BaseHTTPRequestHandler):
     launcher = None
@@ -152,7 +227,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        # another web site's page can't send this type without asking first, so it can't start anything here
+        # another web site's page can't send these types without asking first, so it can't start anything here
+        path, _, query = self.path.partition("?")
+        if path == "/api/look" and self.headers.get_content_type() == "application/octet-stream":
+            return self._look(query)
         if self.headers.get_content_type() != "application/json":
             return self._send(415, {"ok": False, "log": ["JSON only"]})
         try:
@@ -163,9 +241,32 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.launcher.play(b["file"]))
             if self.path == "/api/restart":
                 return self._send(200, self.launcher.restart())
-        except (ValueError, KeyError, TypeError) as e:
+            if self.path == "/api/add":
+                return self._send(200, self.launcher.add(b["turn"], b["files"]))
+            if self.path == "/api/remove":
+                files = [f["file"] for g in games(self.launcher.names) for f in g["files"] if g["title"] == b["title"]]
+                if not files:
+                    raise ValueError("no such game")
+                return self._send(200, self.launcher.remove(files))
+        except addgame.Problem as e:
+            return self._send(200, {"ok": False, "log": [str(e)]})
+        except (ValueError, KeyError, TypeError, IndexError) as e:
             return self._send(400, {"ok": False, "log": [f"bad request: {e}"]})
         self._send(404, {"ok": False, "log": ["not found"]})
+
+    def _look(self, query):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= addgame.MOST_IN:
+                self.close_connection = True            # (what it sends isn't read)
+                raise addgame.Problem("this file is empty" if not size else f"larger than {addgame.MOST_IN >> 20} MB: unpack it and add the game itself")
+            data = self.rfile.read(size)
+            if len(data) != size:
+                raise addgame.Problem("the file didn't arrive whole")
+            name = urllib.parse.parse_qs(query).get("name", [""])[0]
+            return self._send(200, self.launcher.look(name, data))
+        except (addgame.Problem, ValueError) as e:
+            return self._send(200, {"ok": False, "log": [str(e)]})
 
     def log_message(self, fmt, *args):
         pass

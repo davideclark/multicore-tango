@@ -2,7 +2,7 @@
 
 An Acorn restarts whenever the Pico uses the SD card, and one machine's settings mean something else on another. So a command
 that isn't in HARMLESS goes through only while a machine it is meant for runs (the Amiga unless the caller says otherwise), and
-FTP only while the Amiga runs; the rest is refused with AcornRuns.
+FTP only while the Amiga runs (for the C64's files: or the C64); the rest is refused with AcornRuns.
 
 Which machine runs is asked once per telnet connection: another core restarts the Pico, which ends the connection. Each new
 connection also checks the Pico's name, so that a changed IP address can't lead to another board.
@@ -228,13 +228,16 @@ class Pico:
                     if attempt == 2:
                         raise
 
-    def require_amiga(self):
+    def require(self, on):
         """Before every FTP session. A "no" is believed for a moment, so a page full of pictures asks once."""
         m, when = self.seen
-        if not (m and m != "amiga" and time.monotonic() - when < KEEP_S):
+        if not (m and m not in on and time.monotonic() - when < KEEP_S):
             m = self.running()
-        if m != "amiga":
-            self._refuse(m)
+        if m not in on:
+            self._refuse(m, on[0])
+
+    def require_amiga(self):
+        self.require(("amiga",))
 
     # ---- changing the machine
     @contextlib.contextmanager
