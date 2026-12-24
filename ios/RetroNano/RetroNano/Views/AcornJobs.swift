@@ -32,18 +32,27 @@ final class AcornJobs {
 
     private func failed(_ error: Error) -> StepLog { StepLog(ok: false, lines: ["\(error)"]) }
 
-    /// What waits goes to the card first: the machine is about to restart anyway.
-    private func saveFirst(_ log: inout StepLog) async {
+    /// The Pico keeps a machine that a save restarts in reset until 4 s after its last use of the card, then reads the
+    /// lists again (0.4 s) and lets it go.
+    private static let heldAfterSave: Duration = .seconds(6)
+
+    /// What waits goes to the card first: the machine is about to restart anyway. `machine` is what gets the keys next: if
+    /// the save restarts just that one, they would be lost until it is let go.
+    private func saveFirst(_ log: inout StepLog, _ machine: String) async {
         if changes.pending.isEmpty { return }
         board.step = "Saving to the card"
         if !(await changes.flush(force: true)) { log.lines.append("not saved yet: \(changes.why)") }
+        if let now = board.now, now.running == machine, Cores.writeBlock(now) != nil {
+            board.step = "Saved: the \(Cores.name(machine)) restarts, a few seconds"
+            try? await Task.sleep(for: Self.heldAfterSave)
+        }
     }
 
     func play(_ name: String, _ t: CatalogTitle, machine: String, _ what: AcornPlay.Start) {
         start(name) { [self] in
             do {
                 return await AcornPlay.play(board, try system(), machine, what, AcornPlay.controls(t.record ?? .object([])),
-                                            id: AcornTitles.id(t)) { await saveFirst(&$0) }
+                                            id: AcornTitles.id(t)) { await saveFirst(&$0, machine) }
             } catch { return failed(error) }
         }
     }
@@ -54,7 +63,7 @@ final class AcornJobs {
             do {
                 let sys = try system()
                 let machine = await board.refresh().running == "master" ? "master" : "beeb"
-                return await AcornPlay.play(board, sys, machine, AcornPlay.joystickTest, [:], id: "joystick test") { await saveFirst(&$0) }
+                return await AcornPlay.play(board, sys, machine, AcornPlay.joystickTest, [:], id: "joystick test") { await saveFirst(&$0, machine) }
             } catch { return failed(error) }
         }
     }
@@ -62,7 +71,7 @@ final class AcornJobs {
     func switchTo(_ machine: String) {
         start("Start the \(Cores.name(machine))") { [self] in
             await board.act { log in
-                await saveFirst(&log)
+                await saveFirst(&log, machine)
                 let changed = try await board.switchTo(machine) { board.step = $0 }
                 log.lines.append(changed ? "running: \(Cores.name(machine))" : "it runs already")
             }
@@ -157,7 +166,10 @@ private struct KeepAcornFresh: ViewModifier {
             }
             .task(id: session.systemID) {
                 while !Task.isCancelled {
-                    if let host = store.system(session.systemID)?.telnetHosts.first { session.acornSync.check(host: host) }
+                    // not beside a job: reading the card after a save keeps a stopped machine stopped for longer
+                    if !session.board.job.isLocked, let host = store.system(session.systemID)?.telnetHosts.first {
+                        session.acornSync.check(host: host)
+                    }
                     try? await Task.sleep(for: .seconds(5))
                     if !Task.isCancelled, !changes.held { changes.saveSoon() }
                 }

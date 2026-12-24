@@ -3,6 +3,13 @@
 Written on the Mac, for the PC. Each entry is something the iPhone app now does differently from `android/` on purpose. Newest first.
 When Android has it, the PC marks the entry "done in Android <version>". iPhone-only fixes aren't listed.
 
+## 4. A star or note saved with the next Play spoils that Play on the Atom (bug, 2026-12-24) - to do
+- **Cause:** while the Atom runs, changes wait and the next Play writes them first (`flush(force = true)`). The Pico then holds the Atom in reset until 4 s after its last use of the card (`keeper_task` in `acorn_disks.c`), but Play goes on at once:
+  Break and the start commands are typed into a machine in reset, which then restarts. Only when the same machine stays (Atom to Atom, or an Acorn with an old core); a change of machine isn't affected.
+- **iPhone:** after such a save it waits 6 s before typing (`saveFirst` in `Views/AcornJobs.swift`), and doesn't check the list on the card while a job runs (reads after a write prolong the hold).
+- **Android:** `saveFirst`'s counterpart in `ui/AcornScreens.kt` (line 127). The web launcher's `start` after `card.flush(force=True)` in `launcher/acorn/server.py` looks the same: to check.
+- Found by reading the code and the Pico's trace; not tried on a board yet.
+
 ## 3. Opening the C64 page restarts a running Atom (bug, found by the user, 2026-12-24) - to do
 - **Cause, in the Pico:** FTP's `CWD` checks the folder with `sdc_lock()` instead of `sdc_lock_read()` (`pico/FPGA-Companion/src/ftpd.c`, the `f_stat` under `"CWD"`), and on the Atom everything but reading holds the machine in reset.
   The other reads (`LIST`, `SIZE`, `RETR`) have the right lock. **Best fixed there**, in the next Pico firmware: that one word.
