@@ -2,4 +2,4 @@ The first page's logos, with white lettering for the coloured tiles (in the orig
 
 - `amiga.svg`: https://commons.wikimedia.org/wiki/File:Amiga-Logo-1985.svg, public domain there (too simple for copyright); a trademark of its owner.
 - `c64.svg`: https://commons.wikimedia.org/wiki/File:Commodore_64_logo_(2).svg, the same.
-- `acorn.svg`: drawn for this project. Acorn Computers' own logo isn't free to publish (Wikipedia: fair use only), so don't commit it.
+- `acorn.svg`: an owl in dots, drawn for this project (user's wish: the owl). The BBC's own owl and Acorn Computers' logo aren't free to publish (Wikipedia: fair use only), so don't commit them.
