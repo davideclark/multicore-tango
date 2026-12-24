@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="Acorn">
   <!-- drawn for this project: not Acorn Computers' own logo, which isn't free to publish -->
   <g transform="translate(18 6)">
-    <path d="M84 34 C82 20 88 8 104 2 L112 14 C102 18 99 24 100 34 Z" fill="#1d6b42"/>
-    <path d="M20 88 C22 138 58 168 92 190 C126 168 162 138 164 88 Z" fill="#2f9e63"/>
-    <path d="M44 96 C48 128 66 148 84 162 C70 140 64 118 64 96 Z" fill="#7fd3a4"/>
-    <path d="M6 82 C6 48 44 30 92 30 C140 30 178 48 178 82 C178 94 168 98 158 98 L26 98 C16 98 6 94 6 82 Z" fill="#1d6b42"/>
-    <path d="M34 82 L58 48 M66 84 L92 44 M100 84 L124 46 M134 82 L150 56 M34 56 L62 84 M68 44 L98 84 M104 42 L134 84 M136 50 L156 76" stroke="#2f9e63" stroke-width="5" stroke-linecap="round"/>
+    <path d="M84 34 C82 20 88 8 104 2 L112 14 C102 18 99 24 100 34 Z" fill="#7A4A1E"/>
+    <path d="M20 88 C22 138 58 168 92 190 C126 168 162 138 164 88 Z" fill="#F3E3B3"/>
+    <path d="M44 96 C48 128 66 148 84 162 C70 140 64 118 64 96 Z" fill="#FFFFFF"/>
+    <path d="M6 82 C6 48 44 30 92 30 C140 30 178 48 178 82 C178 94 168 98 158 98 L26 98 C16 98 6 94 6 82 Z" fill="#7A4A1E"/>
+    <path d="M34 82 L58 48 M66 84 L92 44 M100 84 L124 46 M134 82 L150 56 M34 56 L62 84 M68 44 L98 84 M104 42 L134 84 M136 50 L156 76" stroke="#D9A85A" stroke-width="5" stroke-linecap="round"/>
   </g>
-  <text x="222" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="138" textLength="400" lengthAdjust="spacingAndGlyphs" fill="#1d6b42">Acorn</text>
+  <text x="222" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="138" textLength="400" lengthAdjust="spacingAndGlyphs" fill="#FFFFFF">Acorn</text>
 </svg>
