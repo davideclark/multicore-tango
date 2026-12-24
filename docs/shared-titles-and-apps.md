@@ -87,7 +87,7 @@ Open questions for step 1:
   `instructions.py`), `library/AcornEditor.kt`. `tools/make_disk_cases.py` + `AcornDiskTest`: 207 real disks give the same records and instructions as the web launcher. Both tried on the board (user, 2026-12-24).
 - **Since 0.3: the C64's pages** (`library/C64Games.kt`, `C64Library.kt`, `ui/C64Screen.kt`): games with pictures, Play (each form), Add game (also from a zip), Remove (moved to a folder on the card), pictures (0.4: back to the original too), restart. Honey Bee and the controller work from the app (user). The pictures are on the card since then
   (`docs/card-format-c64.md`), for the web launcher too. `C64Test` compares the rules with the web launcher's (`tools/make_c64_cases.py`). Adding and removing on the board: to be tried.
-- **Since 0.5:** Test joystick (Acorn page, Machine; to be tried on the board) and an own icon (a joystick, `res/drawable/ic_launcher_fg.xml`).
+- **Since 0.5:** Test joystick (Acorn page, Machine; works, user) and an own icon (a joystick, `res/drawable/ic_launcher_fg.xml`).
 - The private Acorn logo comes from git-ignored `launcher/data/android-res`; without it the public one is used.
 - **Tests:** `AcornTest` compares the typed keys with the web launcher's own code (`acorn_cases.json`) and reads all 3,555 real titles. 107 tests, the same 8 failures as the unchanged copy (files outside `android/` missing).
   `ACORN_HOST=<address> ./gradlew testDebugUnitTest --tests '*AcornLiveTest'` uses a real board over WiFi: first copy of the list 146 s (26.5 MB of pictures), a favourite and "tested" saved in 4 s while the Beeb ran.
