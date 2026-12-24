@@ -114,6 +114,18 @@ class Card:
             return got.getvalue()
         return self._retry(work)
 
+    def make(self):
+        """The folder, if it isn't there yet."""
+        parts = self.folder.split("/")
+        with self._ftp() as f:
+            for i in range(len(parts)):
+                with contextlib.suppress(ftplib.error_perm):    # it is there
+                    f.mkd("/".join(parts[:i + 1]))
+
+    def delete(self, name):
+        with self._ftp() as f, contextlib.suppress(ftplib.error_perm):         # gone already
+            f.delete(f"{self.folder}/{name}")
+
     def add(self, name, data):
         part = f"{self.folder}/{PART}"
         for _ in range(2):

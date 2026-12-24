@@ -41,6 +41,11 @@ class Launcher:
         self.names = []
         self.found, self.turn, self.finding = [], 0, threading.Lock()       # the last download looked at, and its number
         self.card = addgame.Card(self.ftp, FOLDER)
+        self.pics, self.pics_path, self.fetching = {}, os.path.join(paths.C64_DATA, "pictures.json"), threading.Lock()
+        self.pic_card = addgame.Card(self.ftp, gamepics.FOLDER)
+        if os.path.exists(self.pics_path):
+            with open(self.pics_path, encoding="utf-8") as f:
+                self.pics = gamepics.on_card(json.load(f))
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as f:
                 self.names = json.load(f)
@@ -51,17 +56,72 @@ class Launcher:
             raise RuntimeError(f"{line}: {' '.join(reply)}")
         return reply
 
-    def read_card(self):
-        names = [l for l in self.ask(f"ls /{FOLDER}", on=CARD_OK) if not l.endswith("/")]
+    def folder(self, name):
+        names = [l for l in self.ask(f"ls /{name}", on=CARD_OK) if not l.endswith("/")]
         if not names or not names[-1].startswith("OK"):         # (its last line, with the number of files)
-            raise RuntimeError("the list of the card's C64 folder is not complete")
-        names.pop()
+            raise RuntimeError(f"the list of the card's {name} folder is not complete")
+        return names[:-1]
+
+    @staticmethod
+    def remember(path, names):
+        os.makedirs(paths.C64_DATA, exist_ok=True)
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            json.dump(names, f)
+        os.replace(path + ".new", path)
+
+    def read_card(self):
+        names = self.folder(FOLDER)
         if names != self.names:
-            os.makedirs(paths.C64_DATA, exist_ok=True)
-            with open(self.path + ".new", "w", encoding="utf-8") as f:
-                json.dump(names, f)
-            os.replace(self.path + ".new", self.path)
+            self.remember(self.path, names)
             self.names = names
+        self.read_pictures()
+
+    def read_pictures(self):
+        pics = gamepics.on_card(self.folder(gamepics.FOLDER))
+        if pics != self.pics:
+            self.remember(self.pics_path, sorted(pics.values()))
+            self.pics = pics
+
+    # ---- pictures: on the card, with a copy here of each one shown
+    def picture(self, title):
+        name = self.pics.get(gamepics.key(title))
+        if not name:
+            return None
+        with self.fetching:                             # one at a time: a page asks for many at once
+            try:
+                with open(gamepics.cached(name), "rb") as f:
+                    return f.read()
+            except OSError:
+                pass
+            try:
+                data = self.pic_card.read(name)
+            except (OSError, RuntimeError, EOFError, ftplib.Error):
+                return None                             # an Acorn runs, or the board is off: later
+            gamepics.keep(name, data)
+            return data
+
+    def set_picture(self, title, data):
+        """data: the file sent; None takes the picture away."""
+        name, data = gamepics.convert(title, data) if data else (None, None)
+        if not self.pico.job.acquire(blocking=False):
+            raise addgame.Problem("the board is still busy with the last request")
+        try:
+            m = self.pico.running()
+            if m not in CARD_OK:
+                raise addgame.Problem(f"the {board.MACHINES[m]} is running: change to the Commodore 64 or the Amiga first")
+            there = self.folder(gamepics.FOLDER)
+            if name and name not in there:
+                self.pic_card.make()
+                self.pic_card.add(name, data)
+            if name:
+                gamepics.keep(name, data)
+            for n in there:
+                found = gamepics.CARD_NAME.fullmatch(n)
+                if found and found[1] == gamepics.key(title) and n != name:
+                    self.pic_card.delete(n)
+            self.read_pictures()
+        finally:
+            self.pico.job.release()
 
     def view(self):
         """The page's list. It doesn't wait for a job, and an Acorn that runs is only asked its name."""
@@ -74,7 +134,7 @@ class Launcher:
                     self.read_card()
             except (OSError, RuntimeError) as e:
                 got["error"] = str(e)
-        return {**got, "games": [{**g, "picture": gamepics.version(g["title"])} for g in games(self.names)]}
+        return {**got, "games": [{**g, "picture": self.pics.get(gamepics.key(g["title"]), "")[-13:-5]} for g in games(self.names)]}
 
     # ---- jobs, one at a time with the other sides' too
     def job(self, work):
@@ -234,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html")
         if path == "/api/picture":                       # (its address has the version in it)
-            data = gamepics.load(self._query("title"))
+            data = self.launcher.picture(self._query("title"))
             return self._send(200, data, "image/webp", "private, max-age=31536000") if data else self._send(404, {"error": "no picture"})
         if path == "/api/games":
             return self._send(200, self.launcher.view())
@@ -260,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/add":
                 return self._send(200, self.launcher.add(b["turn"], b["files"]))
             if self.path == "/api/picture/remove":
-                gamepics.remove(self._title(b["title"]))
+                self.launcher.set_picture(self._title(b["title"]), None)
                 return self._send(200, {"ok": True, "log": []})
             if self.path == "/api/remove":
                 files = [f["file"] for g in games(self.launcher.names) for f in g["files"] if g["title"] == b["title"]]
@@ -269,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.launcher.remove(files))
         except addgame.Problem as e:
             return self._send(200, {"ok": False, "log": [str(e)]})
+        except (OSError, RuntimeError, EOFError, ftplib.Error) as e:
+            return self._send(200, {"ok": False, "log": [str(e) or type(e).__name__]})
         except (ValueError, KeyError, TypeError, IndexError) as e:
             return self._send(400, {"ok": False, "log": [f"bad request: {e}"]})
         self._send(404, {"ok": False, "log": ["not found"]})
@@ -294,9 +356,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise addgame.Problem("the file didn't arrive whole")
             if path == "/api/look":
                 return self._send(200, self.launcher.look(self._query("name"), data))
-            gamepics.save(self._title(self._query("title")), data)
+            self.launcher.set_picture(self._title(self._query("title")), data)
             return self._send(200, {"ok": True, "log": []})
-        except (addgame.Problem, gamepics.BadPicture, ValueError, OSError) as e:
+        except (RuntimeError, ValueError, OSError, EOFError, ftplib.Error) as e:
             return self._send(200, {"ok": False, "log": [str(e)]})
 
     def log_message(self, fmt, *args):

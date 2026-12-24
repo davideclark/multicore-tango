@@ -17,7 +17,7 @@ The numbers here were measured with the real collection: trial records for every
 The old launchers read `Launcher/library/version.txt`. The web launcher, the Android app and the iPhone app skip sections they don't know. The two small screens don't: they would fetch every Acorn letter file over Bluetooth (1.9 MB, at
 about 5 KB/s), throw it away, and leave their quick way of updating at each Acorn change. A separate list avoids that, and also keeps the two version numbers apart: marking an Acorn game as tested doesn't make an Amiga launcher look for news.
 
-The C64 gets a third list the same way later (`Launcher/c64/`).
+The C64 needs no list: its files are the list (`docs/card-format-c64.md`).
 
 ## Files
 

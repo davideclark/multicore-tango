@@ -34,9 +34,7 @@ import com.davidclark.retronano.Nav
 import com.davidclark.retronano.R
 import com.davidclark.retronano.RetroNanoApp
 import com.davidclark.retronano.Route
-import com.davidclark.retronano.play.AcornPlay
 import com.davidclark.retronano.play.Cores
-import com.davidclark.retronano.play.StepLog
 import kotlinx.coroutines.launch
 
 /** A board's first page (the web launcher's): which machine to use, what runs now, and updates from the stick in the board. */
@@ -47,7 +45,6 @@ fun MachineScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -> U
     val system = app.store.system(systemId)
     val now = board.now
     var busy by remember { mutableStateOf(false) }
-    var log by remember { mutableStateOf<StepLog?>(null) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
 
     // every time the page opens: the board's address may have changed, and another launcher may have changed the machine
@@ -69,19 +66,8 @@ fun MachineScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -> U
             MachineTile(Color(0xFF0055AA), R.drawable.logo_amiga, "Amiga", "Games, demos, Workbench") { nav.push(Route.Amiga(systemId)) }
             if (now?.onlyAmiga != true) {
                 MachineTile(Color(0xFF1F8F50), acornLogo(), "Acorn", "BBC Micro, Master, Electron, Atom") { nav.push(Route.Acorn(systemId)) }
-                MachineTile(Color(0xFF6A45C0), R.drawable.logo_c64, "Commodore 64", "Its games come to this app next. Tap: start it",
-                    enabled = !busy) {
-                    busy = true; log = null
-                    app.scope.launch {
-                        log = AcornPlay.act(board) { l ->
-                            if (session.acornChanges.pending.isNotEmpty()) session.acornChanges.flush(force = true)
-                            l.lines += if (board.switchTo("c64") { board.step = it }) "running: Commodore 64" else "already running"
-                        }
-                        busy = false
-                    }
-                }
+                MachineTile(Color(0xFF6A45C0), R.drawable.logo_c64, "Commodore 64", "Cartridges and disks") { nav.push(Route.C64(systemId)) }
             }
-            log?.let { ResultView("Start the Commodore 64", it) }
             update?.let { u ->
                 Panel("Updates") {
                     Caption(u.text)

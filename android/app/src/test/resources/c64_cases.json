@@ -1,0 +1,251 @@
+{
+"titles": [
+[
+"ouch_run_v1.2",
+"Ouch Run"
+],
+[
+"Vice and Velocity",
+"Vice and Velocity"
+],
+[
+"sub-hunter-c64 (1)",
+"Sub-Hunter-C64 (1)"
+],
+[
+"honey bee!",
+"Honey Bee!"
+],
+[
+"it's 2nd game",
+"It'S 2Nd Game"
+],
+[
+"___",
+"Game"
+],
+[
+"A.B.C.",
+"A.B.C"
+],
+[
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"Xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+],
+[
+"iceblox_plus-1.0.3",
+"Iceblox Plus"
+],
+[
+"Caf\u00e9 [cr]",
+"Caf cr"
+],
+[
+"v1.2",
+"V1.2"
+],
+[
+"game 1.0",
+"Game"
+]
+],
+"keys": [
+[
+"Honey Bee",
+"honey bee"
+],
+[
+"Ouch! Run",
+"ouch! run"
+],
+[
+"a%b/c:d\\e",
+"a%25b%2Fc%3Ad%5Ce"
+],
+[
+"Caf\u00e9",
+"caf%C3%A9"
+],
+[
+"It's (2), +1 & 3.0_x-y",
+"it's (2), +1 & 3.0_x-y"
+]
+],
+"picture": "ouch! run.70378071.webp",
+"typing": [
+"key 13 down",
+"key 13 up",
+"key 12 down",
+"key 12 up",
+"key 0e down",
+"key 0e up",
+"key 08 down",
+"key 08 up",
+"key 23 down",
+"key 23 up",
+"key 20 down",
+"key 20 up",
+"key 1e down",
+"key 1e up",
+"key 36 down",
+"key 36 up",
+"key 25 down",
+"key 25 up",
+"key 1f down",
+"key 1f up",
+"key 33 down",
+"key 33 up",
+"key 13 down",
+"key 13 up",
+"key 12 down",
+"key 12 up",
+"key 0e down",
+"key 0e up",
+"key 08 down",
+"key 08 up",
+"key 23 down",
+"key 23 up",
+"key 20 down",
+"key 20 up",
+"key 1f down",
+"key 1f up",
+"key 36 down",
+"key 36 up",
+"key 1f down",
+"key 1f up",
+"key 1e down",
+"key 1e up",
+"key 20 down",
+"key 20 up",
+"key 33 down",
+"key 33 up",
+"key 13 down",
+"key 13 up",
+"key 12 down",
+"key 12 up",
+"key 0e down",
+"key 0e up",
+"key 08 down",
+"key 08 up",
+"key 23 down",
+"key 23 up",
+"key 20 down",
+"key 20 up",
+"key 20 down",
+"key 20 up",
+"key 36 down",
+"key 36 up",
+"key 1e down",
+"key 1e up",
+"key 20 down",
+"key 20 up",
+"key 33 down",
+"key 33 up",
+"key 13 down",
+"key 13 up",
+"key 12 down",
+"key 12 up",
+"key 0e down",
+"key 0e up",
+"key 08 down",
+"key 08 up",
+"key 1e down",
+"key 1e up",
+"key 26 down",
+"key 26 up",
+"key 25 down",
+"key 25 up",
+"key 36 down",
+"key 36 up",
+"key 20 down",
+"key 20 up",
+"key 33 down",
+"key 33 up",
+"key 0f down",
+"key 0f up",
+"key 12 down",
+"key 12 up",
+"key 04 down",
+"key 04 up",
+"key 07 down",
+"key 07 up",
+"key e1 down",
+"key 1f down",
+"key 1f up",
+"key e1 up",
+"key 30 down",
+"key 30 up",
+"key e1 down",
+"key 1f down",
+"key 1f up",
+"key e1 up",
+"key 36 down",
+"key 36 up",
+"key 25 down",
+"key 25 up",
+"key 36 down",
+"key 36 up",
+"key 1e down",
+"key 1e up",
+"key 28 down",
+"key 28 up",
+"key release"
+],
+"wrong": [
+[
+"43363420434152545249444745202020000000400100000000000000000000000000000000000000000000000000000000000000000000000000000000000000434849500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+"crt",
+""
+],
+[
+"43363420434152545249444745202020000000400100002000000000000000000000000000000000000000000000000000000000000000000000000000000000434849500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+"crt",
+""
+],
+[
+"43363420434152545249444745202020000000400100004d00000000000000000000000000000000000000000000000000000000000000000000000000000000434849500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+"crt",
+"a cartridge of type 77, which this C64 can't run"
+],
+[
+"43363420434152545249444745202020000000400100000000000000000000000000000000000000000000000000000000000000000000000000000000000000434841500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+"crt",
+"not a C64 cartridge file"
+],
+[
+"787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878",
+"crt",
+"not a C64 cartridge file"
+],
+[
+"",
+"crt",
+"not a C64 cartridge file"
+],
+[
+"787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878",
+"d64",
+"not a whole 1541 disk (99 bytes)"
+],
+[
+"4743522d31353431",
+"g64",
+""
+],
+[
+"474352",
+"g64",
+"not a G64 disk"
+],
+[
+"6162",
+"prg",
+"too short or too long for a program"
+],
+[
+"616263",
+"prg",
+""
+]
+]
+}

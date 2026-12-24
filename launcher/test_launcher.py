@@ -33,7 +33,7 @@ from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
-C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "eject 0", "drives", "ls /C64", "key ")      # what may reach a running C64
+C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "eject 0", "drives", "ls /C64", "ls /Launcher/c64/pictures", "key ")      # what may reach a running C64
 C64_CARD = {"Both.d64": b"b", "Both.crt": b"c", "Other.D64": b"o", "Tool.prg": b"t", "notes.txt": b"n"}
 SAFE = ("machine", "name", "version", "quiet", "wifi status", "update")
 
@@ -45,7 +45,7 @@ class FakePico(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), Session)
         self.machine, self.host, self.away, self.log, self.bad, self.socks = "atom", "multicore-1", 0, [], [], set()
         self.dead, self.links, self.stick = False, [], True
-        self.c64 = dict(C64_CARD)
+        self.c64, self.pics = dict(C64_CARD), {}
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def restart(self, machine):
@@ -70,6 +70,8 @@ class FakePico(socketserver.ThreadingTCPServer):
                 self.bad.append(line)
         if line == "ls /C64":
             return "".join(n + "\r\n" for n in self.c64) + f"sub/\r\nOK {len(self.c64) + 1}", None
+        if line == "ls /Launcher/c64/pictures":
+            return "".join(n + "\r\n" for n in self.pics) + f"OK {len(self.pics)}", None
         if line == "drives":
             return "0: C64/Other.D64\r\n1: -\r\nOK", None
         if line == "machine":
@@ -152,27 +154,39 @@ class CardFtp:
     def close(self):
         pass
 
+    def mkd(self, path):
+        raise ftplib.error_perm("550 there")
+
+    def at(self, path):
+        folder, _, name = path.rpartition("/")
+        return {"C64": self.fake.c64, "Launcher/c64/pictures": self.fake.pics}[folder], name
+
     def storbinary(self, cmd, src):
         data = src.read()
-        self.fake.c64[cmd[len("STOR C64/"):]] = data[:-1] + b"?" if CardFtp.flip else data[:9] if CardFtp.drop else data
+        files, name = self.at(cmd[len("STOR "):])
+        files[name] = data[:-1] + b"?" if CardFtp.flip else data[:9] if CardFtp.drop else data
         CardFtp.flip = max(0, CardFtp.flip - 1)
         if CardFtp.drop:
             CardFtp.drop -= 1
             raise ConnectionResetError("dropped")
 
     def retrbinary(self, cmd, take):
-        take(self.fake.c64[cmd[len("RETR C64/"):]])
+        files, name = self.at(cmd[len("RETR "):])
+        take(files[name])
 
     def size(self, path):
-        return len(self.fake.c64[path[4:]])
+        files, name = self.at(path)
+        return len(files[name])
 
     def rename(self, a, b):
-        if b[4:].lower() in [n.lower() for n in self.fake.c64]:
+        (old, a), (new, b) = self.at(a), self.at(b)
+        if b.lower() in [n.lower() for n in new]:
             raise ftplib.error_perm("550 Rename failed.")
-        self.fake.c64[b[4:]] = self.fake.c64.pop(a[4:])
+        new[b] = old.pop(a)
 
     def delete(self, path):
-        del self.fake.c64[path[4:]]
+        files, name = self.at(path)
+        del files[name]
 
 
 def crt(kind=0):
@@ -515,7 +529,8 @@ class Tests(unittest.TestCase):
         self.fake.c64 = dict(C64_CARD)
         CardFtp.drop = CardFtp.flip = 0
         self.addCleanup(self.fake.__setattr__, "c64", dict(C64_CARD))
-        for p in (mock.patch.object(launcher.c64.Handler.launcher.card, "connect", self.c64_connect), mock.patch.object(addgame, "WAIT_S", 0)):
+        side = launcher.c64.Handler.launcher
+        for p in (mock.patch.object(side.card, "connect", self.c64_connect), mock.patch.object(side.pic_card, "connect", self.c64_connect), mock.patch.object(addgame, "WAIT_S", 0)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -588,10 +603,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.fake.machine, "atom")
 
     def test_c64_pictures(self):
+        self.c64_card()
         self.be("c64")
         def games():
             return {g["title"]: g["picture"] for g in self.get("/c64/api/games")["games"]}
-        self.assertEqual(set(games().values()), {0})
+        self.assertEqual(set(games().values()), {""})
         def picture(size, kind="PNG", mode="RGB"):
             b = io.BytesIO()
             Image.new(mode, size, 5).save(b, kind)
@@ -614,9 +630,21 @@ class Tests(unittest.TestCase):
         self.assertFalse(send("Tool", data, "text/plain"))
         self.assertEqual(self.get("/c64/api/picture?title=Tool", raw=True), before)
         self.assertIn("error", self.get("/c64/api/picture?title=..%2F..%2Ffiles"))
-        self.assertEqual(os.path.dirname(gamepics.path("../a:b\\c")), os.path.join(paths.C64_DATA, "pictures"))
+        self.assertEqual(gamepics.key("../A:b\\c%"), "..%2Fa%3Ab%5Cc%25")
+        self.assertEqual([(n[:5], n[-5:]) for n in self.fake.pics], [("tool.", ".webp")])      # the picture before it is gone
+        shutil.rmtree(os.path.join(paths.C64_DATA, "card-pictures"))                        # from the card again
+        self.assertEqual(self.get("/c64/api/picture?title=Tool", raw=True), before)
+        self.fake.pics["other.00000001.webp"] = before      # by another launcher
+        self.assertEqual(games()["Other"], "00000001")
+        self.be("atom")                                     # the picture it has stays; nothing goes to the card
+        self.assertEqual(self.get("/c64/api/picture?title=Tool", raw=True), before)
+        self.assertFalse(send("Tool", data))
+        self.assertIn("Atom is running", self.post("/c64/api/picture/remove", title="Tool")["log"][0])
+        self.be("c64")
         self.assertTrue(self.post("/c64/api/picture/remove", title="Tool")["ok"])
-        self.assertEqual(games()["Tool"], 0)
+        self.assertEqual(games()["Tool"], "")
+        self.assertEqual(list(self.fake.pics), ["other.00000001.webp"])
+        self.fake.pics.clear()
 
     def test_c64_remove(self):
         self.c64_card()

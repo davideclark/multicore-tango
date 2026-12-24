@@ -179,6 +179,13 @@ class FtpClient(val host: String, private val user: String = "retronano", privat
         if (e.code == 550) false else throw e
     }
 
+    /** Renames or moves; false if the card refuses it (the new name exists, or the file is in a drive). */
+    fun rename(from: String, to: String): Boolean = try {
+        command("RNFR $from", 350); command("RNTO $to", 250); true
+    } catch (e: FtpError.Reply) {
+        if (e.code == 550) false else throw e
+    }
+
     /** Changes the working folder (names with [ ] etc. are fine here, unlike in a LIST argument). */
     fun cwd(path: String) { command("CWD $path", 250) }
 

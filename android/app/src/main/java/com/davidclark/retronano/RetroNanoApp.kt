@@ -25,7 +25,8 @@ class SystemSession(app: RetroNanoApp, val systemId: String) {
     val library = Library(libraryRoot)
     /** What the board runs, and changing it. */
     val board = Board(app.connector, systemId)
-    private val mayRead = { board.now.let { it == null || it.running !in Cores.ACORN || it.shares } }
+    /** The card may be read now: not while an Acorn runs that a read would restart. */
+    val mayRead = { board.now.let { it == null || it.running !in Cores.ACORN || it.shares } }
     val sync = LibrarySync(libraryRoot, app.scope, allowed = mayRead)
     val drives = DriveState()
     val favourites = Favourites(app, systemId)
@@ -36,6 +37,8 @@ class SystemSession(app: RetroNanoApp, val systemId: String) {
     val acornChanges = AcornChanges(File(root, "acorn-changes.json"), acornLibrary, acornSync, board, app.scope) {
         app.store.system(systemId)?.telnetHosts?.firstOrNull()
     }
+    /** The C64's games and pictures (docs/card-format-c64.md). */
+    val c64 = com.davidclark.retronano.library.C64Library(File(root, "Launcher/c64"))
     /** New WHDLoad game / Add WHDLoad version: one install at a time, kept here while its page is closed. */
     val whdPack = com.davidclark.retronano.library.whd.WhdPackJob()
 
