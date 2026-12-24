@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "fpga", "out")
 FIVE = os.path.join(OUT, "five-machines", "got.bin")     # read back from Multicore-1: where the Kickstarts come from
 CORE = 0xE0000
+ACORN = os.environ.get("ACORN_VARIANT", "")              # e.g. -sh2: the Acorn cores built with VARIANT=sh2
 # address, room, what, the address its bitstream must hand over to
 def cores(kind):
     first = "rescue" if kind in ("rescue", "c64") else "stand-in"
@@ -61,7 +62,7 @@ def main():
 
     for at, room, name, after in cores(kind):
         path = {"stand-in": os.path.join(ROOT, "fpga", "build-rescue", "pass-plain", "impl", "pnr", "probe.bin"), "rescue": os.path.join(OUT, "rescue.bin"),
-                "amiga": os.path.join(OUT, f"amiga-{amiga}.bin"), "c64": os.path.join(OUT, f"c64-{c64}.bin")}.get(name, os.path.join(OUT, f"acorn-{name}.bin"))
+                "amiga": os.path.join(OUT, f"amiga-{amiga}.bin"), "c64": os.path.join(OUT, f"c64-{c64}.bin")}.get(name, os.path.join(OUT, f"acorn-{name}{ACORN}.bin"))
         data = read(path)
         if next_core(data) != after:
             if name != "atom":
