@@ -19,6 +19,8 @@ final class BLELink: NSObject, PicoLink {
     private let waiter = StepWaiter()
     /// Set while the step in progress is "read up to the prompt".
     private var waitingForPrompt = false
+    /// How many prompts end the reply (a group of commands joined with "\r" gets one each).
+    private var promptsWanted = 1
     /// Set while we are the ones disconnecting, so that it is not reported as a dropped link.
     private var disconnecting = false
 
@@ -67,7 +69,7 @@ final class BLELink: NSObject, PicoLink {
         let t0 = Date()
         do {
             try await waiter.wait(Self.connectTimeout,
-                                  onTimeout: LinkError.connectFailed("no answer within \(Int(Self.connectTimeout)) s (out of range, or another client has the link)")) {
+                                  onTimeout: LinkError.connectFailed("no answer within \(Int(Self.connectTimeout)) s (out of range, or another client has the link)", noAnswer: true)) {
                 central.connect(p, for: self)
             }
             result.connectTime = Date().timeIntervalSince(t0)
@@ -105,7 +107,8 @@ final class BLELink: NSObject, PicoLink {
                 buffer.removeAll()   // debug-log lines that came after the last prompt
                 try write(command + "\r\n", to: p)
                 result.sentAny = true
-                let text = try await readToPrompt(timeout, onTimeout: .noPrompt(command: command, partial: ""))
+                let text = try await readToPrompt(timeout, prompts: groupSize(command),
+                                                  onTimeout: .noPrompt(command: command, partial: ""))
                 result.replies.append(CommandReply(command: command, lines: ShellReply.lines(text, command: command),
                                                    elapsed: Date().timeIntervalSince(started)))
                 if let stopWhen, stopWhen(result.replies.last!) { break }
@@ -124,13 +127,14 @@ final class BLELink: NSObject, PicoLink {
     }
 
     /// Waits for the prompt and returns the text before it.
-    private func readToPrompt(_ seconds: TimeInterval, onTimeout: LinkError) async throws -> String {
+    private func readToPrompt(_ seconds: TimeInterval, prompts: Int = 1, onTimeout: LinkError) async throws -> String {
+        promptsWanted = prompts
         waitingForPrompt = true
         defer { waitingForPrompt = false }
         try await waiter.wait(seconds, onTimeout: onTimeout) {
-            if ShellReply.beforePrompt(buffer) != nil { waiter.finish(.success(())) }
+            if ShellReply.beforePrompt(buffer, n: promptsWanted) != nil { waiter.finish(.success(())) }
         }
-        return ShellReply.beforePrompt(buffer) ?? ""
+        return ShellReply.beforePrompt(buffer, n: promptsWanted) ?? ""
     }
 
     private func write(_ text: String, to p: CBPeripheral) throws {
@@ -147,6 +151,8 @@ final class BLELink: NSObject, PicoLink {
 
     private func disconnect(_ p: CBPeripheral) async {
         guard p.state == .connected || p.state == .connecting else { return }
+        // a connect that never came up gets no "disconnected" either: waiting for it cost 3 s a try
+        guard p.state == .connected else { central.cancel(p); return }
         disconnecting = true
         defer { disconnecting = false }
         try? await waiter.wait(Self.disconnectTimeout, onTimeout: LinkError.disconnected("disconnect timed out")) {
@@ -171,7 +177,7 @@ final class BLELink: NSObject, PicoLink {
     static func describe(_ s: CBManagerState) -> String {
         switch s {
         case .poweredOff: return "Bluetooth is off"
-        case .unauthorized: return "RetroNano is not allowed to use Bluetooth (Settings > RetroNano)"
+        case .unauthorized: return "Multicore is not allowed to use Bluetooth (Settings > Multicore)"
         case .unsupported: return "this device has no Bluetooth LE"
         case .resetting: return "Bluetooth is restarting"
         case .poweredOn: return "on"
@@ -207,7 +213,7 @@ extension BLELink: CBPeripheralDelegate {
         MainActor.assumeIsolated {
             guard isTX, let value else { return }
             buffer.append(value)
-            if waitingForPrompt, ShellReply.beforePrompt(buffer) != nil { waiter.finish(.success(())) }
+            if waitingForPrompt, ShellReply.beforePrompt(buffer, n: promptsWanted) != nil { waiter.finish(.success(())) }
         }
     }
 }

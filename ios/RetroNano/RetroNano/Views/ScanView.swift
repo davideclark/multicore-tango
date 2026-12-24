@@ -53,9 +53,9 @@ struct ScanView: View {
                     }
                 }
             }
-            .amigaPage("RetroNano")
+            .amigaPage("Multicore")
             .navigationDestination(for: UUID.self) { id in
-                SystemHomeView(systemID: id)
+                MachineView(systemID: id)
             }
         }
         .onAppear {

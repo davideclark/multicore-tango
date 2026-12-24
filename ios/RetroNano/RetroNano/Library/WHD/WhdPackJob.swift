@@ -150,6 +150,7 @@ final class WhdPackJob {
                 game.entry = nil
                 game.disks = [WhdPack.cardFloppy]
                 game.options = (net.options ?? [:]).merging(["P": 0]) { _, b in b }
+                game.save = false
                 let log = await Steps.play(game, on: shell, machines: machines)
                 guard log.ok else {
                     throw WhdPack.Failure(description: "Play failed: " + log.lines.suffix(3).joined(separator: " "))

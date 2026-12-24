@@ -207,7 +207,7 @@ struct CatalogTitle: Decodable, Identifiable, Hashable {
         // writable (P 0): the Amiga writes "done" on the floppy when the copy worked (UpdateFloppy)
         return PlayTitle(title: "\(title) (slave update)", section: section, entry: entry, profile: m.profile, aga: true,
                          options: (m.options ?? [:]).merging(["P": 0]) { _, p in p }, disks: [u.adf], hdd: m.hdd,
-                         unsupported: nil, prep: [])
+                         unsupported: nil, prep: [], save: false)
     }
 
     func whdPlayTitle(_ launch: WHD.Launch, machine m: CatalogIndex.WHDMachine) -> PlayTitle? {

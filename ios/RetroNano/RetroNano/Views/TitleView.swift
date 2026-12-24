@@ -284,7 +284,7 @@ struct TitleView: View {
             if let running {
                 HStack(spacing: 10) {
                     ProgressView().tint(Theme.text)
-                    Text(connector.activity ?? running).foregroundStyle(Theme.text)
+                    Text(session.board.step ?? connector.activity ?? running).foregroundStyle(Theme.text)
                 }
             }
             if let lastLog { ResultView(action: lastAction, log: lastLog) }
@@ -574,8 +574,22 @@ struct TitleView: View {
         var t = DrivePlan.playTitle(title, machines)
         if !title.isWorkbench { t.profile = profileNow }
         await perform(title.isWorkbench ? "Boot" : "Play") {
-            await Steps.play(t, on: shell, machines: machines)
+            await playHere(t)
         }
+    }
+
+    /// Play on the Amiga; a board that runs another machine changes to it first.
+    private func playHere(_ t: PlayTitle) async -> StepLog {
+        let board = session.board
+        let up = await board.act { log in
+            if try await board.switchTo("amiga", say: { board.step = $0; log.lines.append($0) }) {
+                log.lines.append("running: Amiga")
+            }
+        }
+        guard up.ok else { return up }
+        var log = await Steps.play(t, on: shell, machines: machines)
+        log.lines.insert(contentsOf: up.lines, at: 0)
+        return log
     }
 
     /// Update slave: watched once the Pico took it (floppy in, Amiga reset); a failure shows in the result as usual.
@@ -585,7 +599,7 @@ struct TitleView: View {
         updateWatch?.cancel()
         var ok = false
         await perform("Update slave") {
-            let log = await Steps.play(t, on: shell, machines: machines)
+            let log = await playHere(t)
             ok = log.ok
             return log
         }
@@ -632,7 +646,7 @@ struct TitleView: View {
 
     private func playWHD(_ x: CatalogTitle.WHD.Launch, _ m: CatalogIndex.WHDMachine) async {
         guard let t = title.whdPlayTitle(x, machine: m) else { return }
-        await perform("Play WHDLoad") { await Steps.play(t, on: shell, machines: machines) }
+        await perform("Play WHDLoad") { await playHere(t) }
     }
 
     private func eject() async {

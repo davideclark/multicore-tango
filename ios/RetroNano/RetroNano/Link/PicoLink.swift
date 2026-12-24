@@ -20,6 +20,9 @@ func pauseMilliseconds(_ command: String) -> Int? {
     return Int(command.dropFirst(6).trimmingCharacters(in: .whitespaces))
 }
 
+/// Several commands in one message, joined with "\r" (keys for an Acorn): how many prompts answer it.
+func groupSize(_ command: String) -> Int { command.filter { $0 == "\r" }.count + 1 }
+
 enum LinkKind: String, Codable, Sendable {
     case bluetooth = "Bluetooth"
     case wifi = "WiFi"
@@ -50,6 +53,9 @@ struct BatchResult: Sendable {
     /// A failure before anything was sent: the caller may try again or use the other link.
     var isConnectionFailure: Bool { failure != nil && !sentAny }
 
+    /// A connect that got no answer at all within its time (not refused, not dropped).
+    var noAnswer: Bool { if case .connectFailed(_, true) = failure { return true }; return false }
+
     /// Connected, but the shell did not answer: another client has the Pico's one shell (telnet holds it; Bluetooth
     /// is only served while no telnet client is connected, `telnetd.c`). Wait and try again; the link itself is fine.
     var isPicoBusy: Bool { !sentAny && failure == .noBanner }
@@ -57,7 +63,8 @@ struct BatchResult: Sendable {
 
 enum LinkError: Error, Equatable, Sendable, CustomStringConvertible {
     case bluetoothUnavailable(String)
-    case connectFailed(String)
+    /// `noAnswer`: nothing at all came back within the connect's time (not refused, not dropped).
+    case connectFailed(String, noAnswer: Bool = false)
     case serviceNotFound
     case noBanner
     /// No prompt after this command: it may have reached the Pico, so it is not resent.
@@ -67,11 +74,13 @@ enum LinkError: Error, Equatable, Sendable, CustomStringConvertible {
     case busy
     /// The Pico's one shell stayed in use by another client for the whole wait (seconds).
     case picoBusy(Int)
+    /// The command is for another machine than the one that runs: nothing was done.
+    case wrongMachine(String)
 
     var description: String {
         switch self {
         case .bluetoothUnavailable(let s): return "Bluetooth is not available (\(s))."
-        case .connectFailed(let s): return "Could not connect: \(s)"
+        case .connectFailed(let s, _): return "Could not connect: \(s)"
         case .serviceNotFound: return "Connected, but the Pico's shell service was not found."
         case .noBanner:
             return "Connected, but the Pico's shell did not answer: it is busy with another client (the PC launcher, a screen or a telnet session). Nothing was sent."
@@ -82,6 +91,7 @@ enum LinkError: Error, Equatable, Sendable, CustomStringConvertible {
         case .noAddress: return "No WiFi address known for this system yet (connect once over Bluetooth)."
         case .busy: return "Another batch is still running in this app."
         case .picoBusy(let s): return "The Pico stayed busy with another client for \(s) s. Nothing was sent; try again in a moment."
+        case .wrongMachine(let s): return s
         }
     }
 }
@@ -119,14 +129,20 @@ enum ShellReply {
         return t
     }
 
-    /// The text before the first prompt, or nil if the prompt has not arrived.
-    static func beforePrompt(_ text: String) -> String? {
-        if text.hasPrefix("> ") { return "" }
-        guard let r = text.range(of: "\n> ") else { return nil }
-        return String(text[..<r.lowerBound])
+    /// The text before the first prompt (the `n`th, for a group of commands), or nil if it has not arrived.
+    static func beforePrompt(_ text: String, n: Int = 1) -> String? {
+        var seen = 0
+        if text.hasPrefix("> ") { seen += 1; if seen == n { return "" } }
+        var from = text.startIndex
+        while let r = text.range(of: "\n> ", range: from..<text.endIndex) {
+            seen += 1
+            if seen == n { return String(text[..<r.lowerBound]) }
+            from = text.index(after: r.lowerBound)
+        }
+        return nil
     }
 
-    static func beforePrompt(_ data: Data) -> String? { beforePrompt(clean(data)) }
+    static func beforePrompt(_ data: Data, n: Int = 1) -> String? { beforePrompt(clean(data), n: n) }
 
     /// Reply lines from the text before the prompt: our echo removed, trimmed, empty lines dropped.
     static func lines(_ text: String, command: String?) -> [String] {

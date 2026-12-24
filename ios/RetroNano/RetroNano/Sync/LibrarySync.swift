@@ -76,8 +76,12 @@ final class LibrarySync {
     static let checkEvery: TimeInterval = 15
     private static let picturesDone = "pictures.txt"
 
-    init(systemID: UUID) {
+    /// False while the board runs an Acorn that a look at the card would restart (an old core).
+    @ObservationIgnored private let allowed: () -> Bool
+
+    init(systemID: UUID, allowed: @escaping () -> Bool = { true }) {
         self.systemID = systemID
+        self.allowed = allowed
         version = local().top
         // the phone data of before the title list (Launcher/phone): not used any more
         let old = systemCacheRoot(systemID: systemID, remoteRoot: "Launcher/phone")
@@ -118,7 +122,7 @@ final class LibrarySync {
     /// A quick look at the card at most every 15 s (the pages call it while open); a change is fetched at once. It
     /// runs on its own, never in a page's task: leaving the page must not cut a download off half-way.
     func check(host: String) {
-        if running || checking || Date().timeIntervalSince(checkedAt) < Self.checkEvery { return }
+        if !allowed() || running || checking || Date().timeIntervalSince(checkedAt) < Self.checkEvery { return }
         syncSoon(host: host)
     }
 

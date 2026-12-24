@@ -14,6 +14,10 @@ enum LinkMode: String, CaseIterable, Identifiable, Sendable {
 /// * A Bluetooth connect that fails before anything was sent is tried again, up to 3 times, 0.5 s apart.
 /// * Then WiFi (telnet): the last reported address first, then `<host>.local`; again only while nothing was sent.
 /// * Once a command may have reached the Pico, nothing is resent and no other link is tried.
+/// * While this phone copies lists or pictures from the board (`copying`), WiFi goes first: the Pico has one radio for both,
+///   and a copy at full speed leaves Bluetooth no answer (2026-12-24: nine tries in a row), while telnet answers in 0.1 s.
+/// * No answer at all to a Bluetooth connect, and WiFi known: WiFi next, instead of two more waits.
+/// * While the Pico's shell is busy with another client, it waits and tries again for up to 20 s.
 @MainActor
 @Observable
 final class PicoConnector {
@@ -23,6 +27,11 @@ final class PicoConnector {
     private(set) var activity: String?
 
     @ObservationIgnored private var bleFailedAt: [UUID: Date] = [:]
+    /// Set by the app: this phone is copying from that system's card.
+    @ObservationIgnored var copying: (UUID) -> Bool = { _ in false }
+
+    /// The board restarted on purpose (another machine): a Bluetooth failure meanwhile says nothing about the next try.
+    func tryBluetoothAgain(_ systemID: UUID) { bleFailedAt[systemID] = nil }
 
     static let bleRetryAfter: TimeInterval = 60
     static let bleConnectTries = 3
@@ -85,7 +94,6 @@ final class PicoConnector {
         let tag = round > 1 ? " (round \(round))" : ""
         var attempts = [String]()
         var last: BatchResult?
-        var sawBusy = false
 
         let bleUsable = system.bleID != nil && central.state == .poweredOn
         let bleRecentlyFailed = bleFailedAt[systemID].map { Date().timeIntervalSince($0) < Self.bleRetryAfter } ?? false
@@ -97,6 +105,13 @@ final class PicoConnector {
         }
         if mode == .auto, bleUsable, bleRecentlyFailed, round == 1 {
             attempts.append("Bluetooth skipped: it failed less than \(Int(Self.bleRetryAfter)) s ago")
+        }
+
+        if mode == .auto, copying(systemID),
+           let r = await overWifi(systemID: systemID, commands: commands, timeout: timeout, stopWhen: stopWhen,
+                                  round: round, tag: tag, attempts: &attempts),
+           !r.result.isConnectionFailure || r.sawBusy || !tryBLE {
+            return r
         }
 
         if tryBLE {
@@ -123,17 +138,30 @@ final class PicoConnector {
                 }
                 attempts.append("Bluetooth try \(attempt)\(tag): \(r.failure!.description)")
                 if case .bluetoothUnavailable = r.failure { break }
+                if mode == .auto, r.noAnswer, !(store.system(systemID)?.telnetHosts.isEmpty ?? true) { break }
                 if attempt < Self.bleConnectTries { try? await Task.sleep(for: .milliseconds(500)) }
             }
             if mode == .bluetooth { return Attempt(result: last!, attempts: attempts) }
             bleFailedAt[systemID] = Date()
         }
 
-        let hosts = store.system(systemID)?.telnetHosts ?? []
-        if hosts.isEmpty {
+        guard let w = await overWifi(systemID: systemID, commands: commands, timeout: timeout, stopWhen: stopWhen,
+                                     round: round, tag: tag, attempts: &attempts) else {
             attempts.append("WiFi: no address or hostname known yet")
             return Attempt(result: last ?? BatchResult(link: .wifi, failure: .noAddress), attempts: attempts)
         }
+        // neither answers: the next batch may try Bluetooth again
+        if w.result.isConnectionFailure, !w.sawBusy { bleFailedAt[systemID] = nil }
+        return w
+    }
+
+    /// Nil: no address known.
+    private func overWifi(systemID: UUID, commands: [String], timeout: TimeInterval, stopWhen: ((CommandReply) -> Bool)?,
+                          round: Int, tag: String, attempts: inout [String]) async -> Attempt? {
+        let hosts = store.system(systemID)?.telnetHosts ?? []
+        if hosts.isEmpty { return nil }
+        var last: BatchResult?
+        var sawBusy = false
         for host in hosts {
             activity = round > 1 ? "Pico busy, trying WiFi again..." : "WiFi, \(host)..."
             let r = await TelnetLink(host: host).run(commands, timeout: timeout, stopWhen: stopWhen)

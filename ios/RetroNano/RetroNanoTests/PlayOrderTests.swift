@@ -118,6 +118,27 @@ final class PlayOrderTests: XCTestCase {
         XCTAssertEqual(fake.changes.last, "reset release")
     }
 
+    // 3b: the title is saved on the Pico's card last, still held (a power-on starts it again); a failed save does
+    // not stop the game; one-off jobs (Update slave) are not saved
+    func testSavedBeforeRelease() async {
+        let fake = FakeShell()
+        let r = await Steps.play(game, on: fake, machines: testMachines, settleMs: 0)
+        let log = fake.changes
+        XCTAssertEqual(log.firstIndex(of: "reset release")! - 1, log.firstIndex(of: "save quiet"))
+        XCTAssertTrue(r.ok)
+        let f2 = FakeShell()
+        f2.failOn = "save"
+        let r2 = await Steps.play(game, on: f2, machines: testMachines, settleMs: 0)
+        XCTAssertTrue(r2.ok)
+        XCTAssertEqual(f2.changes.last, "reset release")
+        XCTAssertTrue(r2.lines.contains("(settings not saved)"))
+        let f3 = FakeShell()
+        var once = game
+        once.save = false
+        _ = await Steps.play(once, on: f3, machines: testMachines, settleMs: 0)
+        XCTAssertFalse(f3.changes.contains("save quiet"))
+    }
+
     // 4: hard-disk entry, Kickstart change
     func testHardDiskEntry() async {
         let fake = FakeShell()

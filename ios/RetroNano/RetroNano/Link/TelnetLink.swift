@@ -16,6 +16,8 @@ final class TelnetLink: PicoLink {
     private var running = false
     private let waiter = StepWaiter()
     private var waitingForPrompt = false
+    /// How many prompts end the reply (a group of commands joined with "\r" gets one each).
+    private var promptsWanted = 1
     private var closedReason: String?
 
     static let connectTimeout: TimeInterval = 5
@@ -76,7 +78,8 @@ final class TelnetLink: PicoLink {
                 buffer.removeAll()   // debug-log lines that came after the last prompt
                 try send(command + "\r\n", on: c)
                 result.sentAny = true
-                let text = try await readToPrompt(timeout, onTimeout: .noPrompt(command: command, partial: ""))
+                let text = try await readToPrompt(timeout, prompts: groupSize(command),
+                                                  onTimeout: .noPrompt(command: command, partial: ""))
                 result.replies.append(CommandReply(command: command, lines: ShellReply.lines(text, command: command),
                                                    elapsed: Date().timeIntervalSince(started)))
                 if let stopWhen, stopWhen(result.replies.last!) { break }
@@ -115,7 +118,7 @@ final class TelnetLink: PicoLink {
                 guard let self, self.connection === c else { return }
                 if let data, !data.isEmpty {
                     self.buffer.append(data)
-                    if self.waitingForPrompt, ShellReply.beforePrompt(self.buffer) != nil {
+                    if self.waitingForPrompt, ShellReply.beforePrompt(self.buffer, n: self.promptsWanted) != nil {
                         self.waiter.finish(.success(()))
                     }
                 }
@@ -137,19 +140,20 @@ final class TelnetLink: PicoLink {
         c.send(content: Data(text.utf8), completion: .contentProcessed { _ in })
     }
 
-    private func readToPrompt(_ seconds: TimeInterval, onTimeout: LinkError) async throws -> String {
+    private func readToPrompt(_ seconds: TimeInterval, prompts: Int = 1, onTimeout: LinkError) async throws -> String {
+        promptsWanted = prompts
         waitingForPrompt = true
         defer { waitingForPrompt = false }
         try await waiter.wait(seconds, onTimeout: onTimeout) {
-            if ShellReply.beforePrompt(buffer) != nil { waiter.finish(.success(())) }
+            if ShellReply.beforePrompt(buffer, n: promptsWanted) != nil { waiter.finish(.success(())) }
             else if let closedReason { waiter.finish(.failure(LinkError.disconnected(closedReason))) }
         }
-        return ShellReply.beforePrompt(buffer) ?? ""
+        return ShellReply.beforePrompt(buffer, n: promptsWanted) ?? ""
     }
 
     /// The Pico refused the connection: its one telnet session is taken.
     nonisolated static func isRefused(_ failure: LinkError?) -> Bool {
-        if case .connectFailed(let s)? = failure { return s.contains("refused") }
+        if case .connectFailed(let s, _)? = failure { return s.contains("refused") }
         return false
     }
 

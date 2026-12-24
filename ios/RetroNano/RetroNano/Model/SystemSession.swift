@@ -12,24 +12,40 @@ final class SystemSession {
     let sync: LibrarySync
     let drives = DriveState()
     let favourites: Favourites
+    /// What the board runs, and changing it.
+    let board: Board
     /// New WHDLoad game / Add WHDLoad version: one install at a time, kept here while its page is closed.
     let whdPack = WhdPackJob()
 
-    private init(systemID: UUID) {
+    private init(systemID: UUID, connector: PicoConnector) {
         self.systemID = systemID
+        let board = Board(connector: connector, systemID: systemID)
+        self.board = board
         library = Library(systemID: systemID)
-        sync = LibrarySync(systemID: systemID)
+        sync = LibrarySync(systemID: systemID, allowed: { SystemSession.mayRead(board.now) })
         favourites = Favourites(systemID: systemID)
     }
 
+    /// The card may be read now: not while an Acorn runs that a read would restart.
+    nonisolated static func mayRead(_ now: Cores.Now?) -> Bool {
+        guard let now, let running = now.running else { return true }
+        return !Cores.acorn.contains(running) || now.shares
+    }
+    var mayRead: Bool { Self.mayRead(board.now) }
+
     private static var all: [UUID: SystemSession] = [:]
+    /// Set once by the app: every session's board talks through it.
+    static var connector: PicoConnector!
 
     static func of(_ id: UUID) -> SystemSession {
         if let s = all[id] { return s }
-        let s = SystemSession(systemID: id)
+        let s = SystemSession(systemID: id, connector: connector)
         all[id] = s
         return s
     }
+
+    /// Any copy from the card running for this system (the connector then uses WiFi first).
+    static func copying(_ id: UUID) -> Bool { all[id]?.sync.isActive == true }
 }
 
 /// While a page is open: the title list checked every 15 s (a change made on any device shows within seconds), and

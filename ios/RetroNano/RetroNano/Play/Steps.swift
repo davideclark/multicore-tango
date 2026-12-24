@@ -8,6 +8,7 @@ import Foundation
 /// * `padmap load <section>/<entry>` comes after the disks and settings and before the release; a Pico without it
 ///   (older firmware: "ERROR: unknown command") still plays the title.
 /// * Hard disks are mounted one at a time with a pause between them (the core reads each image's RDB).
+/// * `save quiet` comes last before the release (a power-on starts the title again); never fatal.
 /// * After a Kickstart change a second `reset` follows the release (1.3 -> 3.1 crashed on the first boot).
 /// * Nothing is resent after it may have reached the Pico.
 
@@ -44,6 +45,9 @@ struct PlayTitle: Sendable {
     var mounts: [String?]?
     /// One of My disks is in `mounts`: writing on (`set P 0`) so the game can save to it.
     var writable = false
+    /// The Pico keeps the disks and machine on its card (`save quiet`, while held), so a power-on starts this title
+    /// again (2026-12-19); false for one-off jobs (Update slave, a WHDLoad pack install).
+    var save = true
 
     func profileName(override: String?) -> String {
         override ?? profile ?? (aga ? "A1200" : "A500")
@@ -128,6 +132,12 @@ enum StepsError: Error, Equatable, CustomStringConvertible {
 @MainActor
 protocol ShellRunner: AnyObject {
     func run(_ commands: [String], stopWhen: ((CommandReply) -> Bool)?) async -> BatchResult
+    /// Why the card can't be written now (the Atom runs and would restart), or nil.
+    func writeBlock() async -> String?
+}
+
+extension ShellRunner {
+    func writeBlock() async -> String? { nil }
 }
 
 /// One line of what happened, for the screen.
@@ -214,21 +224,24 @@ enum Steps {
         // new connection for each step it arrived after the Guru was on screen (user, 2026-12-02, Terminator 2 ADF
         // then WHDLoad: a Guru from the iPhone, none from the web launcher).
         // Stopped at the first ERROR, except the pad mapping, whose failure never stops a game.
+        let save: String? = t.save ? "save quiet" : nil
         var held = ["reset hold"] + t.prep + plan.whileHeld
         if let p = plan.padmap { held.append(p) }
+        if let save { held.append(save) }
         var batch = held + ["reset release"]
         let secondReset = plan.kickstartChanged && settleMs > 0
         if secondReset { batch += ["pause \(settleMs)", "reset"] }
-        let r1 = await shell.run(batch) { reply in
-            if reply.command.hasPrefix("padmap") { return false }
-            return failed(reply)
-        }
+        let optional = { (c: String) in c.hasPrefix("padmap") || c == save }   // their failure does not stop Play
+        let r1 = await shell.run(batch) { reply in optional(reply.command) ? false : failed(reply) }
         log.add(r1)
         let heldReplies = r1.replies.filter { $0.command != "reset release" && $0.command != "reset" }
-        var ok = heldReplies.count == held.filter({ pauseMilliseconds($0) == nil }).count && !heldReplies.contains(where: { !$0.command.hasPrefix("padmap") && failed($0) })
+        var ok = heldReplies.count == held.filter({ pauseMilliseconds($0) == nil }).count && !heldReplies.contains(where: { !optional($0.command) && failed($0) })
         if let p = plan.padmap, let pr = r1.replies.first(where: { $0.command == p }), failed(pr) {
             log.lines.append(pr.lines.contains { $0.contains("unknown command") }
                              ? "(this Pico has no pad mappings)" : "(pad mapping not loaded)")
+        }
+        if let save, let sr = r1.replies.first(where: { $0.command == save }), failed(sr) {
+            log.lines.append("(settings not saved)")
         }
 
         // Never leave it held: if the batch stopped or dropped before its release, the release goes on its own.
@@ -311,7 +324,9 @@ enum Steps {
     }
 }
 
-/// The app's shell: batches through `PicoConnector` (auto link, busy waits) for one system.
+/// The app's shell for the Amiga's pages: batches through `PicoConnector` (auto link, busy waits) for one system. A board
+/// may run another machine: `machine` is asked first in the same session, and disks, resets and settings then don't go out.
+/// Only `acornToo` pass, and changes to the lists on the card unless the Atom runs, which they would restart.
 @MainActor
 final class ConnectorShell: ShellRunner {
     let connector: PicoConnector
@@ -324,6 +339,47 @@ final class ConnectorShell: ShellRunner {
     }
 
     func run(_ commands: [String], stopWhen: ((CommandReply) -> Bool)?) async -> BatchResult {
-        await connector.run(systemID: systemID, commands: commands, mode: mode, stopWhen: stopWhen).result
+        if commands.allSatisfy({ pauseMilliseconds($0) != nil || Self.whole($0, Self.acornToo) }) {
+            return await connector.run(systemID: systemID, commands: commands, mode: mode, stopWhen: stopWhen).result
+        }
+        let lists = commands.allSatisfy {
+            pauseMilliseconds($0) != nil || Self.whole($0, Self.acornToo) || $0.range(of: Self.listsPattern, options: .regularExpression) != nil
+        }
+        var why: String?
+        var r = await connector.run(systemID: systemID, commands: ["machine"] + commands, mode: mode) { reply in
+            if reply.command == "machine" {
+                let now = Cores.parse(reply.lines)
+                why = lists ? Self.blocked(now)
+                    : now.running != "amiga" ? "The \(Cores.name(now.running)) is running, not the Amiga. Play changes the machine." : nil
+                return why != nil
+            }
+            return stopWhen?(reply) == true
+        }.result
+        r.replies.removeAll { $0.command == "machine" }
+        if let why { r.failure = .wrongMachine(why) }
+        return r
+    }
+
+    func writeBlock() async -> String? {
+        let r = await connector.run(systemID: systemID, commands: ["machine"], mode: mode).result
+        guard let lines = r.replies.first?.lines else { return r.failure?.description ?? "No answer from the system." }
+        return Self.blocked(Cores.parse(lines))
+    }
+
+    nonisolated static func blocked(_ now: Cores.Now) -> String? {
+        switch Cores.writeBlock(now) {
+        case "atom", "acorn": return "The \(Cores.name(now.running)) is running, and saving would restart it: change to another machine first."
+        case let w: return w
+        }
+    }
+
+    /// Commands that are no harm whatever machine runs.
+    nonisolated static let acornToo = "(machine|name|version|wifi|update|usb|padmap show|padmap help|lib (acorn )?(version|changes|get|read))( .*)?|fav( acorn)?"
+    /// Changes to the lists on the card.
+    nonisolated static let listsPattern = "^(lib|fav|padmap (set|clear) [a-z]+/)"
+
+    /// The whole command matches (Kotlin's Regex.matches).
+    nonisolated static func whole(_ s: String, _ pattern: String) -> Bool {
+        s.range(of: "^(?:\(pattern))$", options: .regularExpression) != nil
     }
 }
