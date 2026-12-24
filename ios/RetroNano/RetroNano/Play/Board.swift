@@ -50,11 +50,14 @@ enum Cores {
     }
 }
 
-/// One job on the board at a time (a Play, a switch, a save), in the order asked, as Kotlin's Mutex.
+/// One job on the board at a time (a Play, a switch, a save), in the order asked, as Kotlin's Mutex. While one runs the phone
+/// doesn't go to sleep, and a phone locked by hand gives it some more time: cut off half-way, the start commands stay unfinished.
 @MainActor
 @Observable
 final class JobLock {
-    private(set) var isLocked = false
+    private(set) var isLocked = false {
+        didSet { if isLocked != oldValue { KeepAwake.finishing(ObjectIdentifier(self), isLocked) } }
+    }
     @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func lock() async {

@@ -166,4 +166,19 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(order.items, ["1 start", "1 end", "2"])
         XCTAssertFalse(b.job.isLocked)
     }
+
+    /// The phone stays awake as long as a job has the board, also when the next one takes over.
+    func testAwakeWhileAJobRuns() async {
+        let job = JobLock()
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+        await job.lock()
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        let next = Task { await job.lock() }
+        await Task.yield()
+        job.unlock()
+        await next.value
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        job.unlock()
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
 }
