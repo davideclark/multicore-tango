@@ -4,15 +4,16 @@
 module chip(input cs, input clk, inout di, inout d_o);
   function [7:0] at(input [23:0] a); at = a[7:0] ^ a[15:8] ^ {a[19:16], a[23:20]} ^ 8'h5a; endfunction
   reg cont = 0, oe2 = 0, oe1 = 0; reg [1:0] q; integer n; reg [7:0] cmd; reg [23:0] a; reg [7:0] m; reg [7:0] b;
+  wire i0 = di === 1'b1 || di !== 1'b0 && rnd[0], i1 = d_o === 1'b1 || d_o !== 1'b0 && rnd[1]; reg [1:0] rnd = 0; always @(negedge clk) rnd = $random;
   assign di = oe2 ? q[0] : 1'bz; assign d_o = oe2 ? q[1] : oe1 ? q[1] : 1'bz;
   always @(negedge cs) begin n = cont ? 8 : 0; if(cont) cmd = 8'hbb; end
   always @(posedge cs) begin oe2 = 0; oe1 = 0; end
   always @(posedge clk) if(!cs) begin
-    if(n < 8) cmd = {cmd[6:0], di};
+    if(n < 8) cmd = {cmd[6:0], i0};
     else if(cmd == 8'hbb) begin
-      if(n < 20) a = {a[21:0], d_o, di}; else if(n < 24) m = {m[5:0], d_o, di};
+      if(n < 20) a = {a[21:0], i1, i0}; else if(n < 24) m = {m[5:0], i1, i0};
       if(n == 23) cont = m[5:4] == 2'b10;
-    end else if(cmd == 8'h03 && n < 32) a = {a[22:0], di};
+    end else if(cmd == 8'h03 && n < 32) a = {a[22:0], i0};
     n = n + 1;
   end
   always @(negedge clk) if(!cs) begin
@@ -26,22 +27,26 @@ module tb;
   // the hand-over, on its own clock (the phase varies from run to run)
   reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
   always #15.873 c28 = ~c28;
-  handover #(.FREE(11)) ho(c28, r28, hs, hb, hd, fo, rn);
+  wire lv; handover #(.FREE(11), .WAIT(40)) ho(c28, r28, hs, hb, hd, fo, rn, lv);
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
-  pullup(fcs);
+  real rise = 0, off = 0; reg slow = 1; wire chipcs;
+  integer mid = 0;
+  always @(fcs) if(fcs === 1'bz) begin if(!slow) begin : up #(rise) if(fcs === 1'bz) slow = 1; end end else slow = fcs;
+  assign #(10, 0) chipcs = slow;
   integer i, k, wrong = 0; reg [31:0] c; reg [7:0] got; reg [7:0] e;
   always #HALF clk = ~clk;
-  flash dut(clk, resetn && !(resets != 0 && fo), ready, addr, cs, dout, fcs, di, h, w, d_o, busy);
+  flash dut(clk, resetn && !(resets != 0 && fo), ready, addr, cs && !lv, dout, fcs, di, h, w, d_o, busy);
   assign di = ldr ? ldi : 1'bz;
-  chip u(ldr ? lcs : fcs, ldr ? lck : ~clk, di, d_o);
+  chip u(ldr ? lcs : chipcs, ldr ? lck : ~clk, di, d_o);
   initial begin
-    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
+    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); if($value$plusargs("rise=%f", rise)); if($value$plusargs("off=%f", off)); if($value$plusargs("mid=%d", mid)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
     for(i = 0; i < 100; i = i + 1) begin
       addr = $random; @(negedge clk) cs = 1; wait(busy); @(negedge clk) cs = 0; wait(!busy); #60;
       e = u.at(addr); if(dout !== e) wrong = wrong + 1;
     end
     $display("100 reads, %0d wrong", wrong);
-    msg(1, 4); msg(0, "G"); msg(0, 8'ha5); wait(!rn); #(3 * ph) resetn = 0; ldr = 1; #50 lcs = 0; c = {8'h03, 24'h100000}; got = 0;
+    if(mid) fork begin : rd forever begin addr = $random; @(negedge clk) cs = 1; wait(busy); @(negedge clk) cs = 0; wait(!busy); #500; end end join_none
+    #(off) msg(1, 4); msg(0, "G"); msg(0, 8'ha5); wait(!rn); #(3 * ph) resetn = 0; ldr = 1; #50 lcs = 0; c = {8'h03, 24'h100000}; got = 0;
     for(k = 0; k < 40; k = k + 1) begin ldi = k < 32 ? c[31 - k] : 0; #20 lck = 1; if(k >= 32) got = {got[6:0], d_o}; #20 lck = 0; end
     if(got === u.at(24'h100000)) $display("the FPGA can load the next core"); else $display("THE FPGA CAN'T LOAD THE NEXT CORE: read %h", got); $finish;
   end

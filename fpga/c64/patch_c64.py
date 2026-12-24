@@ -61,13 +61,14 @@ patch("misc/sysctrl.v", ("                if(state == 4'd2) data_out <= 8'h00;  
                          "                if(state == 4'd4) data_out <= 8'hb1;   // multicore-tango: this is the C64\n"))
 patch(f"tang/tn20k/c64nano{ez}.vhd",
       ("    ws2812      : out std_logic;\n", "    ws2812      : out std_logic;\n    reconfig_n  : out std_logic; -- multicore-tango\n"),
-      ("signal flash_lock      : std_logic;\n", "signal flash_lock      : std_logic;\nsignal flash_off       : std_logic; -- multicore-tango\n"),
+      ("signal flash_lock      : std_logic;\n", "signal flash_lock      : std_logic;\nsignal flash_off       : std_logic; -- multicore-tango\nsignal leaving         : std_logic;\n"),
       ("    resetn    => flash_lock,\n", "    resetn    => flash_lock and not flash_off,\n"),
+      ("    cs        => c1541rom_cs,\n", "    cs        => c1541rom_cs and not leaving,\n"),
       ('(X"2" & "000" & dos_sel & c1541rom_addr)', f'("{a.roms >> 17:07b}" & dos_sel & c1541rom_addr)'),
       ("-- decode SPI/MCU data received for human input devices (HID) \n",
-       "-- multicore-tango: lets the Pico load the next core\nhandover_inst: entity work.handover\ngeneric map (FREE => 11)\nport map (\n"
+       "-- multicore-tango: lets the Pico load the next core\nhandover_inst: entity work.handover\ngeneric map (FREE => 11, WAIT => 40)\nport map (\n"
        "  clk        => clk_sys,\n  reset      => not pll_locked_hid,\n  strobe     => mcu_sys_strobe,\n  start      => mcu_start,\n"
-       "  data       => mcu_data_out,\n  flash_off  => flash_off,\n  reconfig_n => reconfig_n\n);\n\n"
+       "  data       => mcu_data_out,\n  flash_off  => flash_off,\n  leaving    => leaving,\n  reconfig_n => reconfig_n\n);\n\n"
        "-- decode SPI/MCU data received for human input devices (HID) \n"))
 patch("scripts/build_tn20k_ezflash.tcl" if ez else "scripts/build.tcl",
       ("add_file misc/hid.v\n", "add_file misc/hid.v\nadd_file misc/handover.v\n"),

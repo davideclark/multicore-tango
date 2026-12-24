@@ -25,7 +25,7 @@ module tb;
   // the hand-over, on its own clock (the phase varies from run to run)
   reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
   always #17.5 c28 = ~c28;
-  handover ho(c28, r28, hs, hb, hd, fo, rn);
+  handover ho(c28, r28, hs, hb, hd, fo, rn, );
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
   pullup(fcs);
   integer i, k, wrong = 0; reg [31:0] c; reg [7:0] got; reg [15:0] e;

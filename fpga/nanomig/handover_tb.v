@@ -3,7 +3,7 @@
 module tb;
 reg clk = 0, reset = 0, strobe = 0, start = 0; reg [7:0] data = 0; wire rn, fo; integer bad = 0, i;
 always #17 clk = ~clk;
-handover dut(clk, reset, strobe, start, data, fo, rn);
+handover dut(clk, reset, strobe, start, data, fo, rn, );
 task b(input s, input [7:0] d); begin @(negedge clk); strobe = 1; start = s; data = d; @(negedge clk); strobe = 0; start = 0; repeat(3) @(negedge clk); end endtask
 task msg(input [7:0] c, input [7:0] i, input [7:0] v); begin b(1, c); b(0, i); b(0, v); end endtask
 task want(input e, input [8*30-1:0] t); begin repeat(40) @(negedge clk); if(rn !== e) begin bad = bad + 1; $display("WRONG: %0s: reconfig_n %b", t, rn); end end endtask
