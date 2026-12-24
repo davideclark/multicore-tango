@@ -5,6 +5,23 @@ import UIKit
 /// in the stack's path, and a value link on it (Games) then goes nowhere.
 enum BoardPage: Hashable {
     case amiga(UUID)
+    case acorn(UUID)
+    case acornSection(UUID, CatalogIndex.Section)
+    case acornTitle(UUID, CatalogTitle)
+    case acornControls(UUID, CatalogTitle)
+    case acornList(UUID)
+
+    @MainActor @ViewBuilder
+    var view: some View {
+        switch self {
+        case .amiga(let id): SystemHomeView(systemID: id)
+        case .acorn(let id): AcornHomeView(systemID: id)
+        case .acornSection(let id, let s): AcornSectionView(systemID: id, section: s)
+        case .acornTitle(let id, let t): AcornTitleView(systemID: id, title: t)
+        case .acornControls(let id, let t): AcornControlsView(systemID: id, title: t)
+        case .acornList(let id): TitleListView(session: SystemSession.of(id), acorn: true)
+        }
+    }
 }
 
 /// A board's first page (the web launcher's): which machine to use, what runs now, and updates from the stick in the
@@ -44,9 +61,12 @@ struct MachineView: View {
                 }
                 .buttonStyle(.plain)
                 if now?.onlyAmiga != true {
-                    // their pages come next in the port
-                    MachineTile(color: Theme.rgb(0x1F, 0x8F, 0x50), logo: Self.acornLogo, name: "Acorn",
-                                about: "BBC Micro, Master, Electron, Atom", enabled: false)
+                    NavigationLink(value: BoardPage.acorn(systemID)) {
+                        MachineTile(color: Theme.rgb(0x1F, 0x8F, 0x50), logo: Self.acornLogo, name: "Acorn",
+                                    about: "BBC Micro, Master, Electron, Atom")
+                    }
+                    .buttonStyle(.plain)
+                    // its pages come later in the port
                     MachineTile(color: Theme.rgb(0x6A, 0x45, 0xC0), logo: Image("logo_c64"), name: "Commodore 64",
                                 about: "Cartridges and disks", enabled: false)
                 }

@@ -4,12 +4,17 @@ import SwiftUI
 struct TitleListView: View {
     @Environment(SystemStore.self) private var store
     let session: SystemSession
+    var acorn = false
 
     var body: some View {
-        let sync = session.sync
-        let library = session.library
+        if acorn { page.keepAcornFresh(session) } else { page.keepListFresh(session) }
+    }
+
+    private var page: some View {
+        let sync = (acorn ? session.acornSync : session.sync)
+        let library = (acorn ? session.acornLibrary : session.library)
         let host = store.system(session.systemID)?.telnetHosts.first
-        List {
+        return List {
             Section {
                 LabeledContent("From", value: host ?? "no WiFi address known")
                 LabeledContent("Version", value: sync.hasCopy ? "\(sync.version)" : "none yet")
@@ -58,6 +63,5 @@ struct TitleListView: View {
         }
         .amigaPage("Title list")
         .navigationBarTitleDisplayMode(.inline)
-        .keepListFresh(session)
     }
 }

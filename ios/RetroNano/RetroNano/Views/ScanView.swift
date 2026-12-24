@@ -57,11 +57,7 @@ struct ScanView: View {
             .navigationDestination(for: UUID.self) { id in
                 MachineView(systemID: id)
             }
-            .navigationDestination(for: BoardPage.self) { page in
-                switch page {
-                case .amiga(let id): SystemHomeView(systemID: id)
-                }
-            }
+            .navigationDestination(for: BoardPage.self) { $0.view }
         }
         .onAppear {
             central.startScan()

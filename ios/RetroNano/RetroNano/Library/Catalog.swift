@@ -125,6 +125,8 @@ struct CatalogTitle: Decodable, Identifiable, Hashable {
     var libRev: Int?
     /// The record as the list has it (one line of JSON), to change and put back.
     var recordText: String?
+    /// What the Acorn pages ask of every title in a list (AcornTitles); nil on the Amiga.
+    var acorn: AcornTitles.Info?
 
     struct Manual: Decodable, Hashable {
         var url: String?
@@ -174,7 +176,7 @@ struct CatalogTitle: Decodable, Identifiable, Hashable {
         else { year = (try? c.decodeIfPresent(Int.self, forKey: .year)).flatMap { $0.map(String.init) } }
         publisher = try c.decodeIfPresent(String.self, forKey: .publisher)
         developer = try c.decodeIfPresent(String.self, forKey: .developer)
-        added = try c.decodeIfPresent(Bool.self, forKey: .added)
+        added = try? c.decodeIfPresent(Bool.self, forKey: .added)      // an Acorn record has the file and day here
         system = try c.decodeIfPresent(Bool.self, forKey: .system)
         whd = try c.decodeIfPresent(WHD.self, forKey: .whd)
         cover = try c.decodeIfPresent(String.self, forKey: .cover)
@@ -228,20 +230,28 @@ struct CatalogTitle: Decodable, Identifiable, Hashable {
 @Observable
 final class Library {
     let systemID: UUID
+    /// The Acorn list (docs/card-format-acorn.md) instead of the Amiga's.
+    let acorn: Bool
     private(set) var index: CatalogIndex?
     private(set) var sections: [String: [CatalogTitle]] = [:]
     /// The list's system.json: the machines, Play WHDLoad's machine.
     private(set) var system = SystemInfo.none
     private(set) var error: String?
+    /// The Acorn list's system.json, and every disk's title by its number (the pages show only those marked "more").
+    private(set) var acornSystem: AcornSystem?
+    private(set) var acornDisks: [Int: CatalogTitle] = [:]
+    /// Disks being added, or whose adding was cut off.
+    private(set) var acornAdding: [Int: CatalogTitle] = [:]
 
     @ObservationIgnored private var images: [String: UIImage] = [:]
 
-    init(systemID: UUID) {
+    init(systemID: UUID, acorn: Bool = false) {
         self.systemID = systemID
+        self.acorn = acorn
     }
 
     /// This phone's copy of the list.
-    var root: URL { LibrarySync.copyRoot(systemID: systemID) }
+    var root: URL { systemCacheRoot(systemID: systemID, remoteRoot: acorn ? TitleList.acornRemote : TitleList.remote) }
 
     var isLoaded: Bool { index != nil }
 
@@ -327,19 +337,41 @@ final class Library {
         return image
     }
 
+    /// What `read` made of the copy.
+    struct Loaded: Sendable {
+        var index: CatalogIndex
+        var sections: [String: [CatalogTitle]]
+        var system: SystemInfo
+        var acornSystem: AcornSystem?
+        var disks: [Int: CatalogTitle]
+        var adding: [Int: CatalogTitle]
+    }
+
     /// The copy read into titles, off the main thread (a few MB of records).
-    nonisolated static func read(_ root: URL) throws -> (CatalogIndex, [String: [CatalogTitle]], SystemInfo)? {
+    nonisolated static func read(_ root: URL, acorn: Bool = false) throws -> Loaded? {
         let vf = root.appendingPathComponent("version.txt")
         guard let vtext = try? String(contentsOf: vf, encoding: .utf8) else { return nil }   // not fetched yet
         let versions = TitleList.Versions.parse(vtext)
         let sysURL = root.appendingPathComponent("system.json")
-        let sys = (try? String(contentsOf: sysURL, encoding: .utf8)).flatMap { try? SystemInfo.parse($0) } ?? .none
+        let sysText = try? String(contentsOf: sysURL, encoding: .utf8)
+        let sys = sysText.flatMap { try? SystemInfo.parse($0) } ?? .none
+        var disks = [Int: CatalogTitle]()
+        var adding = [Int: CatalogTitle]()
         var secs = [String: [CatalogTitle]]()
         for (key, _) in versions.keys {
             guard let text = try? String(contentsOf: root.appendingPathComponent("\(key).txt"), encoding: .utf8) else { continue }
             let parts = key.split(separator: "/").map(String.init)
             for line in TitleList.parseLetterFile(text) {
                 guard let t = try? CatalogTitle.fromLine(section: parts[0], letter: parts[1], line: line) else { continue }
+                if acorn {
+                    let a = AcornTitles.forPages(t)
+                    if parts[0] == "disks" {
+                        if a.acorn?.adding == true { adding[line.entry] = a } else { disks[line.entry] = a }
+                        if a.acorn?.more != true { continue }
+                    }
+                    if a.acorn?.adding != true { secs[parts[0], default: []].append(a) }
+                    continue
+                }
                 secs[parts[0], default: []].append(t)
             }
         }
@@ -352,19 +384,23 @@ final class Library {
             }
         }
         let idx = CatalogIndex(format: 1, system: sys.name, host: sys.host,
-                               sections: TitleList.sections.filter { !(secs[$0.id] ?? []).isEmpty }
+                               sections: (acorn ? TitleList.acornSections : TitleList.sections).filter { !(secs[$0.id] ?? []).isEmpty }
                                    .map { CatalogIndex.Section(id: $0.id, name: $0.name, count: secs[$0.id]?.count ?? 0, file: $0.id) },
                                kickstarts: nil, profiles: sys.profiles, whd: sys.whd)
-        return (idx, secs, sys)
+        return Loaded(index: idx, sections: secs, system: sys, acornSystem: acorn ? try sysText.map(AcornSystem.parse) : nil,
+                      disks: disks, adding: adding)
     }
 
     func load() async {
-        let root = self.root
+        let root = self.root, acorn = self.acorn
         do {
-            let r = try await Task.detached(priority: .userInitiated) { try Library.read(root) }.value
-            index = r?.0
-            sections = r?.1 ?? [:]
-            system = r?.2 ?? .none
+            let r = try await Task.detached(priority: .userInitiated) { try Library.read(root, acorn: acorn) }.value
+            index = r?.index
+            sections = r?.sections ?? [:]
+            system = r?.system ?? .none
+            acornSystem = r?.acornSystem
+            acornDisks = r?.disks ?? [:]
+            acornAdding = r?.adding ?? [:]
             error = nil
             images.removeAll()
         } catch {
@@ -379,6 +415,7 @@ final class Library {
     /// The title as the list has it now (a page follows changes made on any device); nil if it went.
     func current(_ t: CatalogTitle) -> CatalogTitle? {
         guard let e = t.entry else { return t }
+        if t.section == "disks" { return acornDisks[e] }
         return titles(t.section).first { $0.entry == e }
     }
 

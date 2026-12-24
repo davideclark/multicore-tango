@@ -27,8 +27,12 @@ final class TitleListWriter {
     private let shell: ShellRunner
     private let host: String?
     private let sync: LibrarySync
+    /// "lib acorn" for the Acorn list; its folder is `LibrarySync.folder`.
+    private let lib: String
+    private var folder: String { sync.folder }
 
-    init(shell: ShellRunner, host: String?, sync: LibrarySync) {
+    init(shell: ShellRunner, host: String?, sync: LibrarySync, lib: String = "lib") {
+        self.lib = lib
         self.shell = shell
         self.host = host
         self.sync = sync
@@ -168,14 +172,20 @@ final class TitleListWriter {
 
     // MARK: - Changes
 
+    /// The card may be written now; the Pico answers before anything goes out (an upload would restart the Atom).
+    private func mayWrite() async throws {
+        if let why = await shell.writeBlock() { throw Problem(description: why) }
+    }
+
     /// Puts `rec` (the title's whole record) at the rev `t` was read at. Returns the list's new version.
     @discardableResult
     func put(_ t: CatalogTitle, _ rec: JSONValue) async throws -> Int {
+        try await mayWrite()
         guard let entry = t.entry else { throw Problem(description: "this title has no number in the list") }
         let name = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(12)) + ".json"
         let line = rec.compact
         try await upload(name, Data(line.utf8))
-        let cmd = "lib put \(t.section)/\(entry) \(t.libLetter ?? "-") \(t.libRev ?? 0) \(name)"
+        let cmd = "\(lib) put \(t.section)/\(entry) \(t.libLetter ?? "-") \(t.libRev ?? 0) \(name)"
         let a = try await ask(cmd)
         if a.hasPrefix("ERROR: CHANGED") || a.hasPrefix("ERROR: EXISTS") {
             if let host { sync.syncSoon(host: host) }
@@ -201,6 +211,7 @@ final class TitleListWriter {
 
     private func putPicturesAwake(_ t: CatalogTitle, _ rec: JSONValue, _ files: [(String, Data)],
                                   say: (String) -> Void) async throws -> Int {
+        try await mayWrite()
         guard let entry = t.entry else { throw Problem(description: "this title has no number in the list") }
         guard let host else { throw Problem(description: "pictures go over WiFi: this system has no WiFi address") }
         let dir = TitleList.mediaDir(t.section, entry)
@@ -211,11 +222,11 @@ final class TitleListWriter {
                 say("Keeping the old pictures on this phone...")
                 try await keepForRevert(ftp, t, rec, dir, files.map(\.0))
             }
-            try await ftp.mkdirs("/\(TitleList.remote)/\(dir)")
+            try await ftp.mkdirs("/\(folder)/\(dir)")
             for (i, (name, data)) in files.enumerated() {
                 say("Sending the pictures to the card: \(i + 1) of \(files.count)...")
-                try await ftp.store("/\(TitleList.remote)/\(dir)/\(name)", data)
-                guard try await ftp.size("/\(TitleList.remote)/\(dir)/\(name)") == data.count else {
+                try await ftp.store("/\(folder)/\(dir)/\(name)", data)
+                guard try await ftp.size("/\(folder)/\(dir)/\(name)") == data.count else {
                     throw Problem(description: "\(name) did not arrive whole on the card")
                 }
             }
@@ -256,8 +267,8 @@ final class TitleListWriter {
         try fm.createDirectory(at: tmp.appendingPathComponent("files"), withIntermediateDirectories: true)
         var absent = [String]()
         for name in names {
-            guard let size = try await ftp.size("/\(TitleList.remote)/\(dir)/\(name)") else { absent.append(name); continue }
-            let data = try await ftp.retrieveData("/\(TitleList.remote)/\(dir)/\(name)")
+            guard let size = try await ftp.size("/\(folder)/\(dir)/\(name)") else { absent.append(name); continue }
+            let data = try await ftp.retrieveData("/\(folder)/\(dir)/\(name)")
             guard data.count == size else { throw Problem(description: "could not keep the old \(name) (nothing was changed)") }
             try data.write(to: tmp.appendingPathComponent("files/\(name)"))
         }
@@ -277,6 +288,7 @@ final class TitleListWriter {
     /// changed the title meanwhile; the kept pictures stay until a revert goes through.
     @discardableResult
     func revertPictures(_ t: CatalogTitle, _ rec: JSONValue) async throws -> Int {
+        try await mayWrite()
         guard let entry = t.entry else { throw Problem(description: "this title has no number in the list") }
         guard let host else { throw Problem(description: "pictures go over WiFi: this system has no WiFi address") }
         let fm = FileManager.default
@@ -290,14 +302,14 @@ final class TitleListWriter {
         let ftp = FTPClient(host: host)
         do {
             try await ftp.connect()
-            try await ftp.mkdirs("/\(TitleList.remote)/\(dir)")
+            try await ftp.mkdirs("/\(folder)/\(dir)")
             for (name, data) in files {
-                try await ftp.store("/\(TitleList.remote)/\(dir)/\(name)", data)
-                guard try await ftp.size("/\(TitleList.remote)/\(dir)/\(name)") == data.count else {
+                try await ftp.store("/\(folder)/\(dir)/\(name)", data)
+                guard try await ftp.size("/\(folder)/\(dir)/\(name)") == data.count else {
                     throw Problem(description: "\(name) did not arrive whole on the card")
                 }
             }
-            for name in absent { try await ftp.delete("/\(TitleList.remote)/\(dir)/\(name)") }
+            for name in absent { try await ftp.delete("/\(folder)/\(dir)/\(name)") }
             ftp.close()
         } catch {
             ftp.close()
@@ -320,6 +332,7 @@ final class TitleListWriter {
     /// or another device changed it since it was read; else out of the list (the Pico also deletes its pictures, pad
     /// mapping and favourite), then its own disks deleted from the card. Returns what happened to the disks.
     func remove(_ t: CatalogTitle) async throws -> String {
+        try await mayWrite()
         guard let entry = t.entry else { throw Problem(description: "this title has no number in the list") }
         guard let letter = t.libLetter else { throw Problem(description: "this title is not in the list") }
         guard let host else { throw Problem(description: "its disks are deleted over WiFi: this system has no WiFi address") }
@@ -336,7 +349,7 @@ final class TitleListWriter {
                 throw Problem(description: "\(what): eject it (or play something else) first. Nothing was changed.")
             }
         }
-        let a = try await ask("lib remove \(t.section)/\(entry) \(letter) \(t.libRev ?? 0)")
+        let a = try await ask("\(lib) remove \(t.section)/\(entry) \(letter) \(t.libRev ?? 0)")
         if a.hasPrefix("ERROR: CHANGED") {
             sync.syncSoon(host: host)
             throw Changed()
@@ -385,6 +398,7 @@ final class TitleListWriter {
     private func addAwake(section: String, details d: Details, profile: String?, disks: [Data], pictures: [(String, Data)],
                           existing: [CatalogTitle], manual: (url: String, label: String)?,
                           say: (String) -> Void) async throws -> CatalogTitle {
+        try await mayWrite()
         guard let dirTop = Self.diskDirs[section] else { throw Problem(description: "only games, demos and utilities can be added") }
         guard let host else { throw Problem(description: "disks go over WiFi: this system has no WiFi address") }
         guard !disks.isEmpty else { throw Problem(description: "Choose its disks.") }
@@ -470,10 +484,11 @@ final class TitleListWriter {
     /// device's change in between is refused (`Changed`). Returns the list's new version.
     @discardableResult
     func putSystem(_ sys: JSONValue) async throws -> Int {
+        try await mayWrite()
         let name = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(12)) + ".json"
         try await upload(name, Data((sys.compact + "\n").utf8))
         let rev = sync.local().system
-        let a = try await ask("lib system \(name) \(rev)")
+        let a = try await ask("\(lib) system \(name) \(rev)")
         if let host { sync.syncSoon(host: host) }
         if a.hasPrefix("ERROR: CHANGED") { throw Changed(description: "the system settings were changed on another device") }
         guard a.hasPrefix("OK "), let v = Int(a.dropFirst(3).trimmingCharacters(in: .whitespaces)) else { throw Problem(description: a) }
@@ -482,7 +497,7 @@ final class TitleListWriter {
 
     /// The next free number in `section` (`lib newentry`).
     func newEntry(_ section: String) async throws -> Int {
-        let a = try await ask("lib newentry \(section)")
+        let a = try await ask("\(lib) newentry \(section)")
         guard a.hasPrefix("OK "), let n = Int(a.dropFirst(3).trimmingCharacters(in: .whitespaces)) else { throw Problem(description: a) }
         return n
     }
@@ -504,9 +519,9 @@ final class TitleListWriter {
             var ok = false
             do {
                 try await ftp.connect()
-                try await ftp.mkdirs("/\(TitleList.remote)/incoming")
-                try await ftp.store("/\(TitleList.remote)/incoming/\(name)", body)
-                ok = try await ftp.size("/\(TitleList.remote)/incoming/\(name)") == body.count
+                try await ftp.mkdirs("/\(folder)/incoming")
+                try await ftp.store("/\(folder)/incoming/\(name)", body)
+                ok = try await ftp.size("/\(folder)/incoming/\(name)") == body.count
             } catch {
                 ok = false
             }
@@ -514,7 +529,7 @@ final class TitleListWriter {
             if ok { return }
         }
         let pieces = stride(from: 0, to: body.count, by: Self.piece).map { off in
-            "lib write \(name) \(off) " + body.subdata(in: off..<min(body.count, off + Self.piece)).base64EncodedString()
+            "\(lib) write \(name) \(off) " + body.subdata(in: off..<min(body.count, off + Self.piece)).base64EncodedString()
         }
         let r = await shell.run(pieces) { reply in Self.answer(reply.lines)?.hasPrefix("OK") != true }
         if r.replies.count != pieces.count || r.replies.contains(where: { Self.answer($0.lines)?.hasPrefix("OK") != true }) {

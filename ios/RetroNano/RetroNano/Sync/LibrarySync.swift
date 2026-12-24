@@ -41,6 +41,8 @@ final class LibrarySync {
     typealias State = SyncState
 
     let systemID: UUID
+    /// The list's folder on the card: `Launcher/library`, or the Acorn list's.
+    let folder: String
     private(set) var state: State = .idle {
         didSet { KeepAwake.set(ObjectIdentifier(self), isActive) }
     }
@@ -82,8 +84,9 @@ final class LibrarySync {
     /// False while the board runs an Acorn that a look at the card would restart (an old core).
     @ObservationIgnored private let allowed: () -> Bool
 
-    init(systemID: UUID, allowed: @escaping () -> Bool = { true }) {
+    init(systemID: UUID, folder: String = TitleList.remote, allowed: @escaping () -> Bool = { true }) {
         self.systemID = systemID
+        self.folder = folder
         self.allowed = allowed
         version = local().top
         // the phone data of before the title list (Launcher/phone): not used any more
@@ -94,11 +97,7 @@ final class LibrarySync {
     }
 
     /// Application Support/Systems/<id>/Launcher/library/
-    nonisolated static func copyRoot(systemID: UUID) -> URL {
-        systemCacheRoot(systemID: systemID, remoteRoot: TitleList.remote)
-    }
-
-    var root: URL { Self.copyRoot(systemID: systemID) }
+    var root: URL { systemCacheRoot(systemID: systemID, remoteRoot: folder) }
 
     var isActive: Bool {
         switch state {
@@ -228,9 +227,9 @@ final class LibrarySync {
     private func lists(_ client: FTPClient, quiet: Bool) async throws -> Bool {
         let vdata: Data
         do {
-            vdata = try await client.retrieveData("/\(TitleList.remote)/version.txt")
+            vdata = try await client.retrieveData("/\(folder)/version.txt")
         } catch FTPError.reply(550, _) {
-            throw FTPError.protocolError("this system's card has no title list yet (/\(TitleList.remote))")
+            throw FTPError.protocolError("this system's card has no title list yet (/\(folder))")
         }
         let vtext = String(decoding: vdata, as: UTF8.self)
         let remote = TitleList.Versions.parse(vtext)
@@ -252,7 +251,7 @@ final class LibrarySync {
         for rel in wanted {
             if stopRequested { throw FTPError.closed }
             current = rel
-            let data = try await client.retrieveData("/\(TitleList.remote)/\(rel)")
+            let data = try await client.retrieveData("/\(folder)/\(rel)")
             if rel != "system.json" { media.before(rel) }
             try write(rel, data)
             arrived += 1
@@ -333,7 +332,7 @@ final class LibrarySync {
         if sizesFirst {
             for rel in run.files where run.sizes[rel] == nil {
                 if stopRequested { throw FTPError.closed }
-                run.sizes[rel] = .some(try await client.size("/\(TitleList.remote)/\(rel)"))
+                run.sizes[rel] = .some(try await client.size("/\(folder)/\(rel)"))
             }
         }
         let have = Set(run.files.filter { FileManager.default.fileExists(atPath: url($0).path) })
@@ -348,7 +347,7 @@ final class LibrarySync {
         for rel in run.files where !have.contains(rel) {
             if stopRequested { throw FTPError.closed }
             current = rel
-            if run.sizes[rel] == nil { run.sizes[rel] = .some(try await client.size("/\(TitleList.remote)/\(rel)")) }
+            if run.sizes[rel] == nil { run.sizes[rel] = .some(try await client.size("/\(folder)/\(rel)")) }
             if case .some(.some(let size)) = run.sizes[rel] { try await fetch(rel, size: size, client) }   // none: not on the card
             filesDone += 1
             if filesDone % showEvery == 0 { picturesGeneration += 1 }
@@ -416,7 +415,7 @@ final class LibrarySync {
             let h = try FileHandle(forWritingTo: part)
             defer { try? h.close() }
             try h.seekToEnd()
-            try await client.retrieve("/\(TitleList.remote)/\(rel)", offset: offset) { chunk in
+            try await client.retrieve("/\(folder)/\(rel)", offset: offset) { chunk in
                 try h.write(contentsOf: chunk)
                 self.bytesCurrent += chunk.count
             }

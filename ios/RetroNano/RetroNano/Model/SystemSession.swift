@@ -16,11 +16,16 @@ final class SystemSession {
     let board: Board
     /// New WHDLoad game / Add WHDLoad version: one install at a time, kept here while its page is closed.
     let whdPack = WhdPackJob()
-    /// Each section's star filter and letter, kept while its list is closed (as Android's saved page state).
+    /// The Acorn list beside the Amiga's (docs/card-format-acorn.md), and this phone's changes to it.
+    let acornLibrary: Library
+    let acornSync: LibrarySync
+    let acornChanges: AcornChanges
+    /// Each section's filters and letter, kept while its list is closed (as Android's saved page state).
     var listChoices: [String: ListChoice] = [:]
 
     struct ListChoice: Equatable {
         var favOnly = false
+        var testedOnly = false
         var letter: String?
     }
 
@@ -31,6 +36,11 @@ final class SystemSession {
         library = Library(systemID: systemID)
         sync = LibrarySync(systemID: systemID, allowed: { SystemSession.mayRead(board.now) })
         favourites = Favourites(systemID: systemID)
+        acornLibrary = Library(systemID: systemID, acorn: true)
+        acornSync = LibrarySync(systemID: systemID, folder: TitleList.acornRemote, allowed: { SystemSession.mayRead(board.now) })
+        acornChanges = AcornChanges(file: systemCacheRoot(systemID: systemID, remoteRoot: "").appendingPathComponent("acorn-changes.json"),
+                                    library: acornLibrary, sync: acornSync, board: board,
+                                    host: { connector.store.system(systemID)?.telnetHosts.first })
     }
 
     /// The card may be read now: not while an Acorn runs that a read would restart.
@@ -52,7 +62,7 @@ final class SystemSession {
     }
 
     /// Any copy from the card running for this system (the connector then uses WiFi first).
-    static func copying(_ id: UUID) -> Bool { all[id]?.sync.isActive == true }
+    static func copying(_ id: UUID) -> Bool { all[id].map { $0.sync.isActive || $0.acornSync.isActive } == true }
 }
 
 /// While a page is open: the title list checked every 15 s (a change made on any device shows within seconds), and

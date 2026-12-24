@@ -54,6 +54,9 @@ targets:
       - path: ../../../amiga-tango/tests/whdcheck
         type: folder
         buildPhase: resources
+      # the Acorn cases made by the web launcher's code, the same file as Android's tests
+      - path: ../../android/app/src/test/resources/acorn_cases.json
+        buildPhase: resources
     dependencies:
       - target: RetroNano
     settings:

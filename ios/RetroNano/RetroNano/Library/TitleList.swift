@@ -10,10 +10,15 @@ enum TitleList {
     /// The sections in the order the pages show them.
     static let sections: [(id: String, name: String)] =
         [("workbench", "Workbench"), ("games", "Games"), ("demos", "Demos"), ("utils", "Utilities")]
+    /// The Acorn list beside it, in the same format (docs/card-format-acorn.md); "disks" shows only those marked "more".
+    static let acornRemote = "Launcher/acorn"
+    static let acornSections: [(id: String, name: String)] =
+        [("beeb", "Beeb games"), ("electron", "Electron games"), ("atom", "Atom"), ("disks", "Demos, magazines and more")]
+    static func isAcorn(_ section: String) -> Bool { acornSections.contains { $0.id == section } }
 
     static func isKey(_ k: String) -> Bool {
         let p = k.split(separator: "/", omittingEmptySubsequences: false)
-        guard p.count == 2, ["games", "demos", "utils", "workbench"].contains(String(p[0])), p[1].count == 1,
+        guard p.count == 2, sections.contains(where: { $0.id == p[0] }) || isAcorn(String(p[0])), p[1].count == 1,
               let c = p[1].unicodeScalars.first else { return false }
         return ("0"..."9").contains(c) || ("A"..."Z").contains(c) || c == "_"
     }
@@ -170,7 +175,9 @@ extension CatalogTitle {
         /// The phone-size picture: its own file (a title added later), else its place in the letter's bundle.
         func picture(_ kind: String, _ has: String?) -> String? {
             if files.contains("\(kind)-phone.jpg") { return "\(dir)/\(kind)-phone.jpg" }
-            if pack != nil, has != nil { return "media/\(section)/\(line.entry)/\(kind).jpg" }
+            if pack != nil, has != nil {
+                return TitleList.isAcorn(section) ? "\(section)/\(line.entry)/\(kind)-phone.jpg" : "media/\(section)/\(line.entry)/\(kind).jpg"
+            }
             return nil
         }
         t.cover = picture("cover", t.media?.cover)

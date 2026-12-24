@@ -134,6 +134,11 @@ struct KeyPicker: View {
     let port: String
     let current: String?
     let unmapped: String
+    var actions = PadMap.joyActions
+    var keysOf = "Amiga keys"
+    var rows = PadMap.keyRows
+    /// "on port 2" when nil.
+    var place: String?
     let choose: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -143,7 +148,7 @@ struct KeyPicker: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Joystick").font(.caption.weight(.bold)).foregroundStyle(Theme.dim)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
-                        ForEach(PadMap.joyActions, id: \.id) { a in
+                        ForEach(actions, id: \.id) { a in
                             Button(a.name) { choose(a.id) }
                                 .buttonStyle(AmigaButtonStyle(primary: current == a.id, compact: true))
                         }
@@ -152,8 +157,8 @@ struct KeyPicker: View {
                         .buttonStyle(.amigaCompact)
                         .disabled(current == nil)
 
-                    Text("Amiga keys").font(.caption.weight(.bold)).foregroundStyle(Theme.dim)
-                    ForEach(Array(PadMap.keyRows.enumerated()), id: \.offset) { _, row in
+                    Text(keysOf).font(.caption.weight(.bold)).foregroundStyle(Theme.dim)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         // each row scrolls sideways on a narrow phone, as a keyboard row
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
@@ -170,7 +175,7 @@ struct KeyPicker: View {
                 }
                 .padding(16)
             }
-            .amigaPage("\(inputName) on port \(port)")
+            .amigaPage("\(inputName) \(place ?? "on port \(port)")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

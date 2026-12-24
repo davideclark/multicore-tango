@@ -375,7 +375,7 @@ final class TitleListTests: XCTestCase {
             throw XCTSkip("no list copy at \(root.path)")
         }
         let r = try XCTUnwrap(Library.read(root))
-        let sys = r.2
+        let sys = r.system
         XCTAssertFalse(sys.machines.isEmpty)
         var packed = Set<String>()
         if let e = FileManager.default.enumerator(at: root.appendingPathComponent("packs"), includingPropertiesForKeys: nil) {
@@ -384,7 +384,7 @@ final class TitleListTests: XCTestCase {
             }
         }
         var titles = 0, pictures = 0, missing = 0
-        for (_, list) in r.1 {
+        for (_, list) in r.sections {
             for t in list {
                 if t.unsupported == nil { _ = try PlayPlan.make(t.playTitle(), current: [:], machines: sys.machines) }
                 titles += 1

@@ -13,6 +13,7 @@ enum Theme {
     static let dim = rgb(150, 170, 200)     // C_DIM
     static let star = rgb(255, 204, 51)     // favourites (as Android's Theme.star)
     static let accent = rgb(255, 136, 0)    // C_ACCENT: PLAY, the system name, AGA
+    static let green = rgb(76, 195, 138)    // tested (as Android's Theme.green)
     static let warn = rgb(255, 90, 90)      // C_WARN
     static let button = rgb(0, 60, 130)     // C_BTN
     static let on = rgb(0, 120, 60)         // C_BTN_DOWN: a button that is on
