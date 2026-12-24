@@ -73,7 +73,7 @@ static void com_task(__attribute__((unused)) void *p ) {
     FIL fil;
 #ifdef ACORN_TANGO
     // the card may be an Amiga's too: its config.xml is not for these cores, which bring their own menu
-    if(!acorn_present() && f_open(&fil, sys_get_config_name(), FA_OPEN_EXISTING | FA_READ) == FR_OK) {
+    if(!acorn_present() && !acorn_c64() && f_open(&fil, sys_get_config_name(), FA_OPEN_EXISTING | FA_READ) == FR_OK) {
 #else
     if(f_open(&fil, sys_get_config_name(), FA_OPEN_EXISTING | FA_READ) == FR_OK) {
 #endif
@@ -126,9 +126,14 @@ static void com_task(__attribute__((unused)) void *p ) {
     // start rom image transfers if specified in the ini file
 #ifdef ACORN_TANGO
     if(!acorn_present()) {            // the Amiga's: title list, disk images, WHDLoad pad mapping
+    bool c64 = acorn_c64();           // it has disk images too, but neither the title list nor WHDLoad
+    if(!c64)
 #endif
     lib_boot();                       // the title list: finish a change a power cut interrupted (amiga-tango)
     sdc_mount_defaults();
+#ifdef ACORN_TANGO
+    if(!c64)
+#endif
     padmap_boot();                    // a WHDLoad game's pad mapping again (amiga-tango)
 #ifdef ACORN_TANGO
     }

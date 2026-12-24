@@ -39,10 +39,12 @@
 #define STORE_MAGIC  0x334E5241u    /* "ARN3" */
 #define NO_MACHINE   0xff
 #define AMIGA        4
-#define MACHINES     5
-#define RESCUE       5          // not a machine: the rescue core, in the chain between the Atom and the Amiga
+#define C64          5          // C64Nano built with the same hand-over (fpga/c64)
+#define MACHINES     6
+#define RESCUE       6          // not a machine: the rescue core, in the chain between the Atom and the Amiga
 #define AMIGA_ID     0xb0       // its byte behind the status reply
-#define AMIGA_LEAVE  0xa5       // the only value of 'G' that makes it load the next core
+#define C64_ID       0xb1
+#define AMIGA_LEAVE  0xa5       // the only value of 'G' that makes it (and the C64) load the next core
 
 #define HOP_TIMEOUT_MS 3000
 
@@ -53,7 +55,7 @@
 // the co-processor is kept per machine, the video mode belongs to the monitor
 typedef struct {
   uint32_t magic;
-  uint8_t machine;    // 0-4 or NO_MACHINE
+  uint8_t machine;    // 0-5 or NO_MACHINE
   uint8_t dvi;        // the menu's 'H'
   uint8_t copro;      // the menu's 'C', bit n = machine n
   uint8_t keys;       // acorn_keys.c's settings
@@ -64,7 +66,7 @@ typedef struct {
   uint32_t check;
 } record_t;
 
-static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom", "amiga" };
+static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom", "amiga", "c64" };
 
 extern char __flash_binary_end;
 
@@ -204,13 +206,14 @@ static int running(void) {
 static int running_any(void) {
   int id = status_id();
   if(id == AMIGA_ID) return AMIGA;
+  if(id == C64_ID) return C64;
   if(id == RESCUE_ID) return RESCUE;
   return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
 }
 
 // make core r load the next one in the flash
 static void leave(int r, int want) {
-  if(r == AMIGA || r == RESCUE) {
+  if(r == AMIGA || r == C64 || r == RESCUE) {
     sys_set_val('G', AMIGA_LEAVE);
     return;
   }
@@ -251,6 +254,10 @@ void acorn_status_settle(void) {
 int acorn_machine(void) {
   int r = running();
   return r < 0 ? -1 : (r & 3);
+}
+
+bool acorn_c64(void) {
+  return status_id() == C64_ID;
 }
 
 int acorn_present(void) {
@@ -534,14 +541,14 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     return;
   }
   int r = running_any();
-  if(!acorn_core() && r != AMIGA && r != RESCUE) {
+  if(!acorn_core() && r != AMIGA && r != C64 && r != RESCUE) {
     snprintf(out, size, "ERROR: no acorn-tango core is running\r\n%s", trace_buf);
     return;
   }
   if(!arg[0]) {
     int m = load_machine();
-    if(r == AMIGA || r == RESCUE) {
-      snprintf(out, size, "running: %s\r\nsaved: %s\r\n%d steps\r\n", r == RESCUE ? "rescue" : "amiga", m < 0 ? "none" : names[m], hops);
+    if(r == AMIGA || r == C64 || r == RESCUE) {
+      snprintf(out, size, "running: %s\r\nsaved: %s\r\n%d steps\r\n", r == RESCUE ? "rescue" : names[r], m < 0 ? "none" : names[m], hops);
       return;
     }
     snprintf(out, size, "running: %s%s\r\nsaved: %s\r\nstarted after %u ms, %d steps\r\n", r < 0 ? "unknown" : names[r & 3],
@@ -553,7 +560,7 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
   int m = -1;
   for(int i = 0; i < MACHINES; i++) if(!strcasecmp(arg, names[i])) m = i;
   if(m < 0) {
-    snprintf(out, size, "usage: machine [beeb|master|electron|atom|amiga|trace|cmos [forget]]\r\n");
+    snprintf(out, size, "usage: machine [beeb|master|electron|atom|amiga|c64|trace|cmos [forget]]\r\n");
     return;
   }
   if(!save_machine(m)) {
@@ -564,23 +571,24 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
                                                          : "OK: switching\r\n");
 }
 
-/* The Amiga writes to its disk images on the card at any time. So stop it, let the sector it is writing finish, and keep
+/* The Amiga (and the C64) writes to its disk images on the card at any time. So stop it, let the sector it is writing finish, and keep
  * everything of ours (FTP, the title list) off the card too until the next core is there; then start afresh. */
-static void leave_amiga(void) {
+static void leave_amiga(int r) {
   sys_set_val('R', 1);
   vTaskDelay(pdMS_TO_TICKS(500));
   sdc_lock();
   vTaskDelay(pdMS_TO_TICKS(50));
-  leave(AMIGA, 0);          // to the next core
+  leave(r, 0);              // to the next core
   int wait = HOP_TIMEOUT_MS / 10, now;
   do {
     vTaskDelay(pdMS_TO_TICKS(10));
     now = running_any();
-  } while((now < 0 || now == AMIGA) && --wait);
-  if(now >= 0 && now != AMIGA) mcu_hw_reset();
+  } while((now < 0 || now == r) && --wait);
+  if(now >= 0 && now != r) mcu_hw_reset();
   sdc_unlock();
+  if(r == C64) sys_set_val('G', 0);         // there it is also "Pause OSD"
   sys_set_val('R', 0);
-  acorn_trace("the Amiga did not hand over");
+  acorn_trace("%s did not hand over", names[r]);
 }
 
 // leave the rescue core for the first machine; this firmware starts afresh and goes on to the saved one
@@ -604,8 +612,8 @@ void acorn_machine_switch(void) {
     leave_rescue();
     return;
   }
-  if(r == AMIGA) {
-    leave_amiga();
+  if(r == AMIGA || r == C64) {
+    leave_amiga(r);
     return;
   }
   if(!acorn_core()) return;
@@ -664,11 +672,12 @@ static void to_master(void)   { menu_switch(1); }
 static void to_electron(void) { menu_switch(2); }
 static void to_atom(void)     { menu_switch(3); }
 static void to_amiga(void)    { menu_switch(AMIGA); }
+static void to_c64(void)      { menu_switch(C64); }
 
 // in the order shown
 static const struct { const char *label; void (*go)(void); int machine; } choices[MACHINES] = {
   { "Amiga", to_amiga, AMIGA }, { "BBC Micro", to_beeb, 0 }, { "BBC Master", to_master, 1 },
-  { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }
+  { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }, { "C64", to_c64, C64 }
 };
 
 /* the last line of the first page: names the update on the USB stick and starts it (update.c) */
@@ -782,7 +791,7 @@ void acorn_menu_add(void) {
       return;
     }
 
-  // none (Amiga): before the first page, so behind the floppy and the config
+  // none (Amiga, C64): before the first page, so behind the floppy and the config
   while(*at && (*at)->type != CONFIG_MENU_ENTRY_MENU) at = &(*at)->next;
   page_menu.label = (char *)"Machine";
   page_menu.entries = entries;

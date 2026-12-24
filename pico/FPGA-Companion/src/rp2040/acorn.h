@@ -10,6 +10,9 @@
 int acorn_core(void);
 // an acorn-tango core answers (can be asked before its config has been read)
 int acorn_present(void);
+
+// it is our C64 (C64Nano with the hand-over)
+bool acorn_c64(void);
 // once, after acorn_hop(): keep that answer; and the kept answer (for sdc.c, which needs it for every sector)
 void acorn_remember_core(void);
 int acorn_present_cached(void);

@@ -1,9 +1,10 @@
 """Join the cores, Kickstarts and ROMs into one 8 MB flash image for the layout in docs/flash-layout.md, and check it.
 
-  python tools/make_image.py <the Amiga core's name, e.g. u9-one> <output> stand-in|trial|rescue
+  python tools/make_image.py <the Amiga core's name, e.g. u9-one> <output> stand-in|trial|rescue|c64 [<C64 core's name, e.g. chain1> <its drive ROMs, 128 KB>]
 
 stand-in: the core at 0 only hands over (on Multicore-1 since 2026-12-22). trial: the same, and the rescue core in the C64's place, between the Atom
 and the Amiga, so that a power-on doesn't depend on it. rescue: the rescue core at 0 (docs/rescue.md).
+c64: the same and the C64 (docs/c64.md) between the Atom and the rescue core.
 The next core's address is three bytes of a bitstream with no checksum over them (built with three addresses and compared,
 2026-12-23), so the Atom core needn't be rebuilt for another one.
 
@@ -18,10 +19,10 @@ FIVE = os.path.join(OUT, "five-machines", "got.bin")     # read back from Multic
 CORE = 0xE0000
 # address, room, what, the address its bitstream must hand over to
 def cores(kind):
-    first = "rescue" if kind == "rescue" else "stand-in"
-    after_atom = {"stand-in": 0x090000, "trial": 0x4F0000, "rescue": 0}[kind]
+    first = "rescue" if kind in ("rescue", "c64") else "stand-in"
+    after_atom = {"stand-in": 0x090000, "trial": 0x4F0000, "rescue": 0, "c64": 0x4F0000}[kind]
     return [(0x000000, 0x90000, first, 0x090000), (0x090000, CORE, "amiga", 0x170000), (0x170000, CORE, "beeb", 0x250000), (0x250000, CORE, "master", 0x330000),
-            (0x330000, CORE, "electron", 0x410000), (0x410000, CORE, "atom", after_atom)] + ([(0x4F0000, CORE, "rescue", 0x090000)] if kind == "trial" else [])
+            (0x330000, CORE, "electron", 0x410000), (0x410000, CORE, "atom", after_atom)] + ([(0x4F0000, CORE, "rescue", 0x090000)] if kind == "trial" else [(0x4F0000, CORE, "c64", 0)] if kind == "c64" else [])
 
 
 NEXT_AT = 0x38
@@ -42,9 +43,10 @@ def read(path):
 
 
 def main():
-    if len(sys.argv) != 4 or sys.argv[3] not in ("stand-in", "trial", "rescue"):
+    if len(sys.argv) < 4 or sys.argv[3] not in ("stand-in", "trial", "rescue", "c64") or len(sys.argv) != (6 if sys.argv[3] == "c64" else 4):
         sys.exit(__doc__)
-    amiga, to, kind = sys.argv[1:]
+    amiga, to, kind = sys.argv[1:4]
+    c64, c64_roms = sys.argv[4:] or (None, None)
     image, used = bytearray(b"\xff" * 0x800000), []
 
     def place(at, room, what, data):
@@ -59,7 +61,7 @@ def main():
 
     for at, room, name, after in cores(kind):
         path = {"stand-in": os.path.join(ROOT, "fpga", "build-rescue", "pass-plain", "impl", "pnr", "probe.bin"), "rescue": os.path.join(OUT, "rescue.bin"),
-                "amiga": os.path.join(OUT, f"amiga-{amiga}.bin")}.get(name, os.path.join(OUT, f"acorn-{name}.bin"))
+                "amiga": os.path.join(OUT, f"amiga-{amiga}.bin"), "c64": os.path.join(OUT, f"c64-{c64}.bin")}.get(name, os.path.join(OUT, f"acorn-{name}.bin"))
         data = read(path)
         if next_core(data) != after:
             if name != "atom":
@@ -70,7 +72,7 @@ def main():
                 sys.exit(f"{name}: bigger than {CORE} bytes")
             data = data[:CORE]
         place(at, room, name, data)
-    for at, room, what, path, offset in DATA:
+    for at, room, what, path, offset in DATA + ([(0x660000, 0x20000, "C64 drive ROMs", c64_roms, 0)] if c64 else []):
         data = read(path)[offset:offset + room]
         if len(data) != room or data.count(data[0]) == room:
             sys.exit(f"{what}: not in {path}")

@@ -20,7 +20,7 @@ HEAD, LAYOUT, BOARD, CORE = 4096, 1, "tangnano20k-dualdb9", 907418
 AREAS = {"amiga": (0x090000, 0xE0000), "beeb": (0x170000, 0xE0000), "master": (0x250000, 0xE0000), "electron": (0x330000, 0xE0000), "atom": (0x410000, 0xE0000),
          "c64": (0x4F0000, 0xE0000), "acorn-roms": (0x5D0000, 0x88000), "c64-roms": (0x660000, 0x20000), "kick31": (0x680000, 0x80000),
          "kick13": (0x700000, 0x40000), "kick204": (0x780000, 0x80000), "pico": (0, 0x1F0000)}
-CORES = {"amiga": 0x170000, "beeb": 0x250000, "master": 0x330000, "electron": 0x410000, "atom": 0, "c64": None}     # and where each hands over to
+CORES = {"amiga": 0x170000, "beeb": 0x250000, "master": 0x330000, "electron": 0x410000, "atom": 0x4F0000, "c64": 0}     # and where each hands over to
 
 
 def make(release, text, parts):
@@ -45,8 +45,6 @@ def cut(image, name):
     at, room = AREAS[name]
     data = image[at:at + room]
     if name in CORES:
-        if CORES[name] is None:
-            sys.exit(f"{name}: there is no such core yet")
         if next_core(data) != CORES[name]:
             sys.exit(f"{name}: hands over to {next_core(data):06x}, not to {CORES[name]:06x}")
         if len(set(data[CORE:])) > 1:
@@ -103,6 +101,8 @@ def main():
             sys.exit("the Pico's part is pico=<firmware.uf2>")
         if len(image) != 0x800000 or not set(names) <= set(AREAS) or len(set(names)) != len(names):
             sys.exit(__doc__)
+        if "atom" in names and "c64" not in names:
+            print("note: this Atom hands over to the C64; a board without one gets stuck behind the Atom")
         blob = make(int(a[2]), a[3], {n: pico_firmware(uf2[0]) if n == "pico" else cut(image, n) for n in names})
         private = not set(names) <= {*CORES, "pico"}
         to = os.path.join(ROOT, "fpga", "out", "updates", f"multicore-{int(a[2])}{'-private' if private else ''}.tup")

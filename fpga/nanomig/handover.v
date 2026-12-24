@@ -2,7 +2,7 @@
 // It listens to the Pico's messages for NanoMig's sysctrl: "set value" (command 4), id "G", value 0xA5, and nothing else, pulls
 // reconfig_n low. A module of its own, kept apart by syn_hier: the same few gates inside sysctrl.v made Gowin
 // rearrange unrelated logic, 300 LUTs more, and the core no longer fitted.
-module handover (
+module handover #(parameter FREE = 9) (   // clocks between the two resets of the flash reader (the C64's needs 11, see below)
   input      clk,
   input      reset,
   input      strobe,          // a byte for sysctrl
@@ -17,7 +17,7 @@ reg       go;
 
 // NanoMig leaves the flash chip in its "continuous read" mode, where it takes no commands, and the FPGA then can't load anything. Its
 // reader ends that mode at the start (16 ones, 17 of its 85 MHz clocks after the reset), but enters it again with its first
-// read (from clock 38). So: reset, 9 of our 28 MHz clocks (27 of its) without, reset again, and then the hand-over.
+// read (from clock 38; the C64's reader is the same at 64 MHz with a 32 MHz clock here). So: reset, 9 of our 28 MHz clocks (27 of its) without, reset again, and then the hand-over.
 reg [4:0] count;
 assign reconfig_n = !count[4];
 always @(posedge clk or posedge reset)
@@ -26,7 +26,7 @@ always @(posedge clk or posedge reset)
     flash_off <= 1'b0;
   end else if(go && !count[4]) begin
     count <= count + 5'd1;
-    flash_off <= count < 5'd4 || count >= 5'd13;
+    flash_off <= count < 5'd4 || count >= 5'd4 + FREE;
   end
 
 always @(posedge clk or posedge reset)

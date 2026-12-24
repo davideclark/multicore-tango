@@ -13,8 +13,9 @@ C = r'''
 #include <stdbool.h>
 #include <string.h>
 #define AMIGA 4
-#define MACHINES 5
-#define RESCUE 5
+#define C64 5
+#define MACHINES 6
+#define RESCUE 6
 #define AMIGA_LEAVE 0xa5
 #define HOP_TIMEOUT_MS 3000
 #define pdMS_TO_TICKS(x) (x)
@@ -22,7 +23,7 @@ C = r'''
 typedef struct { uint8_t machine, rescue; } record_t;
 static record_t saved; static record_t load(void) { return saved; } static bool save(record_t r) { saved = r; return true; }
 static int load_machine(void) { return saved.machine < MACHINES ? saved.machine : -1; }
-static int chain[9], len, at, moving, asked, stays, steps;      // ids; -1 = a damaged core: nothing answers
+static int chain[10], len, at, moving, asked, stays, steps;      // ids; -1 = a damaged core: nothing answers
 static void vTaskDelay(int n) { if(moving && (moving -= n) <= 0) { moving = 0; at = (at + 1) % len; stays = 0; steps++; } }
 static int running_any(void) { return moving ? -1 : chain[at]; }
 static void go(void) { if(!stays || 1) moving = 250; }
@@ -45,11 +46,11 @@ static void t(const char *what, const int *c, int n, int start, int machine, int
   printf("%s %-52s ends at %2d after %d steps%s\n", ok ? "ok    " : "FAILED", what, r, steps, stays ? ", stays" : "");
 }
 int main(void) {
-  static const int full[] = { 5, 4, 0, 1, 2, 3 }, old[] = { 4, 0, 1, 2, 3 }, noatom[] = { 5, 4, 0, 1, 2 }, broken[] = { 5, 4, 0, -1, 2, 3 }, mig[] = { -1 }, test[] = { 8 };
-  for(int m = 0; m < 5; m++) for(int st = 0; st < 6; st++) t("saved machine, from every core", full, 6, st, m, 0, m, 0, 0);
-  for(int st = 0; st < 6; st++) t("rescue wanted, from every core", full, 6, st, 3, 1, 5, 1, 0);
-  t("power-on, no machine saved", full, 6, 0, 255, 0, 4, 0, 0);
-  t("rescue wanted, no machine saved", full, 6, 2, 255, 1, 5, 1, 0);
+  static const int full[] = { 6, 4, 0, 1, 2, 3, 5 }, five[] = { 6, 4, 0, 1, 2, 3 }, old[] = { 4, 0, 1, 2, 3 }, noatom[] = { 6, 4, 0, 1, 2 }, broken[] = { 6, 4, 0, -1, 2, 3 }, mig[] = { -1 }, test[] = { 8 };
+  for(int m = 0; m < 6; m++) for(int st = 0; st < 7; st++) t("saved machine, from every core", full, 7, st, m, 0, m, 0, 0);
+  for(int st = 0; st < 7; st++) t("rescue wanted, from every core", full, 7, st, 3, 1, 6, 1, 0);
+  t("power-on, no machine saved", full, 7, 0, 255, 0, 4, 0, 0);
+  t("rescue wanted, no machine saved", full, 7, 2, 255, 1, 6, 1, 0);
   t("rescue wanted, none in the chain", old, 5, 0, 2, 1, 2, 0, 0);
   t("rescue wanted, none, already at the machine", old, 5, 3, 2, 1, 2, 0, 0);
   t("rescue wanted, none, no machine saved", old, 5, 0, 255, 1, 4, 0, 0);
@@ -58,9 +59,11 @@ int main(void) {
   t("a damaged Master, Beeb wanted", broken, 6, 0, 0, 0, 0, 0, 0);
   t("a damaged Master, Atom wanted: stuck there", broken, 6, 0, 3, 0, -1, 0, 0);
   t("original NanoMig, rescue wanted", mig, 1, 0, 3, 1, -1, 0, 1);
-  t("an update is being written: stay, keep the note", full, 6, 0, 2, 3, 5, 1, 3);
-  t("an update is wanted, asked on the Beeb", full, 6, 2, 0, 2, 5, 1, 2);
+  t("an update is being written: stay, keep the note", full, 7, 0, 2, 3, 6, 1, 3);
+  t("an update is wanted, asked on the Beeb", full, 7, 2, 0, 2, 6, 1, 2);
   t("an update is wanted, no rescue core", old, 5, 0, 2, 2, 2, 0, 0);
+  for(int m = 0; m < 5; m++) for(int st = 0; st < 6; st++) t("the chain without the C64", five, 6, st, m, 0, m, 0, 0);
+  for(int st = 0; st < 6; st++) t("C64 saved, not in the flash: stays on a machine", five, 6, st, 5, 0, st ? five[st] : 4, 0, 0);
   t("a test build", test, 1, 0, 3, 0, 8, 0, 0);
   printf(bad ? "%d FAILED\n" : "PASS\n", bad); return bad != 0;
 }
