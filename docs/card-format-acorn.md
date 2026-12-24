@@ -191,6 +191,8 @@ If this is interrupted, the record with `adding` remains: it isn't shown as a ti
 
 ## Making the first list
 
+**Made and checked on the PC (2026-12-24), not on a card yet:** `python -m launcher.acorn.make_list` (16 s) -> git-ignored `launcher/data/acorn/card`; `--check` compares every title with what the web launcher does; `pico/tests/lib_test/real_list.py` runs the Pico's own list code on it. 3,555 titles, 1,383 pictures, 191 MB in 7,065 files (the texts 2.2 MB, largest letter file 122 KB, `system.json` 3.8 KB). The title numbers are in `launcher/data/acorn/numbers.json`: keep it.
+
 - The web launcher makes it once from the collection, the notes, controls, tested, favourites, chosen machines, texts and pictures on the PC, and copies it to the card while the Amiga runs. Every file is compared after copying. `version.txt` is written last, so a launcher never sees half a list.
 - After that the web launcher is a launcher like the others. Its files on the PC are only a copy; it also keeps a backup of the list, because the card then holds the only master.
 - `notes.json`, `controls.json` and `tested.json` stay in git as they are now and are no longer updated.
