@@ -1,0 +1,433 @@
+diff --git a/src/hdmi/auxiliary_video_information_info_frame.sv b/src/hdmi/auxiliary_video_information_info_frame.sv
+index a0b4eab..3748e48 100644
+--- a/src/hdmi/auxiliary_video_information_info_frame.sv
++++ b/src/hdmi/auxiliary_video_information_info_frame.sv
+@@ -5,12 +5,11 @@
+ module auxiliary_video_information_info_frame
+ #(
+     parameter bit [1:0] VIDEO_FORMAT = 2'b00, // 00 = RGB, 01 = YCbCr 4:2:2, 10 = YCbCr 4:4:4
+-    parameter bit ACTIVE_FORMAT_INFO_PRESENT = 1'b0, // Not valid
++    parameter bit ACTIVE_FORMAT_INFO_PRESENT = 1'b1, // valid, see aspect input
+     parameter bit [1:0] BAR_INFO = 2'b00, // Not valid
+     parameter bit [1:0] SCAN_INFO = 2'b00, // No data
+     parameter bit [1:0] COLORIMETRY = 2'b00, // No data
+-    parameter bit [1:0] PICTURE_ASPECT_RATIO = 2'b00, // No data, See CEA-CEB16 for more information about Active Format Description processing.
+-    parameter bit [3:0] ACTIVE_FORMAT_ASPECT_RATIO = 4'b1001, // Not valid unless ACTIVE_FORMAT_INFO_PRESENT = 1'b1, then Same as picture aspect ratio
++    parameter bit [3:0] ACTIVE_FORMAT_ASPECT_RATIO = 4'b1000, // Same as picture aspect ratio
+     parameter bit IT_CONTENT = 1'b0, //  The IT content bit indicates when picture content is composed according to common IT practice (i.e. without regard to Nyquist criterion) and is unsuitable for analog reconstruction or filtering. When the IT content bit is set to 1, downstream processors should pass pixel data unfiltered and without analog reconstruction.
+     parameter bit [2:0] EXTENDED_COLORIMETRY = 3'b000, // Not valid unless COLORIMETRY = 2'b11. The extended colorimetry bits, EC2, EC1, and EC0, describe optional colorimetry encoding that may be applicable to some implementations and are always present, whether their information is valid or not (see CEA 861-D Section 7.5.5).
+     parameter bit [1:0] RGB_QUANTIZATION_RANGE = 2'b00, // Default. Displays conforming to CEA-861-D accept both a limited quantization range of 220 levels (16 to 235) anda full range of 256 levels (0 to 255) when receiving video with RGB color space (see CEA 861-D Sections 5.1, Section 5.2, Section 5.3 and Section 5.4). By default, RGB pixel data values should be assumed to have the limited range when receiving a CE video format, and the full range when receiving an IT format. The quantization bits allow the source to override this default and to explicitly indicate the current RGB quantization range.
+@@ -22,6 +21,9 @@ module auxiliary_video_information_info_frame
+ (
+     input logic [1:0] stmode,
+     input logic [7:0] cea,
++    // 00 = no data, 01 = 4:3, 10 = 16:9.  Was hardwired to 2'b00 ("no data"),
++    // which is why nothing downstream ever knew the picture was meant to be 4:3.
++    input logic [1:0] aspect,
+     output logic [23:0] header,
+     output logic [55:0] sub [3:0]
+ );
+@@ -41,7 +43,7 @@ logic [7:0] packet_bytes [27:0];
+ 
+ assign packet_bytes[0] = 8'd1 + ~(header[23:16] + header[15:8] + header[7:0] + packet_bytes[13] + packet_bytes[12] + packet_bytes[11] + packet_bytes[10] + packet_bytes[9] + packet_bytes[8] + packet_bytes[7] + packet_bytes[6] + packet_bytes[5] + packet_bytes[4] + packet_bytes[3] + packet_bytes[2] + packet_bytes[1]);
+ assign packet_bytes[1] = {1'b0, VIDEO_FORMAT, ACTIVE_FORMAT_INFO_PRESENT, BAR_INFO, SCAN_INFO};
+-assign packet_bytes[2] = {COLORIMETRY, PICTURE_ASPECT_RATIO, ACTIVE_FORMAT_ASPECT_RATIO};
++assign packet_bytes[2] = {COLORIMETRY, aspect, ACTIVE_FORMAT_ASPECT_RATIO};
+ assign packet_bytes[3] = {IT_CONTENT, EXTENDED_COLORIMETRY, RGB_QUANTIZATION_RANGE, NON_UNIFORM_PICTURE_SCALING};
+ assign packet_bytes[4] = cea;
+ assign packet_bytes[5] = {YCC_QUANTIZATION_RANGE, CONTENT_TYPE, PIXEL_REPETITION};
+diff --git a/src/hdmi/hdmi.sv b/src/hdmi/hdmi.sv
+index 01c7488..407254d 100644
+--- a/src/hdmi/hdmi.sv
++++ b/src/hdmi/hdmi.sv
+@@ -43,6 +43,11 @@ module hdmi
+     input logic [23:0]		  rgb, 
+     input logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word [1:0],
+ 
++    // These outputs go to your HDMI port
++    // pixel position, drives the cea_linebuf read port
++    output logic [10:0]       cx,
++    output logic [9:0]        cy,
++
+     // These outputs go to your HDMI port
+ `ifdef TMDS_BY_LOGIC
+     output logic [5:0] tmds,       // 6+2 pins/pmod used for hdmi
+@@ -61,52 +66,48 @@ logic vsync;
+ logic [1:0] invert;
+ 
+ // stmode: 0=NTSC, 1=PAL, 2=MONO
+-
+-// Atari ST in PAL outputs 840 pixels per line
+-// but (our) HDMI implementation expects the width to be a multiple of 16
+-// Also demos opening the screen can only address 832 pixels properly
+-
+-// Frame height should be 625/525, but has to be 626/526 for Atari ST
+-// in PAL/NTSC mode
+-
+-// screen mode 0 is "standard" video with either 720x480 (ntsc) or
+-// 720x576 (pal) pixels
+-wire std = (screen == 2'd0);   
+-
+-// c64 mode table
+-//                         start     frame   screen s_start   s_len
+-// NTSC
+-wire [43:0] htiming0  = { 11'd1040,   std?11'd720:11'd848, 11'd16, 11'd62 }; 
+-wire [39:0] vtiming0  = { 10'd526, std?10'd480:10'd484, 10'd9,  10'd6 };
+-wire [7:0] cea0 = 8'd2; // CEA is HDMI mode in group 1
+-// PAL
+-wire [43:0] htiming1  = { 11'd1008, std?11'd720:11'd832, 11'd24, 11'd72 }; 
+-wire [39:0] vtiming1  = { 10'd624, 10'd576,  10'd5,  10'd5 };
+-wire [7:0] cea1 = 8'd17;
+-   
+-// MONO    640x400@71hz  aspect 1.6    
++//
++// These are now genuine CTA-861 timings at a 27 MHz pixel clock, fed by
++// cea_linebuf which converts from the 31.5/32.94 MHz source domain.
++// The VIC in the AVI InfoFrame is therefore no longer a lie, which is
++// what TVs check before they decide to show anything at all.
++//
++//                       h total   h active  front porch  sync width
++//                       v total   v active  front porch  sync width
++
++// NTSC - the source delivers 31673.1 Hz lines (1040 clocks @ 32.94 MHz)
++// and 526-line frames (2x263).  852 clocks @ 27 MHz come closest
++// (31690.1 Hz, +0.054 %); the CTA-861 858 would drift +0.65 %.
++// VIC 0 = "no CTA-861 mode", the honest value for non-standard totals.
++wire [43:0] htiming0  = { 11'd852, 11'd720, 11'd16, 11'd62 };
++wire [39:0] vtiming0  = { 10'd526, 10'd480, 10'd9,  10'd6  };
++wire [7:0]  cea0      = 8'd0;
++
++// PAL  - CTA-861 VIC 17 (4:3) / VIC 18 (16:9) geometry, 864 clocks/line
++// @ 27 MHz = exactly the source line rate.  The frame is 624 lines
++// (2x312), NOT the 625 of VIC 17: the video_analyzer does not issue
++// vreset every frame, so sink and source must free-run over the SAME
++// line count to stay locked (625 would scroll one line per frame).
++wire [43:0] htiming1  = { 11'd864, 11'd720, 11'd12, 11'd64 };
++wire [39:0] vtiming1  = { 10'd624, 10'd576, 10'd5,  10'd5  };
++wire [7:0]  cea1      = (screen == 2'd2) ? 8'd18 : 8'd17;
++
++// MONO   640x400@71hz  aspect 1.6, unused by the C64 core
+ wire [43:0] htiming2  = { 11'd896, 11'd640, 11'd24, 11'd72 };
+-wire [39:0] vtiming2  = { 10'd501, 10'd400,  10'd5,  10'd5 };  
+-wire [7:0] cea2 = 8'd2;
+-   
++wire [39:0] vtiming2  = { 10'd501, 10'd400, 10'd5,  10'd5  };
++wire [7:0]  cea2      = 8'd0;
++
+ wire [91:0]  timing0 = {  htiming0, vtiming0, cea0 };
+ wire [91:0]  timing1 = {  htiming1, vtiming1, cea1 };
+ wire [91:0]  timing2 = {  htiming2, vtiming2, cea2 };
+ 
+-// select timing as indicated by control signals coming for Atari ST core
+ wire [91:0] timing = 
+             (stmode == 2'd0)?timing0:
+             (stmode == 2'd1)?timing1:
+             timing2;
+ 
+-// demux timing parameters, in wide mode make the display wider, so the
+-// area actually being used by the ST takes up a smaller fraction of the
+-// whole width
+-wire [10:0] wide_extra_width  = (screen==2'd2)?11'd80:11'd0;
+-
+ wire [10:0] frame_width       = timing[91:81];
+-wire [10:0] screen_width_real = timing[80:70];   
+-wire [10:0] screen_width      = timing[80:70] + wide_extra_width;
++wire [10:0] screen_width      = timing[80:70];
+ wire [10:0] hsync_pulse_start = timing[69:59];
+ wire [10:0] hsync_pulse_size  = timing[58:48];
+ 
+@@ -119,8 +120,6 @@ wire [7:0] cea                = timing[7:0];
+    
+ assign invert = 2'b11;
+ 
+-reg [10:0] cx;
+-reg [9:0] cy;
+ 
+ always_comb begin
+     hsync <= invert[0] ^ (cx >= screen_width + hsync_pulse_start && cx < screen_width + hsync_pulse_start + hsync_pulse_size);
+@@ -134,7 +133,9 @@ always_comb begin
+         vsync <= invert[1] ^ (cy >= screen_height + vsync_pulse_start && cy < screen_height + vsync_pulse_start + vsync_pulse_size);
+ end
+ 
+-localparam real VIDEO_RATE = 32E6;
++// exact now, and identical for PAL and NTSC: the ACR CTS values that
++// the sink uses to recover the audio clock are no longer 1.5-3 % off
++localparam real VIDEO_RATE = 27E6;
+ 
+ // Wrap-around pixel position counters indicating the pixel to be generated by the user in THIS clock and sent out in the NEXT clock.
+ always_ff @(posedge clk_pixel)
+@@ -237,7 +238,7 @@ generate
+             .VENDOR_NAME(VENDOR_NAME),
+             .PRODUCT_DESCRIPTION(PRODUCT_DESCRIPTION),
+             .SOURCE_DEVICE_INFORMATION(SOURCE_DEVICE_INFORMATION)
+-        ) packet_picker (.clk_pixel(clk_pixel), .clk_audio(clk_audio), .reset(reset), .cea(cea), .stmode(stmode), .video_field_end(video_field_end), .packet_enable(packet_enable), .packet_pixel_counter(packet_pixel_counter), .audio_sample_word(audio_sample_word), .header(header), .sub(sub));
++        ) packet_picker (.clk_pixel(clk_pixel), .clk_audio(clk_audio), .reset(reset), .cea(cea), .stmode(stmode), .aspect(screen == 2'd2 ? 2'b10 : 2'b01), .video_field_end(video_field_end), .packet_enable(packet_enable), .packet_pixel_counter(packet_pixel_counter), .audio_sample_word(audio_sample_word), .header(header), .sub(sub));
+         logic [8:0] packet_data;
+         packet_assembler packet_assembler (.clk_pixel(clk_pixel), .reset(reset), .data_island_period(data_island_period), .header(header), .sub(sub), .packet_data(packet_data), .counter(packet_pixel_counter));
+ 
+@@ -254,7 +255,7 @@ generate
+             else
+             begin
+                 mode <= data_island_guard ? 3'd4 : data_island_period ? 3'd3 : video_guard ? 3'd2 : video_data_period ? 3'd1 : 3'd0;
+-                video_data <= (cx >= wide_extra_width/2 && cx < (screen_width_real + wide_extra_width/2) && cy < screen_height)?rgb:24'h000000;
++                video_data <= rgb;
+                 control_data <= {{1'b0, data_island_preamble}, {1'b0, video_preamble || data_island_preamble}, {vsync, hsync}}; // ctrl3, ctrl2, ctrl1, ctrl0, vsync, hsync
+                 data_island_data[11:4] <= packet_data[8:1];
+                 data_island_data[3] <= cx != 0;
+diff --git a/src/hdmi/packet_picker.sv b/src/hdmi/packet_picker.sv
+index 7880123..3cbc7ef 100644
+--- a/src/hdmi/packet_picker.sv
++++ b/src/hdmi/packet_picker.sv
+@@ -17,6 +17,7 @@ module packet_picker
+     input logic reset,
+     input logic [1:0] stmode,
+     input logic [7:0] cea,
++    input logic [1:0] aspect,
+     input logic video_field_end,
+     input logic packet_enable,
+     input logic [4:0] packet_pixel_counter,
+@@ -134,7 +135,7 @@ audio_sample_packet #(.SAMPLING_FREQUENCY(SAMPLING_FREQUENCY), .WORD_LENGTH({{WO
+ 
+ auxiliary_video_information_info_frame #(
+     .IT_CONTENT(IT_CONTENT)
+-) auxiliary_video_information_info_frame(.stmode(stmode), .cea(cea), .header(headers[130]), .sub(subs[130]));
++) auxiliary_video_information_info_frame(.stmode(stmode), .cea(cea), .aspect(aspect), .header(headers[130]), .sub(subs[130]));
+ 
+ 
+ source_product_description_info_frame #(.VENDOR_NAME(VENDOR_NAME), .PRODUCT_DESCRIPTION(PRODUCT_DESCRIPTION), .SOURCE_DEVICE_INFORMATION(SOURCE_DEVICE_INFORMATION)) source_product_description_info_frame(.header(headers[131]), .sub(subs[131]));
+diff --git a/src/misc/cea_linebuf.v b/src/misc/cea_linebuf.v
+new file mode 100644
+index 0000000..fb8a44f
+--- /dev/null
++++ b/src/misc/cea_linebuf.v
+@@ -0,0 +1,142 @@
++// cea_linebuf.v
++//
++// Dual-clock line buffer that decouples the C64/scandoubler pixel domain
++// from a CTA-861 compliant HDMI pixel domain.
++//
++// Why this works without a frame buffer
++// -------------------------------------
++// The scandoubled C64 line rate and the CTA-861 line rate are identical,
++// because both are derived from the same 27 MHz board crystal:
++//
++//   PAL   source : 31.500 MHz / 1008 = 31 250.000 Hz
++//   PAL   CTA    : 27.000 MHz /  864 = 31 250.000 Hz     <- exact match
++//
++// A two line ping-pong buffer therefore never under- or overruns, and no
++// line has to be dropped or repeated.  Only the *pixel clock* changes,
++// from 31.5 MHz (1008 clocks per line) to 27 MHz (864 clocks per line),
++// which is what turns the wildly non-conformant 288 pixel horizontal
++// blanking interval into the 144 pixels the standard asks for.
++//
++// Frame lock (the important part)
++// -------------------------------
++// The video_analyzer only issues vreset when the video format CHANGES
++// (line length, frame height, screen mode) - not once per frame.  Both
++// sides must therefore free-run in lockstep:
++//
++//   source : src_line clocks/line, src_frame lines/frame (2x the VIC)
++//   sink   : hdmi.sv total line count must equal src_frame
++//
++//   PAL : 31.500 MHz / 1008 = 31 250.000 Hz, 624 lines (2x312)
++//         sink: 864 clocks @ 27 MHz, 624 lines  -> exact, zero drift
++//   NTSC: 32.940 MHz / 1040 = 31 673.1  Hz, 526 lines (2x263)
++//         sink: 852 clocks @ 27 MHz = 31 690.1 Hz (+0.054 %), 526 lines
++//
++// PAL locks without any drift.  NTSC keeps a small residual slip (about
++// one line every 3.6 frames), because the exact 32.7273 MHz
++// (27 * 40/33) is not reachable from the 27 MHz crystal with a Gowin
++// rPLL (PFD must stay >= 3 MHz).
++//
++// 2026 - drop-in addition for MiSTle-Dev/C64Nano
++
++module cea_linebuf #(
++    parameter integer DWIDTH   = 18,   // 6:6:6 out of scandoubler + OSD
++    parameter integer AWIDTH   = 10,   // 2^10 = 1024 >= ACTIVE_W
++    parameter integer ACTIVE_W = 720,  // pixels captured per line
++    parameter integer ACTIVE_H = 576,  // lines captured per frame
++    parameter integer RD_SKEW  = 2     // BRAM + output register latency
++)(
++    // ---------------- source domain (clk_src = clk_sys) ----------------
++    input  wire              clk_src,
++    input  wire              vreset_src,   // rare: only on video format changes
++    input  wire              ntscmode,     // selects the NTSC source geometry
++    input  wire [DWIDTH-1:0] din,
++
++    // ---------------- sink domain (clk_snk = 27 MHz) -------------------
++    input  wire              clk_snk,
++    output reg               vreset_snk,   // re-synchronised, 1 clk_snk pulse
++    input  wire [10:0]       cx,           // sink pixel counter from hdmi.sv
++    input  wire [9:0]        cy,           // sink line  counter from hdmi.sv
++    output reg  [DWIDTH-1:0] dout
++);
++
++// --------------------------------------------------------------------
++// storage: two lines, ping-pong.  720 * 18 * 2 = 25 920 bit, the
++// GW2AR-18 has 828 kbit of BSRAM.
++// --------------------------------------------------------------------
++(* ram_style = "block" *)
++reg [DWIDTH-1:0] mem [0:(2<<AWIDTH)-1];
++
++// --------------------------------------------------------------------
++// write side, source clock domain
++//
++// source geometry, runtime selected (both clocks derive from the same
++// 27 MHz crystal, so the line rates are exact):
++//   PAL : 1008 clocks/line, 624 lines/frame   (VIC 312 lines, doubled)
++//   NTSC: 1040 clocks/line, 526 lines/frame   (VIC 263 lines, doubled)
++wire [11:0] src_line  = ntscmode ? 12'd1040 : 12'd1008;
++wire [11:0] src_frame = ntscmode ? 12'd526  : 12'd624;
++
++reg [10:0] wx;
++reg [9:0]  wy;
++reg        tgl_src = 1'b0;
++
++wire wr_en = (wx < ACTIVE_W) && (wy < ACTIVE_H);
++
++always @(posedge clk_src) begin
++    if (vreset_src) begin
++        wx      <= 11'd0;
++        wy      <= 10'd0;
++        tgl_src <= ~tgl_src;
++    end else if (wx == src_line - 1) begin
++        wx <= 11'd0;
++        // wy MUST wrap at the source frame length: the video_analyzer
++        // does not issue vreset every frame, so the ping-pong banking
++        // only stays aligned when wy and the sink frame counter cycle
++        // over the same number of lines (hdmi.sv uses the same totals).
++        if (wy == src_frame - 1)
++            wy <= 10'd0;
++        else
++            wy <= wy + 10'd1;
++    end else
++        wx <= wx + 11'd1;
++
++    if (wr_en)
++        mem[{wy[0], wx[AWIDTH-1:0]}] <= din;
++end
++
++// --------------------------------------------------------------------
++// vreset across the clock boundary
++//
++// vreset is a single 31.5 MHz cycle (31.7 ns) and the sink clock period
++// is 37.0 ns, so level sampling would drop pulses.  Toggle + edge detect
++// is immune to that.
++// --------------------------------------------------------------------
++reg [2:0] tgl_snk;
++
++always @(posedge clk_snk) begin
++    tgl_snk    <= {tgl_snk[1:0], tgl_src};
++    vreset_snk <= tgl_snk[2] ^ tgl_snk[1];
++end
++
++// --------------------------------------------------------------------
++// read side, sink clock domain
++//
++// Sink line r is read while source line r is still being written, so it
++// must serve source line r-1, which lives in bank (r-1)[0] == ~r[0].
++// Line 0 would fetch the previous frame's last line, so it is blanked;
++// one black line at the very top of a 576 line frame sits in the C64
++// border and is not visible.
++//
++// RD_SKEW compensates the BRAM read latency: the address has to lead the
++// pixel counter by the number of pipeline stages between here and the
++// video_data register in hdmi.sv.  If the image comes out shifted by one
++// or two pixels horizontally, this is the knob.
++// --------------------------------------------------------------------
++wire [10:0] rd_x    = cx + RD_SKEW[10:0];
++wire        rd_live = (cy != 10'd0) && (cy < ACTIVE_H) && (rd_x < ACTIVE_W);
++
++always @(posedge clk_snk) begin
++    dout <= rd_live ? mem[{~cy[0], rd_x[AWIDTH-1:0]}] : {DWIDTH{1'b0}};
++end
++
++endmodule
+diff --git a/src/misc/video.v b/src/misc/video.v
+index 125edcc..310a8e3 100644
+--- a/src/misc/video.v
++++ b/src/misc/video.v
+@@ -1,10 +1,11 @@
+ // video.v
+ 
+ module video (
+-          input	   clk,
+-          input    clk_pixel_x5,
++          input	   clk,           // C64 / scandoubler domain, 31.5 or 32.94 MHz
++          input    clk27,         // CTA-861 pixel clock, 27 MHz
++          input    clk27_x5,      // 135 MHz, phase locked to clk27
+           input    pll_lock,
+-          input [8:0] audio_div,
++          input [8:0] audio_div,  // now relative to clk27: 27e6/48000/2-1 = 280
+ 
+           input    ntscmode,
+ 	      input	   vs_in_n,
+@@ -48,7 +49,7 @@ reg clk_audio;
+ reg [8:0] aclk_cnt;
+ reg vresetD;
+ 
+-always @(posedge clk) begin
++always @(posedge clk27) begin
+     // divisor = pixel clock / 48000 / 2 - 1
+     if(aclk_cnt < audio_div)
+         aclk_cnt <= aclk_cnt + 9'd1;
+@@ -130,6 +131,30 @@ osd_u8g2 osd_u8g2 (
+ wire [2:0] tmds;
+ wire tmds_clock;
+ 
++/* ---------------- 31.5/32.94 MHz  ->  27 MHz CTA-861 ---------------- */
++
++wire [10:0] cx;
++wire [9:0]  cy;
++wire        vreset27;
++wire [17:0] lb_rgb;
++
++cea_linebuf #(
++    .DWIDTH(18),
++    .ACTIVE_W(720),
++    .ACTIVE_H(576)
++) cea_linebuf (
++    .clk_src(clk),
++    .vreset_src(vreset),
++    .ntscmode(ntscmode),
++    .din({osd_r, osd_g, osd_b}),
++
++    .clk_snk(clk27),
++    .vreset_snk(vreset27),
++    .cx(cx),
++    .cy(cy),
++    .dout(lb_rgb)
++);
++
+ // scale audio for valume by signed division
+ wire [15:0] audio_vol_l = 
+     (system_volume == 2'd0)?16'd0:
+@@ -149,20 +174,22 @@ hdmi #(
+    .VENDOR_NAME( { "MiSTle", 16'd0} ),
+    .PRODUCT_DESCRIPTION( {"C64", 64'd0} )
+ ) hdmi(
+-  .clk_pixel_x5(clk_pixel_x5),
+-  .clk_pixel(clk),
++  .clk_pixel_x5(clk27_x5),
++  .clk_pixel(clk27),
+   .clk_audio(clk_audio),
+   .audio_sample_word( { audio_vol_l, audio_vol_r } ),
++  .cx(cx),
++  .cy(cy),
+   .tmds(tmds),
+   .tmds_clock(tmds_clock),
+ 
+   // video input
+   .stmode(vmode),    // current video mode PAL/NTSC/MONO
+   .screen(system_screen),
+-  .reset(vreset),    // signal to synchronize HDMI
+-  // Atari STE outputs 4 bits per color. Scandoubler outputs 6 bits (to be
+-  // able to implement dark scanlines) and HDMI expects 8 bits per color
+-  .rgb( { osd_r, 2'b00, osd_g, 2'b00, osd_b, 2'b00 } )
++  .reset(vreset27),  // vreset, re-synchronised into the 27 MHz domain
++  // Scandoubler outputs 6 bits per colour (to be able to implement dark
++  // scanlines), HDMI expects 8. Pixels now arrive via the line buffer.
++  .rgb( { lb_rgb[17:12], 2'b00, lb_rgb[11:6], 2'b00, lb_rgb[5:0], 2'b00 } )
+ );
+ 
+ // differential output

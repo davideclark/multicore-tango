@@ -21,6 +21,7 @@ module chip(input cs, input clk, inout di, inout d_o);
   end
 endmodule
 module tb;
+  parameter real HALF = 7.797;    // half a clock of the reader: 64.125 MHz, or 9.259 for 54 MHz (--cta861)
   reg clk = 0, resetn = 0, cs = 0, ldr = 0, lcs = 1, lck = 0, ldi = 0; reg [23:0] addr = 0; wire ready, busy, fcs, di, d_o, h, w; wire [7:0] dout;
   // the hand-over, on its own clock (the phase varies from run to run)
   reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
@@ -29,7 +30,7 @@ module tb;
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
   pullup(fcs);
   integer i, k, wrong = 0; reg [31:0] c; reg [7:0] got; reg [7:0] e;
-  always #7.797 clk = ~clk;
+  always #HALF clk = ~clk;
   flash dut(clk, resetn && !(resets != 0 && fo), ready, addr, cs, dout, fcs, di, h, w, d_o, busy);
   assign di = ldr ? ldi : 1'bz;
   chip u(ldr ? lcs : fcs, ldr ? lck : ~clk, di, d_o);

@@ -4,13 +4,18 @@
 
 As in the Amiga (../nanomig/handover.v): the Pico sets value "G" to 0xA5 (only that value; the C64's own "G" is "Pause OSD", 0 or 1) and the
 FPGA loads the core at --next; the status reply's fifth byte is 0xB1 = C64 (Amiga 0xB0, Acorns 0xA0-0xAB, rescue core 0xC0).
---roms: flash address of the 1541 drive's DOS ROMs, 128 KB (0x200000 in the original)."""
-import argparse, os, shutil, sys
+--roms: flash address of the 1541 drive's DOS ROMs, 128 KB (0x200000 in the original).
+--cta861: a standard HDMI signal, 27 MHz pixel clock and 864 clocks a line (50 Hz) instead of 31.5 MHz and 1008, which some screens don't show.
+cta861.patch is the part for the HDMI files of joerg-knitter's c64nano_cta861_v2.patch (C64Nano issue #230, 2026-08-29), unchanged; the clocks are
+done here. The FPGA has two PLLs, so the drive ROM reader's clock has to come from the new one: 54 MHz (64.125 before; the reader needs
+23 clocks = 425 ns of the drive's 508), and the flash chip's clock leaves through an output register, inverted."""
+import argparse, os, shutil, subprocess, sys
 
 ap = argparse.ArgumentParser()
 ap.add_argument("copy")
 ap.add_argument("variant", choices=("", "ezflash"))
 ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
+ap.add_argument("--cta861", action="store_true")
 ap.add_argument("--roms", type=lambda v: int(v, 0), required=True)
 a = ap.parse_args()
 if a.roms & 0x1FFFF or not 0 <= a.roms < 0x800000:
@@ -51,4 +56,80 @@ patch("scripts/build_tn20k_ezflash.tcl" if ez else "scripts/build.tcl",
       ("set_option -multi_boot 0\n", f"set_option -multi_boot 1\nset_option -multiboot_spi_flash_address {a.next:08x}\n"))
 with open(os.path.join(SRC, "tang/tn20k/c64nano.cst"), "a", newline="") as f:
     f.write('\nIO_LOC "reconfig_n" 9;\nIO_PORT "reconfig_n" IO_TYPE=LVCMOS33;\n')
+if a.cta861:
+    subprocess.run(["git", "-C", a.copy, "apply", os.path.join(HERE, "cta861.patch")], check=True)
+    patch(f"tang/tn20k/c64nano{ez}.vhd",
+          ("signal clk_pixel_x5   : std_logic;\n", "signal clk_pixel_x5   : std_logic;\nsignal clk27          : std_logic; -- multicore-tango: HDMI's clocks\n"
+           "signal clk27_x5       : std_logic;\nsignal clk27_x10      : std_logic;\nsignal pll27_locked   : std_logic;\n"),
+          ("attribute syn_keep of clk_pixel_x5      : signal is 1;\n", "attribute syn_keep of clk27             : signal is 1;\nattribute syn_keep of clk27_x5          : signal is 1;\n"),
+          ("component rPLL\n", "component ODDR\n    port (\n        Q0 : out std_logic;\n"
+           "        Q1 : out std_logic;\n        D0 : in std_logic;\n        D1 : in std_logic;\n        TX : in std_logic;\n        CLK : in std_logic\n    );\nend component;\n\ncomponent rPLL\n"),
+          ("audio_div  <= to_unsigned(342,9) when ntscMode = '1' else to_unsigned(327,9);\n", "audio_div  <= to_unsigned(280,9); -- 27 MHz / 48000 / 2 - 1\n"),
+          ("      pll_lock     => pll_locked, \n", "      pll_lock     => pll_locked and pll27_locked,\n"),
+          ("      clk_pixel_x5 => clk_pixel_x5,\n", "      clk27        => clk27,\n      clk27_x5     => clk27_x5,\n"),
+          ("            CLKOUTD  => clk_pixel_x5,\n", "            CLKOUTD  => open,\n"),
+          ("""flashclock: entity work.Gowin_rPLL_flash
+    port map (
+        clkout  => flash_clk,
+        lock    => flash_lock,
+        clkoutp => mspi_clk,
+        clkoutd => open, -- 32Mhz
+        clkin   => clk_in
+    );
+""", """-- multicore-tango: 27 MHz x 10 = 270 MHz, 135 MHz and 27 MHz for HDMI, 54 MHz for the drive ROM reader
+ceaclock: rPLL
+        generic map (
+            FCLKIN => "27",
+            DEVICE => "GW2AR-18C",
+            IDIV_SEL => 0,
+            FBDIV_SEL => 9,
+            ODIV_SEL => 2,
+            DYN_SDIV_SEL => 2
+        )
+        port map (
+            CLKOUT   => clk27_x10,
+            LOCK     => pll27_locked,
+            CLKOUTP  => open,
+            CLKOUTD  => clk27_x5,
+            CLKOUTD3 => open,
+            RESET    => '0',
+            RESET_P  => '0',
+            CLKIN    => clk_in,
+            CLKFB    => '0',
+            FBDSEL   => (others => '0'),
+            IDSEL    => (others => '0'),
+            ODSEL    => (others => '0'),
+            PSDA     => (others => '0'),
+            DUTYDA   => (others => '0'),
+            FDLY     => (others => '1')
+        );
+
+div3_inst: CLKDIV
+generic map(DIV_MODE => "5", GSREN => "false")
+port map(CLKOUT => clk27, HCLKIN => clk27_x5, RESETN => pll27_locked, CALIB => '0');
+
+div4_inst: CLKDIV
+generic map(DIV_MODE => "5", GSREN => "false")
+port map(CLKOUT => flash_clk, HCLKIN => clk27_x10, RESETN => pll27_locked, CALIB => '0');
+
+flash_lock <= pll27_locked;
+mspi_clk_inst: ODDR
+port map(Q0 => mspi_clk, Q1 => open, D0 => '0', D1 => '1', TX => '0', CLK => flash_clk);
+"""))
+    sdc = f"tang/tn20k/c64nano{ez}.sdc"
+    s = open(os.path.join(SRC, sdc), encoding="utf-8").read()
+    old = [x for x in s.split("\n") if x.startswith("create_generated_clock -name ") and x.split()[2] in ("clk_pixel_x5", "clk_audio", "flash_clk")]
+    if len(old) != 3:
+        sys.exit(f"{sdc}: not as expected")
+    new = [
+        "create_generated_clock -name clk27_x10 -source [get_ports {clk_in}] -master_clock clk_in -divide_by 1 -multiply_by 10 [get_pins {ceaclock/CLKOUT}]",
+        "create_generated_clock -name clk27_x5 -source [get_ports {clk_in}] -master_clock clk_in -divide_by 1 -multiply_by 5 [get_pins {ceaclock/CLKOUTD}]",
+        "create_generated_clock -name clk27 -source [get_pins {ceaclock/CLKOUTD}] -master_clock clk27_x5 -divide_by 5 -multiply_by 1 [get_pins {div3_inst/CLKOUT}]",
+        "create_generated_clock -name clk_audio -source [get_pins {div3_inst/CLKOUT}] -master_clock clk27 -divide_by 562 [get_pins {video_inst/clk_audio_s0/Q}]",
+        "create_generated_clock -name flash_clk -source [get_pins {ceaclock/CLKOUT}] -master_clock clk27_x10 -divide_by 5 -multiply_by 1 [get_pins {div4_inst/CLKOUT}]"]
+    group = "set_clock_groups -asynchronous -group [get_clocks {clk_sys}] -group [get_clocks {flash_clk}]\n"
+    patch(sdc, (old[0] + "\n", "\n".join(new) + "\n"), (old[1] + "\n", ""), (old[2] + "\n", ""),
+          (group, group + "set_clock_groups -asynchronous -group [get_clocks {clk_sys}] -group [get_clocks {clk27 clk_audio}]\n"))
+    patch("scripts/build_tn20k_ezflash.tcl" if ez else "scripts/build.tcl", ("add_file misc/video.v\n", "add_file misc/video.v\nadd_file misc/cea_linebuf.v\n"),
+          ("add_file gowin_rpll/gowin_rpll_flash.vhd\n", ""))
 print("patched", a.copy)
