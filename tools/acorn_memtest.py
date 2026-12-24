@@ -114,7 +114,7 @@ class Telnet:
             if self.ask("\r\n".join(group), len(group)).count("OK") != len(group):
                 sys.exit("the Pico didn't take a key: start again")
             if machine not in ("beeb", "master"):
-                time.sleep(.04 if machine == "electron" else .025)
+                time.sleep(.04 if machine == "electron" else .09)      # the Atom lost keys with .025 (2026-12-24)
 
 
 def main():
@@ -143,7 +143,7 @@ def main():
     time.sleep(5)
     for line in lines:
         t.keys(P.key_commands(line, machine), machine)
-        time.sleep(.3)
+        time.sleep(.6 if machine == "atom" else .3)
     t.ask("key release")
     print("started: every number after PASS must stay 0, until DONE")
 
