@@ -8,7 +8,13 @@ FPGA loads the core at --next; the status reply's fifth byte is 0xB1 = C64 (Amig
 --cta861: a standard HDMI signal, 27 MHz pixel clock and 864 clocks a line (50 Hz) instead of 31.5 MHz and 1008, which some screens don't show.
 cta861.patch is the part for the HDMI files of joerg-knitter's c64nano_cta861_v2.patch (C64Nano issue #230, 2026-08-29), unchanged; the clocks are
 done here. The FPGA has two PLLs, so the drive ROM reader's clock has to come from the new one: 54 MHz (64.125 before; the reader needs
-23 clocks = 425 ns of the drive's 508), and the flash chip's clock leaves through an output register, inverted."""
+23 clocks = 425 ns of the drive's 508), and the flash chip's clock leaves through an output register, inverted.
+
+--sdram: as in the Acorns (../acorn/patch_sdram.py), whose memory failed for this reason. The chip's clock leaves half a period (7.9 ns) after the
+controller's, through a buffer (3.7 ns); the clock takes 2.3 ns to the registers. After a READ command on edge N the data is there from N + 35.8 ns to
+N + 48.2 ns (tAC 6, tOH 2.5), and more by the way back; it was taken at N + 49.9, just as it goes. Now all 32 wires are stored half a clock
+earlier, at N + 42, and the byte is picked behind the registers at the same moment as before. Write data, its mask and the column address
+go out a clock before the command. The pins are in the timing check."""
 import argparse, os, shutil, subprocess, sys
 
 ap = argparse.ArgumentParser()
@@ -16,6 +22,7 @@ ap.add_argument("copy")
 ap.add_argument("variant", choices=("", "ezflash"))
 ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--cta861", action="store_true")
+ap.add_argument("--sdram", action="store_true")
 ap.add_argument("--roms", type=lambda v: int(v, 0), required=True)
 a = ap.parse_args()
 if a.roms & 0x1FFFF or not 0 <= a.roms < 0x800000:
@@ -132,4 +139,24 @@ port map(Q0 => mspi_clk, Q1 => open, D0 => '0', D1 => '1', TX => '0', CLK => fla
           (group, group + "set_clock_groups -asynchronous -group [get_clocks {clk_sys}] -group [get_clocks {clk27 clk_audio}]\n"))
     patch("scripts/build_tn20k_ezflash.tcl" if ez else "scripts/build.tcl", ("add_file misc/video.v\n", "add_file misc/video.v\nadd_file misc/cea_linebuf.v\n"),
           ("add_file gowin_rpll/gowin_rpll_flash.vhd\n", ""))
+if a.sdram:
+    patch("sdram8.v",
+          ("logic [31:0] sd_data_out;\n", "logic [31:0] sd_data_out;\nlogic [31:0] dq;    // multicore-tango: the wires, half a clock before the byte is needed\nalways_ff @(negedge clk) dq <= sd_data;\n"),
+          *((f"dout_q <= sd_data[{b}];", f"dout_q <= dq[{b}];") for b in ("7:0", "15:8", "23:16", "31:24")),
+          ("        if(q == STATE_CMD_CONT) begin\n            if(wr) begin\n", "        // multicore-tango: write data, mask and column a clock before the command, and with it\n"
+           "        if(q == STATE_CMD_CONT - 3'd1 || q == STATE_CMD_CONT) begin\n            sd_addr <= {3'b100, caddr};\n            if(wr) begin\n"),
+          ("            sd_cmd  <= wr ? CMD_WRITE : CMD_READ;\n            sd_addr <= {3'b100, caddr};\n        end\n",
+           "        end\n        if(q == STATE_CMD_CONT) sd_cmd  <= wr ? CMD_WRITE : CMD_READ;\n"))
+    outs = "O_sdram_addr* O_sdram_ba* O_sdram_dqm* O_sdram_ras_n O_sdram_cas_n O_sdram_wen_n O_sdram_cs_n"
+    with open(os.path.join(SRC, f"tang/tn20k/c64nano{ez}.sdc"), "a", newline="") as f:
+        f.write(f"""
+// multicore-tango: the SDRAM's pins (patch_c64.py --sdram)
+set_input_delay -clock {{clk64}} -max 4.1 [get_ports {{IO_sdram_dq*}}]
+set_output_delay -clock {{clk64}} -max 3.7 [get_ports {{{outs}}}]
+set_output_delay -clock {{clk64}} -max -12.2 [get_ports {{IO_sdram_dq*}}]
+// held for two clocks, until 1.9 ns + its own way after the chip has taken it; without a -min the tool takes the -12.2 for the hold check too
+set_output_delay -clock {{clk64}} -min 0 [get_ports {{IO_sdram_dq*}}]
+report_timing -setup -from [get_ports {{IO_sdram_dq*}}] -max_paths 64 -max_common_paths 1
+report_timing -setup -to [get_ports {{IO_sdram_dq* {outs}}}] -max_paths 100 -max_common_paths 1
+""")
 print("patched", a.copy)
