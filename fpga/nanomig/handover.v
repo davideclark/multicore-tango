@@ -4,6 +4,7 @@
 // rearrange unrelated logic, 300 LUTs more, and the core no longer fitted.
 module handover #(
   parameter FREE = 9,       // clocks between the two resets of the flash reader (the C64's needs 11, see below)
+  parameter AGAIN = 0,      // 1: the 16 ones a second time
   parameter HOLD = 4        // clocks in the first of them (the C64 needs about 1 us)
 ) (
   input      clk,
@@ -26,7 +27,8 @@ reg       go;
 // the C64 and the next core). In NanoMig's reader the reset lets go of the chip's select line; nothing pulls it up for sure, and waiting longer
 // for that made it worse on the board (it hung at the first switch). In the C64 the pins stay driven (../c64/patch_flash.py): the first
 // reset ends a read, the second one the start of the next. Simulated with every case in ../c64/run_tests.sh.
-localparam END = HOLD + FREE + 3;
+localparam ONCE = HOLD + FREE, TWICE = ONCE + 4;
+localparam END = (AGAIN ? TWICE + FREE : ONCE) + 3;
 reg [6:0] count;
 wire last = count == END;
 assign reconfig_n = !last;
@@ -37,7 +39,7 @@ always @(posedge clk or posedge reset)
     flash_off <= 1'b0;
   end else if(go && !last) begin
     count <= count + 7'd1;
-    flash_off <= count < HOLD || count >= HOLD + FREE;
+    flash_off <= count < HOLD || count >= ONCE && !(AGAIN && count >= TWICE && count < TWICE + FREE);
   end
 
 always @(posedge clk or posedge reset)

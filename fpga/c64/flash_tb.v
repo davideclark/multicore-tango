@@ -22,12 +22,12 @@ module chip(input cs, input clk, inout di, inout d_o);
   end
 endmodule
 module tb;
-  parameter HOLD = 36; parameter real HALF = 7.797;    // half a clock of the reader: 64.125 MHz, or 9.259 for 54 MHz (--cta861)
+  parameter HOLD = 36; parameter FREE = 11; parameter AGAIN = 0; parameter real HALF = 7.797;    // half a clock of the reader: 64.125 MHz, or 9.259 for 54 MHz (--cta861)
   reg clk = 0, resetn = 0, cs = 0, ldr = 0, lcs = 1, lck = 0, ldi = 0; reg [23:0] addr = 0; wire ready, busy, fcs, di, d_o, h, w; wire [7:0] dout;
   // the hand-over, on its own clock (the phase varies from run to run)
   reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
   always #15.873 c28 = ~c28;
-  wire lv; handover #(.FREE(11), .HOLD(HOLD)) ho(c28, r28, hs, hb, hd, fo, rn, lv);
+  wire lv; handover #(.FREE(FREE), .HOLD(HOLD), .AGAIN(AGAIN)) ho(c28, r28, hs, hb, hd, fo, rn, lv);
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
   real rise = 0, off = 0; reg slow = 1; wire chipcs;
   integer mid = 0;
@@ -42,12 +42,18 @@ module tb;
   flash dut(clk, resetn && !(resets != 0 && fo),
 `ifdef PINS
     resetn,
+`elsif OLDPINS
+    resetn,
 `endif
     ready, addr, cs && !lv, dout, fcs, di, h, w, d_o, busy);
+  // the reader's registers don't leave the reset at the same moment: a clock edge within skew ns of it finds the select line's register still held
+  wire inner = dut.resetn;
+  real skew = 0, woke = -1000; always @(posedge inner) woke = $realtime;
+  always @(posedge clk) if($realtime - woke < skew && $realtime > woke) begin force dut.mspi_cs_i = 1'b1; #1 release dut.mspi_cs_i; end
   assign di = ldr ? ldi : 1'bz;
   chip u(ldr ? lcs : chipcs, ldr ? lck : ~clk, di, d_o);
   initial begin
-    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); if($value$plusargs("rise=%f", rise)); if($value$plusargs("off=%f", off)); if($value$plusargs("mid=%d", mid)); if($value$plusargs("fl=%d", fl)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
+    if($value$plusargs("ph=%f", ph)); if($value$plusargs("use=%d", resets)); if($value$plusargs("rise=%f", rise)); if($value$plusargs("off=%f", off)); if($value$plusargs("mid=%d", mid)); if($value$plusargs("fl=%d", fl)); if($value$plusargs("skew=%f", skew)); #(100 + ph) resetn = 1; r28 = 0; wait(ready); wait(!busy); #200;
     for(i = 0; i < 100; i = i + 1) begin
       addr = $random; @(negedge clk) cs = 1; wait(busy); @(negedge clk) cs = 0; wait(!busy); #60;
       e = u.at(addr); if(dout !== e) wrong = wrong + 1;

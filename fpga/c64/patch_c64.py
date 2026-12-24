@@ -30,6 +30,7 @@ ap.add_argument("variant", choices=("", "ezflash"))
 ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--cta861", action="store_true")
 ap.add_argument("--sdram", action="store_true")
+ap.add_argument("--again", type=int, choices=(0, 1), default=0, help="1: the hand-over ends the flash chip's fast read mode twice (more logic)")
 ap.add_argument("--hold", type=int, default=40, choices=range(32, 100))   # handover.v; another value is another layout, if a build misses its timing
 ap.add_argument("--probe", action="store_true")
 ap.add_argument("--dolphin6000", action="store_true")
@@ -68,7 +69,7 @@ patch(f"tang/tn20k/c64nano{ez}.vhd",
       ("    cs        => c1541rom_cs,\n", "    cs        => c1541rom_cs and not leaving,\n"),
       ('(X"2" & "000" & dos_sel & c1541rom_addr)', f'("{a.roms >> 17:07b}" & dos_sel & c1541rom_addr)'),
       ("-- decode SPI/MCU data received for human input devices (HID) \n",
-       f"-- multicore-tango: lets the Pico load the next core\nhandover_inst: entity work.handover\ngeneric map (FREE => 11, HOLD => {a.hold})\nport map (\n"
+       f"-- multicore-tango: lets the Pico load the next core\nhandover_inst: entity work.handover\ngeneric map (FREE => 11, AGAIN => {a.again}, HOLD => {a.hold})\nport map (\n"
        "  clk        => clk_sys,\n  reset      => not pll_locked_hid,\n  strobe     => mcu_sys_strobe,\n  start      => mcu_start,\n"
        "  data       => mcu_data_out,\n  flash_off  => flash_off,\n  leaving    => leaving,\n  reconfig_n => reconfig_n\n);\n\n"
        "-- decode SPI/MCU data received for human input devices (HID) \n"))
