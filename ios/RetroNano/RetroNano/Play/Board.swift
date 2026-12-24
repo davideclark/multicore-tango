@@ -98,6 +98,7 @@ final class Board {
     @ObservationIgnored var switchTime: TimeInterval = 75
     @ObservationIgnored var firstWait: Duration = .seconds(3)
     @ObservationIgnored var pollEvery: Duration = .seconds(1)
+    @ObservationIgnored var settle: Duration = .seconds(3)
 
     init(send: @escaping Send, tryBluetoothAgain: @escaping () -> Void = {}) {
         self.send = send
@@ -149,8 +150,17 @@ final class Board {
             tryBluetoothAgain()
             let n = await refresh()
             if n.running == machine {
+                // The Pico may restart once more when it notices the new core's cold start, and cut off what comes next
+                // (Nigel-1, 2026-12-24: the link dropped at the first question after a change). So it has to say it twice.
+                try? await Task.sleep(for: settle)
                 tryBluetoothAgain()
-                return true
+                let again = await refresh()
+                if again.running == machine {
+                    tryBluetoothAgain()
+                    return true
+                }
+                last = again.error ?? last
+                continue
             }
             last = n.running.map { "the \(Cores.name($0)) is running" } ?? n.error ?? last
             try? await Task.sleep(for: pollEvery)

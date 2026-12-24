@@ -122,6 +122,7 @@ final class AcornTests: XCTestCase {
         let b = Board(send: { c, stop in p.run(c, stop) })
         b.firstWait = .milliseconds(1)
         b.pollEvery = .milliseconds(1)
+        b.settle = .milliseconds(1)
         return b
     }
 

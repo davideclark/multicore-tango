@@ -74,6 +74,9 @@ final class BoardTests: XCTestCase {
         var running: String
         var answer: String? = "OK: switching to"
         var restartPolls = 2
+        /// After its first answer on the new machine the Pico restarts again: so many questions go unanswered.
+        var secondRestart = 0
+        private var switched = false
         var sent: [String] = []
         private var pending: String?
         init(_ running: String) { self.running = running }
@@ -84,7 +87,9 @@ final class BoardTests: XCTestCase {
                 sent.append(c)
                 if let p = pending {
                     if restartPolls > 0 { restartPolls -= 1; r.failure = .connectFailed("restarting"); return r }
-                    running = p; pending = nil
+                    running = p; pending = nil; switched = true
+                } else if switched, secondRestart > 0 {
+                    secondRestart -= 1; r.failure = .disconnected("the connection has timed out"); return r
                 }
                 r.sentAny = true
                 if c == "machine" {
@@ -103,6 +108,7 @@ final class BoardTests: XCTestCase {
         let b = Board(send: { commands, _ in fake.send(commands) })
         b.firstWait = .milliseconds(1)
         b.pollEvery = .milliseconds(1)
+        b.settle = .milliseconds(1)
         b.switchTime = 2
         return b
     }
@@ -116,6 +122,17 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(b.running, "amiga")
         XCTAssertEqual(said, ["Changing to the Amiga: about 15 seconds"])
         XCTAssertEqual(fake.sent.prefix(2), ["machine", "machine amiga"])
+    }
+
+    /// Nigel-1, 2026-12-24: the Pico answered, restarted once more, and Play's next question was cut off.
+    func testSwitchOutlastsASecondRestart() async throws {
+        let fake = FakeBoard("amiga")
+        fake.secondRestart = 2
+        let b = board(fake)
+        let changed = try await b.switchTo("beeb") { _ in }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(fake.secondRestart, 0)
+        XCTAssertEqual(b.running, "beeb")
     }
 
     func testNoSwitchWhenItRunsAlready() async throws {

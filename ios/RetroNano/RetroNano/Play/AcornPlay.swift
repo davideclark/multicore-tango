@@ -236,7 +236,11 @@ enum AcornPlay {
             log.lines += said
             var copro = false
             if m.coproOff {
-                let r = await board.run(["set"])
+                var r = await board.run(["set"])
+                if r.replies.isEmpty {              // only a question: safe to ask again
+                    try? await Task.sleep(for: board.settle)
+                    r = await board.run(["set"])
+                }
                 guard let reply = r.replies.first else {
                     throw StepsError.refused(r.failure?.description ?? "No answer from the board.")
                 }

@@ -690,6 +690,9 @@ struct ResultView: View {
                 .foregroundStyle(log.ok ? Theme.text : Theme.warn)
         }
         .tint(Theme.text)
+        if !log.ok, let why = log.lines.last {          // the reason, without having to open the lines
+            Text(why).font(.callout).foregroundStyle(Theme.warn).textSelection(.enabled)
+        }
         if log.releaseUncertain {
             Text("The Amiga may still be held in reset. Try Reset.").foregroundStyle(Theme.warn)
         }
