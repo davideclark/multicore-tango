@@ -138,6 +138,8 @@ all of them. With the key tables it is about 3.5 KB (limit 8 KB).
 
 ## Pico commands
 
+Built 2026-12-24 (`lib.c`, `favs.c`; `pico/tests/lib_test/run_tests.py` runs them on the PC, with the Amiga's old tests), in firmware `multi24`; not on a board yet.
+
 The commands of the Amiga list with the list's name in front; replies unchanged. Without the name they mean the Amiga list, as now.
 
 ```

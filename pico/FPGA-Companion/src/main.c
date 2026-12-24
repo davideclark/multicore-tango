@@ -140,6 +140,7 @@ static void com_task(__attribute__((unused)) void *p ) {
 #endif
 
 #ifdef ACORN_TANGO
+    lib_boot_acorn();                 // the Acorns' title list; changed from the launchers whatever machine runs
     acorn_boot();                     // which machine is wanted, before the core leaves its reset
 #endif
 

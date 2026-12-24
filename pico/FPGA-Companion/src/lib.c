@@ -26,6 +26,8 @@
  *                                            FTP over Bluetooth): "DATA <offset> <n> <crc32 hex> <base64>", "OK <size>"
  *   lib write <file> <offset> <base64>       at most 200 bytes into incoming/<file> (offset 0 starts it, else it must
  *                                            be the size so far), for a screen's "lib put": "OK <size>"
+ * "lib acorn <the same>": the Acorn machines' list, Launcher/acorn, sections beeb, electron, atom, disks (multicore-tango,
+ * docs/card-format-acorn.md). Without "acorn" everything is the Amiga's, as before.
  * put and remove answer "OK <version>", or "ERROR: CHANGED <rev>" when the title is not at the rev the client started
  * from (changed or removed on another device: the client reloads it), "ERROR: EXISTS <rev>" for a new title whose
  * number is taken.
@@ -51,10 +53,7 @@
 #include "sdc.h"
 
 #define LIB_DIR       CARD_MOUNTPOINT "/Launcher/library"
-#define VERSION_FILE  LIB_DIR "/version.txt"
-#define LOG_FILE      LIB_DIR "/changes.log"
-#define NEXT_FILE     LIB_DIR "/next.txt"
-#define SYSTEM_FILE   LIB_DIR "/system.json"
+#define ACORN_DIR     CARD_MOUNTPOINT "/Launcher/acorn"
 #define PADMAP_DIR    CARD_MOUNTPOINT "/Launcher/padmaps"
 #define PIECE         4096
 #define LINE_MAX_     32768         /* one title's line; descriptions make some a few KB */
@@ -63,8 +62,20 @@
 #define PATH_MAX_     192
 
 static const char *const sections[] = { "games", "demos", "utils", "workbench" };
+static const char *const acorn_sections[] = { "beeb", "electron", "atom", "disks" };
 static const char *const section_dirs[] = { "Games", "Demos", "Utils", "Workbench" };   /* where their disks are */
-#define NSECTIONS ((int)(sizeof(sections) / sizeof(sections[0])))
+#define NSECTIONS 4                 /* in each list */
+
+/* the lists: the Amiga's (plain "lib ..."), and the Acorns' ("lib acorn ...", multicore-tango docs/card-format-acorn.md) */
+typedef struct {
+  const char *dir, *version, *log, *next, *system;
+  const char *const *sections;
+  const char *names;                /* for "usage:" */
+  const char *cmd;                  /* what follows "lib" */
+} list_t;
+#define LIST_FILES(d) d, d "/version.txt", d "/changes.log", d "/next.txt", d "/system.json"
+static const list_t amiga_list = { LIST_FILES(LIB_DIR), sections, "games|demos|utils|workbench", "" };
+static const list_t acorn_list = { LIST_FILES(ACORN_DIR), acorn_sections, "beeb|electron|atom|disks", "acorn " };
 
 static SemaphoreHandle_t lock;      /* one change at a time (telnet and Bluetooth at once) */
 
@@ -92,18 +103,18 @@ static void lib_lock(void) {
 }
 static void lib_unlock(void) { xSemaphoreGive(lock); }
 
-static int section_index(const char *s, size_t len) {
+static int section_index(const list_t *t, const char *s, size_t len) {
   for(int i = 0; i < NSECTIONS; i++)
-    if(strlen(sections[i]) == len && !strncmp(s, sections[i], len)) return i;
+    if(strlen(t->sections[i]) == len && !strncmp(s, t->sections[i], len)) return i;
   return -1;
 }
 
 static bool good_letter(char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '_'; }
 
 /* "<section>/<entry>" -> section index and entry; false if malformed */
-static bool parse_title(const char *t, int *sec, unsigned long *entry) {
-  const char *slash = strchr(t, '/');
-  if(!slash || (*sec = section_index(t, (size_t)(slash - t))) < 0) return false;
+static bool parse_title(const list_t *t, const char *s, int *sec, unsigned long *entry) {
+  const char *slash = strchr(s, '/');
+  if(!slash || (*sec = section_index(t, s, (size_t)(slash - s))) < 0) return false;
   const char *d = slash + 1;
   if(!*d || strlen(d) > 6) return false;
   for(const char *c = d; *c; c++)
@@ -118,7 +129,7 @@ static bool parse_letter(const char *s, char *l) {
   return true;
 }
 
-static void letter_path(char *p, size_t n, int sec, char l) { snprintf(p, n, LIB_DIR "/%s/%c.txt", sections[sec], l); }
+static void letter_path(const list_t *t, char *p, size_t n, int sec, char l) { snprintf(p, n, "%s/%s/%c.txt", t->dir, t->sections[sec], l); }
 
 /* ---- small whole files ---- */
 
@@ -179,9 +190,9 @@ static void keys_set(versions_t *vs, const char *key, unsigned long v) {
   }
 }
 
-static FRESULT versions_read(versions_t *vs) {
+static FRESULT versions_read(const list_t *list, versions_t *vs) {
   FRESULT r;
-  char *t = read_small(VERSION_FILE, &r);
+  char *t = read_small(list->version, &r);
   vs->version = 0;
   vs->n = 0;
   if(!t) return r;
@@ -196,13 +207,13 @@ static FRESULT versions_read(versions_t *vs) {
   return FR_OK;
 }
 
-static FRESULT versions_write(const versions_t *vs) {
+static FRESULT versions_write(const list_t *list, const versions_t *vs) {
   char *t = pvPortMalloc(SMALL_MAX);
   if(!t) return FR_NOT_ENOUGH_CORE;
   size_t len = (size_t)snprintf(t, SMALL_MAX, "%lu\n", vs->version);
   for(int i = 0; i < vs->n && len < SMALL_MAX - 32; i++)
     len += (size_t)snprintf(t + len, SMALL_MAX - len, "%s %lu\n", vs->k[i].key, vs->k[i].v);
-  FRESULT r = replace_small(VERSION_FILE, t, len);
+  FRESULT r = replace_small(list->version, t, len);
   vPortFree(t);
   return r;
 }
@@ -380,11 +391,11 @@ static void drop_new(const char *path) {
   sdc_unlock();
 }
 
-static FRESULT log_append(const char *text) {
+static FRESULT log_append(const list_t *t, const char *text) {
   FIL f;
   UINT done = 0;
   sdc_lock();
-  FRESULT r = f_open(&f, LOG_FILE, FA_OPEN_APPEND | FA_WRITE);
+  FRESULT r = f_open(&f, t->log, FA_OPEN_APPEND | FA_WRITE);
   if(r == FR_OK) {
     r = f_write(&f, text, (UINT)strlen(text), &done);
     FRESULT c = f_close(&f);
@@ -441,12 +452,12 @@ static void say(lib_out_fn out, void *ctx, const char *fmt, ...) {
   out(ctx, line);
 }
 
-static void cmd_version(lib_out_fn out, void *ctx) {
+static void cmd_version(const list_t *t, lib_out_fn out, void *ctx) {
   versions_t *vs = pvPortMalloc(sizeof(versions_t));
   if(!vs) { out(ctx, "ERROR: out of memory\r\n"); return; }
-  FRESULT r = versions_read(vs);
-  if(r == FR_NO_FILE) out(ctx, "ERROR: no title list on the card (" LIB_DIR ")\r\n");
-  else if(r != FR_OK) say(out, ctx, "ERROR: cannot read " VERSION_FILE " (%d)\r\n", (int)r);
+  FRESULT r = versions_read(t, vs);
+  if(r == FR_NO_FILE) say(out, ctx, "ERROR: no title list on the card (%s)\r\n", t->dir);
+  else if(r != FR_OK) say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->version, (int)r);
   else {
     for(int i = 0; i < vs->n; i++) say(out, ctx, "%s %lu\r\n", vs->k[i].key, vs->k[i].v);
     say(out, ctx, "OK %lu\r\n", vs->version);
@@ -464,19 +475,19 @@ static int changes_line(void *ctx, char *line, size_t len) {
   return 0;
 }
 
-static void cmd_changes(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_changes(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char *end;
   unsigned long since = strtoul(arg, &end, 10);
   if(end == arg) { out(ctx, "usage: lib changes <version>\r\n"); return; }
   versions_t *vs = pvPortMalloc(sizeof(versions_t)), *seen = pvPortMalloc(sizeof(versions_t));
   char *buf = pvPortMalloc(LINE_MAX_ + 1);
   if(!vs || !seen || !buf) { out(ctx, "ERROR: out of memory\r\n"); goto done; }
-  FRESULT r = versions_read(vs);
-  if(r != FR_OK) { say(out, ctx, "ERROR: cannot read " VERSION_FILE " (%d)\r\n", (int)r); goto done; }
+  FRESULT r = versions_read(t, vs);
+  if(r != FR_OK) { say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->version, (int)r); goto done; }
   seen->n = 0;
   changes_t c = { since, seen };
-  r = each_line(LOG_FILE, buf, changes_line, &c);
-  if(r != FR_OK && r != FR_NO_FILE) { say(out, ctx, "ERROR: cannot read " LOG_FILE " (%d)\r\n", (int)r); goto done; }
+  r = each_line(t->log, buf, changes_line, &c);
+  if(r != FR_OK && r != FR_NO_FILE) { say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->log, (int)r); goto done; }
   for(int i = 0; i < seen->n; i++) say(out, ctx, "%s\r\n", seen->k[i].key);
   say(out, ctx, "OK %lu\r\n", vs->version);
 done:
@@ -485,15 +496,15 @@ done:
   if(buf) vPortFree(buf);
 }
 
-static void cmd_newentry(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_newentry(const list_t *list, const char *arg, lib_out_fn out, void *ctx) {
   char name[16];
-  if(sscanf(arg, "%15s", name) != 1 || section_index(name, strlen(name)) < 0) {
-    out(ctx, "usage: lib newentry games|demos|utils|workbench\r\n");
+  if(sscanf(arg, "%15s", name) != 1 || section_index(list, name, strlen(name)) < 0) {
+    say(out, ctx, "usage: lib %snewentry %s\r\n", list->cmd, list->names);
     return;
   }
   FRESULT r;
-  char *t = read_small(NEXT_FILE, &r);
-  if(!t) { say(out, ctx, "ERROR: cannot read " NEXT_FILE " (%d)\r\n", (int)r); return; }
+  char *t = read_small(list->next, &r);
+  if(!t) { say(out, ctx, "ERROR: cannot read %s (%d)\r\n", list->next, (int)r); return; }
   char *nt = pvPortMalloc(SMALL_MAX);
   if(!nt) { vPortFree(t); out(ctx, "ERROR: out of memory\r\n"); return; }
   size_t len = 0;
@@ -507,29 +518,29 @@ static void cmd_newentry(const char *arg, lib_out_fn out, void *ctx) {
   }
   vPortFree(t);
   LIB_T(0);
-  r = given ? replace_small(NEXT_FILE, nt, len) : FR_OK;
+  r = given ? replace_small(list->next, nt, len) : FR_OK;
   LIB_T(1);
 #if defined(PICO_RP2040) || defined(PICO_RP2350)
   printf("lib newentry: next.txt replaced in %lu ms\r\n", (unsigned long)pdTICKS_TO_MS(lib_t[1] - lib_t[0]));
 #endif
   vPortFree(nt);
-  if(!given) say(out, ctx, "ERROR: %s is not in " NEXT_FILE "\r\n", name);
-  else if(r != FR_OK) say(out, ctx, "ERROR: cannot write " NEXT_FILE " (%d)\r\n", (int)r);
+  if(!given) say(out, ctx, "ERROR: %s is not in %s\r\n", name, list->next);
+  else if(r != FR_OK) say(out, ctx, "ERROR: cannot write %s (%d)\r\n", list->next, (int)r);
   else say(out, ctx, "OK %lu\r\n", given);
 }
 
-static void cmd_get(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_get(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char title[24], ls[4], l;
   int sec;
   unsigned long entry;
-  if(sscanf(arg, "%23s %3s", title, ls) != 2 || !parse_title(title, &sec, &entry) || !parse_letter(ls, &l)) {
+  if(sscanf(arg, "%23s %3s", title, ls) != 2 || !parse_title(t, title, &sec, &entry) || !parse_letter(ls, &l)) {
     out(ctx, "usage: lib get <section>/<number> <letter>\r\n");
     return;
   }
   char *buf = pvPortMalloc(LINE_MAX_ + 1);
   if(!buf) { out(ctx, "ERROR: out of memory\r\n"); return; }
   char path[PATH_MAX_];
-  letter_path(path, sizeof(path), sec, l);
+  letter_path(t, path, sizeof(path), sec, l);
   find_t c = { entry, 0, false, out, ctx };
   FRESULT r = each_line(path, buf, find_line, &c);
   vPortFree(buf);
@@ -557,17 +568,17 @@ static bool record_entry_is(const char *rec, unsigned long entry) {
 }
 
 /* "put": the record in incoming/<file>, at the rev the client started from (old letter '-': a new title) */
-static void cmd_put(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_put(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char title[24], ls[4], file[48], l_old = '-';
   unsigned long rev, entry;
   int sec;
-  if(sscanf(arg, "%23s %3s %lu %47s", title, ls, &rev, file) != 4 || !parse_title(title, &sec, &entry) ||
+  if(sscanf(arg, "%23s %3s %lu %47s", title, ls, &rev, file) != 4 || !parse_title(t, title, &sec, &entry) ||
      (strcmp(ls, "-") && !parse_letter(ls, &l_old)) || strchr(file, '/') || strchr(file, '\\') || file[0] == '.') {
     out(ctx, "usage: lib put <section>/<number> <letter>|- <rev> <file in incoming/>\r\n");
     return;
   }
   char inpath[PATH_MAX_];
-  snprintf(inpath, sizeof(inpath), LIB_DIR "/incoming/%s", file);
+  snprintf(inpath, sizeof(inpath), "%s/incoming/%s", t->dir, file);
   bool took = false;                    /* read: deleted at the end, taken or refused (a client uploads afresh) */
   char *buf = pvPortMalloc(LINE_MAX_ + 1), *line = pvPortMalloc(LINE_MAX_ + 1);
   versions_t *vs = pvPortMalloc(sizeof(versions_t));
@@ -599,16 +610,16 @@ static void cmd_put(const char *arg, lib_out_fn out, void *ctx) {
 
   LIB_T(0);
   lib_lock();
-  r = versions_read(vs);
+  r = versions_read(t, vs);
   if(r != FR_OK) {
     lib_unlock();
-    say(out, ctx, "ERROR: cannot read " VERSION_FILE " (%d)\r\n", (int)r);
+    say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->version, (int)r);
     goto free_all;
   }
   LIB_T(1);
   char p_old[PATH_MAX_], p_new[PATH_MAX_];
-  letter_path(p_new, sizeof(p_new), sec, l_new);
-  letter_path(p_old, sizeof(p_old), sec, l_old == '-' ? l_new : l_old);
+  letter_path(t, p_new, sizeof(p_new), sec, l_new);
+  letter_path(t, p_old, sizeof(p_old), sec, l_old == '-' ? l_new : l_old);
   {
     /* line: "<entry>\t<rev>\t<record>"; buf is then free for scanning the title as it is now */
     unsigned long v = vs->version + 1;
@@ -631,7 +642,7 @@ static void cmd_put(const char *arg, lib_out_fn out, void *ctx) {
     LIB_T(2);
     sdc_lock();
     char dir[PATH_MAX_];
-    snprintf(dir, sizeof(dir), LIB_DIR "/%s", sections[sec]);
+    snprintf(dir, sizeof(dir), "%s/%s", t->dir, t->sections[sec]);
     f_mkdir(dir);
     sdc_unlock();
     r = rewrite(p_new, buf, entry, line, true);
@@ -642,14 +653,14 @@ static void cmd_put(const char *arg, lib_out_fn out, void *ctx) {
     if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot write %s (%d)\r\n", p_new, (int)r); goto free_all; }
     LIB_T(3);
     char logl[96];
-    int ll = snprintf(logl, sizeof(logl), "%lu put %s/%c %lu\n", v, sections[sec], l_new, entry);
-    if(moved) snprintf(logl + ll, sizeof(logl) - (size_t)ll, "%lu put %s/%c %lu\n", v, sections[sec], l_old, entry);
-    r = log_append(logl);
+    int ll = snprintf(logl, sizeof(logl), "%lu put %s/%c %lu\n", v, t->sections[sec], l_new, entry);
+    if(moved) snprintf(logl + ll, sizeof(logl) - (size_t)ll, "%lu put %s/%c %lu\n", v, t->sections[sec], l_old, entry);
+    r = log_append(t, logl);
     if(r != FR_OK) {
       drop_new(p_new);
       if(moved) drop_new(p_old);
       lib_unlock();
-      say(out, ctx, "ERROR: cannot write " LOG_FILE " (%d)\r\n", (int)r);
+      say(out, ctx, "ERROR: cannot write %s (%d)\r\n", t->log, (int)r);
       goto free_all;
     }
     LIB_T(4);
@@ -658,10 +669,10 @@ static void cmd_put(const char *arg, lib_out_fn out, void *ctx) {
     LIB_T(5);
     char key[16];
     vs->version = v;
-    snprintf(key, sizeof(key), "%s/%c", sections[sec], l_new);
+    snprintf(key, sizeof(key), "%s/%c", t->sections[sec], l_new);
     keys_set(vs, key, v);
-    if(moved) { snprintf(key, sizeof(key), "%s/%c", sections[sec], l_old); keys_set(vs, key, v); }
-    FRESULT rv = versions_write(vs);
+    if(moved) { snprintf(key, sizeof(key), "%s/%c", t->sections[sec], l_old); keys_set(vs, key, v); }
+    FRESULT rv = versions_write(t, vs);
     lib_unlock();
     LIB_T(6);
     LIB_T_REPORT(p_new);
@@ -682,7 +693,7 @@ free_all:
 /* "system": incoming/<file> becomes system.json (the machines, Kickstarts, WHDLoad set-up; 2026-12-08), at the version
    of it the client started from: version.txt's "system" line, 0 if it was never changed through here. Logged as
    "<v> set system 0", so a client's "lib changes" lists "system" and it reads the file again. */
-static void cmd_system(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_system(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char file[48];
   unsigned long rev;
   if(sscanf(arg, "%47s %lu", file, &rev) != 2 || strchr(file, '/') || strchr(file, '\\') || file[0] == '.') {
@@ -690,7 +701,7 @@ static void cmd_system(const char *arg, lib_out_fn out, void *ctx) {
     return;
   }
   char inpath[PATH_MAX_];
-  snprintf(inpath, sizeof(inpath), LIB_DIR "/incoming/%s", file);
+  snprintf(inpath, sizeof(inpath), "%s/incoming/%s", t->dir, file);
   FRESULT r;
   char *text = read_small(inpath, &r);
   versions_t *vs = pvPortMalloc(sizeof(versions_t));
@@ -705,15 +716,15 @@ static void cmd_system(const char *arg, lib_out_fn out, void *ctx) {
   }
   text[len++] = '\n';
   lib_lock();
-  r = versions_read(vs);
-  if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot read " VERSION_FILE " (%d)\r\n", (int)r); goto free_all; }
+  r = versions_read(t, vs);
+  if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->version, (int)r); goto free_all; }
   unsigned long now = 0;
   for(int i = 0; i < vs->n; i++)
     if(!strcmp(vs->k[i].key, "system")) now = vs->k[i].v;
   if(now != rev) { lib_unlock(); say(out, ctx, "ERROR: CHANGED %lu\r\n", now); goto free_all; }
   unsigned long v = vs->version + 1;
   char tmp[PATH_MAX_];
-  snprintf(tmp, sizeof(tmp), "%s.new", SYSTEM_FILE);
+  snprintf(tmp, sizeof(tmp), "%s.new", t->system);
   FIL f;
   UINT done = 0;
   sdc_lock();
@@ -729,17 +740,17 @@ static void cmd_system(const char *arg, lib_out_fn out, void *ctx) {
   if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot write %s (%d)\r\n", tmp, (int)r); goto free_all; }
   char logl[48];
   snprintf(logl, sizeof(logl), "%lu set system 0\n", v);
-  r = log_append(logl);
+  r = log_append(t, logl);
   if(r != FR_OK) {
-    drop_new(SYSTEM_FILE);
+    drop_new(t->system);
     lib_unlock();
-    say(out, ctx, "ERROR: cannot write " LOG_FILE " (%d)\r\n", (int)r);
+    say(out, ctx, "ERROR: cannot write %s (%d)\r\n", t->log, (int)r);
     goto free_all;
   }
-  r = commit(SYSTEM_FILE);
+  r = commit(t->system);
   vs->version = v;
   keys_set(vs, "system", v);
-  FRESULT rv = versions_write(vs);
+  FRESULT rv = versions_write(t, vs);
   lib_unlock();
   if(r != FR_OK || rv != FR_OK) say(out, ctx, "ERROR: cannot replace system.json (%d, %d)\r\n", (int)r, (int)rv);
   else say(out, ctx, "OK %lu\r\n", v);
@@ -753,11 +764,11 @@ free_all:
   if(vs) vPortFree(vs);
 }
 
-static void cmd_remove(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_remove(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char title[24], ls[4], l;
   unsigned long rev, entry;
   int sec;
-  if(sscanf(arg, "%23s %3s %lu", title, ls, &rev) != 3 || !parse_title(title, &sec, &entry) || !parse_letter(ls, &l)) {
+  if(sscanf(arg, "%23s %3s %lu", title, ls, &rev) != 3 || !parse_title(t, title, &sec, &entry) || !parse_letter(ls, &l)) {
     out(ctx, "usage: lib remove <section>/<number> <letter> <rev>\r\n");
     return;
   }
@@ -765,10 +776,10 @@ static void cmd_remove(const char *arg, lib_out_fn out, void *ctx) {
   versions_t *vs = pvPortMalloc(sizeof(versions_t));
   if(!buf || !vs) { out(ctx, "ERROR: out of memory\r\n"); goto free_all; }
   char path[PATH_MAX_];
-  letter_path(path, sizeof(path), sec, l);
+  letter_path(t, path, sizeof(path), sec, l);
   lib_lock();
-  FRESULT r = versions_read(vs);
-  if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot read " VERSION_FILE " (%d)\r\n", (int)r); goto free_all; }
+  FRESULT r = versions_read(t, vs);
+  if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot read %s (%d)\r\n", t->version, (int)r); goto free_all; }
   find_t c = { entry, 0, false, NULL, NULL };
   r = each_line(path, buf, find_line, &c);
   if(r != FR_OK && r != FR_NO_FILE) {
@@ -781,32 +792,34 @@ static void cmd_remove(const char *arg, lib_out_fn out, void *ctx) {
   r = rewrite(path, buf, entry, NULL, false);
   if(r != FR_OK) { lib_unlock(); say(out, ctx, "ERROR: cannot write %s (%d)\r\n", path, (int)r); goto free_all; }
   char logl[64];
-  snprintf(logl, sizeof(logl), "%lu remove %s/%c %lu\n", v, sections[sec], l, entry);
-  r = log_append(logl);
+  snprintf(logl, sizeof(logl), "%lu remove %s/%c %lu\n", v, t->sections[sec], l, entry);
+  r = log_append(t, logl);
   if(r != FR_OK) {
     drop_new(path);
     lib_unlock();
-    say(out, ctx, "ERROR: cannot write " LOG_FILE " (%d)\r\n", (int)r);
+    say(out, ctx, "ERROR: cannot write %s (%d)\r\n", t->log, (int)r);
     goto free_all;
   }
   r = commit(path);
   char key[16];
   vs->version = v;
-  snprintf(key, sizeof(key), "%s/%c", sections[sec], l);
+  snprintf(key, sizeof(key), "%s/%c", t->sections[sec], l);
   keys_set(vs, key, v);
-  FRESULT rv = versions_write(vs);
+  FRESULT rv = versions_write(t, vs);
   lib_unlock();
   /* what belonged to it: its pictures, its pad mapping, its favourite */
   char media[PATH_MAX_];
-  snprintf(media, sizeof(media), LIB_DIR "/media/%s/%02lu/%lu", sections[sec], entry / 100, entry);
+  snprintf(media, sizeof(media), "%s/media/%s/%02lu/%lu", t->dir, t->sections[sec], entry / 100, entry);
   remove_tree(media, sizeof(media), 0);
+  if(t == &amiga_list) {             /* an Acorn title's mapping is in its record */
   char pm[PATH_MAX_];
-  snprintf(pm, sizeof(pm), PADMAP_DIR "/%s-%lu.txt", sections[sec], entry);
+  snprintf(pm, sizeof(pm), PADMAP_DIR "/%s-%lu.txt", t->sections[sec], entry);
   sdc_lock();
   f_unlink(pm);
   sdc_unlock();
+  }
   char fav[40];
-  snprintf(fav, sizeof(fav), " remove %s/%lu", sections[sec], entry);
+  snprintf(fav, sizeof(fav), " %sremove %s/%lu", t->cmd, t->sections[sec], entry);
   favs_command(fav, no_out, NULL);
   if(r != FR_OK || rv != FR_OK) say(out, ctx, "ERROR: cannot replace %s (%d, %d)\r\n", path, (int)r, (int)rv);
   else say(out, ctx, "OK %lu\r\n", v);
@@ -870,7 +883,7 @@ static bool good_rel(const char *p) {
 
 #define READ_MAX 3072
 
-static void cmd_read(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_read(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char rel[104];
   unsigned long off, count;
   if(sscanf(arg, "%103s %lu %lu", rel, &off, &count) != 3 || !good_rel(rel)) {
@@ -879,7 +892,7 @@ static void cmd_read(const char *arg, lib_out_fn out, void *ctx) {
   }
   if(count > READ_MAX) count = READ_MAX;
   char path[PATH_MAX_];
-  snprintf(path, sizeof(path), LIB_DIR "/%s", rel);
+  snprintf(path, sizeof(path), "%s/%s", t->dir, rel);
   uint8_t *data = pvPortMalloc(READ_MAX);
   char *line = pvPortMalloc(READ_MAX * 4 / 3 + 64);
   FIL f;
@@ -912,7 +925,7 @@ done:
   if(line) vPortFree(line);
 }
 
-static void cmd_write(const char *arg, lib_out_fn out, void *ctx) {
+static void cmd_write(const list_t *t, const char *arg, lib_out_fn out, void *ctx) {
   char file[48];
   unsigned long off;
   int skip = 0;
@@ -924,13 +937,15 @@ static void cmd_write(const char *arg, lib_out_fn out, void *ctx) {
   int n = skip ? b64_decode(arg + skip, data, sizeof(data)) : 0;
   if(n < 0) { out(ctx, "ERROR: not base64 (at most 200 bytes a piece)\r\n"); return; }
   char path[PATH_MAX_];
-  snprintf(path, sizeof(path), LIB_DIR "/incoming/%s", file);
+  snprintf(path, sizeof(path), "%s/incoming/%s", t->dir, file);
+  char dir[64];
   FIL f;
   UINT done = 0;
   unsigned long size = 0;
   bool wrong = false;
   sdc_lock();
-  f_mkdir(LIB_DIR "/incoming");
+  snprintf(dir, sizeof(dir), "%s/incoming", t->dir);
+  f_mkdir(dir);
   FRESULT r = f_open(&f, path, off == 0 ? (FA_CREATE_ALWAYS | FA_WRITE) : (FA_OPEN_APPEND | FA_WRITE));
   if(r == FR_OK) {
     size = (unsigned long)f_size(&f);
@@ -948,17 +963,24 @@ static void cmd_write(const char *arg, lib_out_fn out, void *ctx) {
 void lib_command(const char *args, lib_out_fn out, void *ctx) {
   char verb[12] = "";
   int skip = 0;
+  const list_t *t = &amiga_list;
   if(sscanf(args, " %11s %n", verb, &skip) < 1) verb[0] = '\0';
+  if(!strcmp(verb, "acorn")) {
+    t = &acorn_list;
+    args += skip;
+    skip = 0;
+    if(sscanf(args, " %11s %n", verb, &skip) < 1) verb[0] = '\0';
+  }
   const char *rest = args + skip;
-  if(!strcmp(verb, "version")) cmd_version(out, ctx);
-  else if(!strcmp(verb, "changes")) { lib_lock(); cmd_changes(rest, out, ctx); lib_unlock(); }
-  else if(!strcmp(verb, "newentry")) { lib_lock(); cmd_newentry(rest, out, ctx); lib_unlock(); }
-  else if(!strcmp(verb, "get")) cmd_get(rest, out, ctx);
-  else if(!strcmp(verb, "put")) cmd_put(rest, out, ctx);
-  else if(!strcmp(verb, "remove")) cmd_remove(rest, out, ctx);
-  else if(!strcmp(verb, "system")) cmd_system(rest, out, ctx);
-  else if(!strcmp(verb, "read")) cmd_read(rest, out, ctx);
-  else if(!strcmp(verb, "write")) cmd_write(rest, out, ctx);
+  if(!strcmp(verb, "version")) cmd_version(t, out, ctx);
+  else if(!strcmp(verb, "changes")) { lib_lock(); cmd_changes(t, rest, out, ctx); lib_unlock(); }
+  else if(!strcmp(verb, "newentry")) { lib_lock(); cmd_newentry(t, rest, out, ctx); lib_unlock(); }
+  else if(!strcmp(verb, "get")) cmd_get(t, rest, out, ctx);
+  else if(!strcmp(verb, "put")) cmd_put(t, rest, out, ctx);
+  else if(!strcmp(verb, "remove")) cmd_remove(t, rest, out, ctx);
+  else if(!strcmp(verb, "system")) cmd_system(t, rest, out, ctx);
+  else if(!strcmp(verb, "read")) cmd_read(t, rest, out, ctx);
+  else if(!strcmp(verb, "write")) cmd_write(t, rest, out, ctx);
   else out(ctx, "usage: lib version | changes <version> | newentry <section> | get <section>/<number> <letter> |\r\n"
                 "  put <section>/<number> <letter>|- <rev> <file> | remove <section>/<number> <letter> <rev> |\r\n"
                 "  system <file> <rev> | read <file> <offset> <count> | write <file> <offset> <base64>\r\n");
@@ -994,19 +1016,19 @@ static int replay_line(void *ctx, char *line, size_t len) {
   return 0;
 }
 
-void lib_boot(void) {
+static void list_boot(const list_t *t) {
   FILINFO fi;
   sdc_lock();
-  FRESULT r = f_stat(LIB_DIR, &fi);
+  FRESULT r = f_stat(t->dir, &fi);
   sdc_unlock();
   if(r != FR_OK) return;                         /* no list on this card */
-  recover(VERSION_FILE);
-  recover(NEXT_FILE);
-  recover(SYSTEM_FILE);
+  recover(t->version);
+  recover(t->next);
+  recover(t->system);
   char path[PATH_MAX_];
   for(int s = 0; s < NSECTIONS; s++) {
     char dir[64];
-    snprintf(dir, sizeof(dir), LIB_DIR "/%s", sections[s]);
+    snprintf(dir, sizeof(dir), "%s/%s", t->dir, t->sections[s]);
     DIR d;
     sdc_lock();
     r = f_opendir(&d, dir);
@@ -1033,18 +1055,21 @@ void lib_boot(void) {
   /* version.txt behind the log (a power cut after a commit): bring it up */
   versions_t *vs = pvPortMalloc(sizeof(versions_t));
   char *buf = pvPortMalloc(LINE_MAX_ + 1);
-  if(vs && buf && versions_read(vs) == FR_OK) {
+  if(vs && buf && versions_read(t, vs) == FR_OK) {
     replay_t c = { vs, vs->version };
-    each_line(LOG_FILE, buf, replay_line, &c);
+    each_line(t->log, buf, replay_line, &c);
     if(c.top > vs->version) {
       printf("lib: version %lu -> %lu from the log\r\n", vs->version, c.top);
       vs->version = c.top;
-      versions_write(vs);
+      versions_write(t, vs);
     }
   }
   if(vs) vPortFree(vs);
   if(buf) vPortFree(buf);
 }
+
+void lib_boot(void) { list_boot(&amiga_list); }
+void lib_boot_acorn(void) { list_boot(&acorn_list); }
 
 /* ---- pad mapping: which title a floppy belongs to ---- */
 
@@ -1079,7 +1104,7 @@ static int disk_line(void *ctx, char *line, size_t len) {
 int lib_disk_title(const char *path, char *title, size_t n) {
   FILINFO fi;
   sdc_lock();
-  FRESULT r = f_stat(VERSION_FILE, &fi);
+  FRESULT r = f_stat(amiga_list.version, &fi);
   sdc_unlock();
   if(r != FR_OK) return -1;
   /* "/sd/Games/P/Pinball Dreams_Disk1.adf" -> section games, letter P, "Games/P/Pinball Dreams_Disk1.adf" */
@@ -1088,7 +1113,7 @@ int lib_disk_title(const char *path, char *title, size_t n) {
   while(*rel == '/') rel++;
   const char *slash = strchr(rel, '/');
   int sec = -1;
-  if(!slash) sec = section_index("workbench", 9);   /* a disk at the top of the card: a Workbench set-up's */
+  if(!slash) sec = section_index(&amiga_list, "workbench", 9);   /* a disk at the top of the card: a Workbench set-up's */
   else
     for(int i = 0; i < NSECTIONS; i++)
       if(strlen(section_dirs[i]) == (size_t)(slash - rel) && !strncasecmp(rel, section_dirs[i], (size_t)(slash - rel)))
@@ -1104,7 +1129,7 @@ int lib_disk_title(const char *path, char *title, size_t n) {
   char *buf = pvPortMalloc(LINE_MAX_ + 1);
   if(!buf) return 0;
   char lp[PATH_MAX_];
-  letter_path(lp, sizeof(lp), sec, l);
+  letter_path(&amiga_list, lp, sizeof(lp), sec, l);
   disk_t c = { rel, strlen(rel), 0, false };
   each_line(lp, buf, disk_line, &c);
   vPortFree(buf);

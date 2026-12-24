@@ -21,6 +21,7 @@
 #include "sdc.h"
 
 #define FAVS_FILE  CARD_MOUNTPOINT "/Launcher/favorites.txt"
+#define ACORN_FAVS CARD_MOUNTPOINT "/Launcher/acorn/favorites.txt"    /* "fav acorn ..." (multicore-tango) */
 #define FAVS_MAX   16384                 /* about 1300 titles of "games/1234" */
 
 static bool good_title(const char *t) {
@@ -34,13 +35,13 @@ static bool good_title(const char *t) {
 }
 
 /* the whole file into a new buffer (NUL-terminated; empty if there is none); NULL if out of memory or unreadable */
-static char *read_all(FRESULT *res) {
+static char *read_all(const char *file, FRESULT *res) {
   char *text = pvPortMalloc(FAVS_MAX + 1);
   if(!text) { *res = FR_NOT_ENOUGH_CORE; return NULL; }
   FIL f;
   UINT got = 0;
   sdc_lock_read();
-  FRESULT r = f_open(&f, FAVS_FILE, FA_READ);
+  FRESULT r = f_open(&f, file, FA_READ);
   if(r == FR_OK) {
     r = f_read(&f, text, FAVS_MAX, &got);
     f_close(&f);
@@ -53,12 +54,14 @@ static char *read_all(FRESULT *res) {
   return text;
 }
 
-static FRESULT write_all(const char *text, size_t len) {
+static FRESULT write_all(const char *file, const char *text, size_t len) {
+  char tmp[64];
+  snprintf(tmp, sizeof(tmp), "%s.new", file);
   FIL f;
   UINT done = 0;
   sdc_lock();
   FRESULT r = f_mkdir(CARD_MOUNTPOINT "/Launcher");
-  if(r == FR_OK || r == FR_EXIST) r = f_open(&f, FAVS_FILE ".new", FA_CREATE_ALWAYS | FA_WRITE);
+  if(r == FR_OK || r == FR_EXIST) r = f_open(&f, tmp, FA_CREATE_ALWAYS | FA_WRITE);
   if(r == FR_OK) {
     r = f_write(&f, text, (UINT)len, &done);
     FRESULT c = f_close(&f);
@@ -66,18 +69,25 @@ static FRESULT write_all(const char *text, size_t len) {
     if(r == FR_OK) r = c;
   }
   if(r == FR_OK) {
-    FRESULT u = f_unlink(FAVS_FILE);
-    r = (u == FR_OK || u == FR_NO_FILE) ? f_rename(FAVS_FILE ".new", FAVS_FILE) : u;
+    FRESULT u = f_unlink(file);
+    r = (u == FR_OK || u == FR_NO_FILE) ? f_rename(tmp, file) : u;
   }
-  if(r != FR_OK) f_unlink(FAVS_FILE ".new");
+  if(r != FR_OK) f_unlink(tmp);
   sdc_unlock();
   return r;
 }
 
 void favs_command(const char *args, favs_out_fn out, void *ctx) {
   static SemaphoreHandle_t lock;        /* one change at a time (telnet and Bluetooth at once) */
-  char verb[8] = "", title[24] = "", line[64];
-  int n = sscanf(args, "%7s %23s", verb, title);
+  char verb[8] = "", title[24] = "", line[96];
+  const char *file = FAVS_FILE;
+  int skip = 0;
+  int n = sscanf(args, "%7s %n%23s", verb, &skip, title);
+  if(n >= 1 && !strcmp(verb, "acorn")) {
+    file = ACORN_FAVS;
+    verb[0] = title[0] = '\0';
+    n = sscanf(args + skip, "%7s %23s", verb, title);
+  }
   bool add = n >= 1 && !strcmp(verb, "add"), del = n >= 1 && !strcmp(verb, "remove");
   if(n >= 1 && !add && !del) { out(ctx, "usage: fav [add|remove <section>/<number>]\r\n"); return; }
   if((add || del) && (n != 2 || !good_title(title))) {
@@ -91,10 +101,10 @@ void favs_command(const char *args, favs_out_fn out, void *ctx) {
   }
   xSemaphoreTake(lock, portMAX_DELAY);
   FRESULT r;
-  char *text = read_all(&r);
+  char *text = read_all(file, &r);
   if(!text) {
     xSemaphoreGive(lock);
-    snprintf(line, sizeof(line), "ERROR: cannot read " FAVS_FILE " (%d)\r\n", (int)r);
+    snprintf(line, sizeof(line), "ERROR: cannot read %s (%d)\r\n", file, (int)r);
     out(ctx, line);
     return;
   }
@@ -138,11 +148,11 @@ void favs_command(const char *args, favs_out_fn out, void *ctx) {
     }
     len += (size_t)snprintf(outbuf + len, FAVS_MAX + 32 - len, "%s\n", title);
   }
-  r = (add != had || (del && had)) ? write_all(outbuf, len) : FR_OK;   /* no change: no write */
+  r = (add != had || (del && had)) ? write_all(file, outbuf, len) : FR_OK;   /* no change: no write */
   vPortFree(outbuf);
   xSemaphoreGive(lock);
   if(r != FR_OK) {
-    snprintf(line, sizeof(line), "ERROR: cannot write " FAVS_FILE " (%d)\r\n", (int)r);
+    snprintf(line, sizeof(line), "ERROR: cannot write %s (%d)\r\n", file, (int)r);
     out(ctx, line);
   } else
     out(ctx, "OK\r\n");
