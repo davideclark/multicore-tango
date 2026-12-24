@@ -31,6 +31,7 @@ ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--cta861", action="store_true")
 ap.add_argument("--sdram", action="store_true")
 ap.add_argument("--probe", action="store_true")
+ap.add_argument("--dolphin6000", action="store_true")
 ap.add_argument("--roms", type=lambda v: int(v, 0), required=True)
 a = ap.parse_args()
 if a.roms & 0x1FFFF or not 0 <= a.roms < 0x800000:
@@ -178,6 +179,16 @@ for name, count in (("t65/T65.vhd", 6), ("c1541/c1541_sd.vhd", 3), ("fpga64_sid_
     open(path, "w", encoding="utf-8", newline="").write(text)
 patch("cpu_6510.vhd", ("\t\tMode    => \"00\",\n", "\t\tMode    => \"00\",\n\t\tBCD_en  => '1',\n"))
 patch("c1541/c1541_logic.vhd", ("      Mode        => \"00\",\n", "      Mode        => \"00\",\n      BCD_en      => '1',\n"))
+# DolphinDOS exists with its extra 8 KB of drive memory at 0x8000 (the core's) and at 0x6000 (our ROM file): the same memory answers at both,
+# instead of the mirrors of the drive's own memory and ports at 0x6000-0x7FFF. Without it: "29 DISK ID MISMATCH 94 94" on every load.
+if a.dolphin6000:
+    patch("c1541/c1541_logic.vhd",
+          ("    case std_logic_vector'(cpu_a(15)&cpu_a(12)&cpu_a(11)&cpu_a(10)) is\n",
+           "    if ext_en = '0' or cpu_a(14 downto 13) /= \"11\" then\n    case std_logic_vector'(cpu_a(15)&cpu_a(12)&cpu_a(11)&cpu_a(10)) is\n"),
+          ("      when \"0111\" => uc3_cs2_n <= '0';  -- UC3 (VIA6522) $1C00-$1C0F + mirrors\n      when others => null;\n    end case;\n",
+           "      when \"0111\" => uc3_cs2_n <= '0';  -- UC3 (VIA6522) $1C00-$1C0F + mirrors\n      when others => null;\n    end case;\n    end if;\n"),
+          ("      when \"100\" => extram_cs <= '1'; -- 8k extra ram \n",
+           "      when \"100\" => extram_cs <= '1'; -- 8k extra ram \n      when \"011\" => extram_cs <= ext_en; -- the same at $6000\n"))
 if a.probe:
     shutil.copyfile(os.path.join(HERE, "probe.v"), os.path.join(SRC, "misc", "probe.v"))
     patch("fpga64_sid_iec.vhd",
