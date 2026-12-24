@@ -24,3 +24,4 @@ The job: the iPhone version of `android/` (0.5), a new app beside the old RetroN
 ## Working beside the PC
 - **One board:** ask the user before using Multicore-1; the PC may be testing on it. (The hang when changing away from the C64 is fixed: update 28.)
 - The Mac changes only `ios/` (and its own notes); the PC changes the rest. Pull before starting, commit often, push. Pico firmware and FPGA cores are made on the PC only.
+- **What the iPhone app does differently on purpose, for Android to pick up: `ios/for-android.md`.** The Mac adds an entry with each such change; the PC marks it done.
