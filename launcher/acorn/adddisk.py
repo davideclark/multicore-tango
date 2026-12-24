@@ -1,17 +1,19 @@
-"""Add a disk image (.ssd, or .dsd: two sides) to the collection: into free slots of BEEB.MMB on the board's card, over
-WiFi (the Pico's FTP server writes in place after REST), and into this launcher's copy, so the two stay the same.
-acorn-tango's web/adddisk.py (at d537568) without its command line. Nothing moves and BEEB.MMB keeps its size: MMFS needs it in one piece.
+"""Add a disk image (.ssd, or .dsd: two sides) to the collection on the board's card, over WiFi (the Pico's FTP server writes in place
+after REST), and its records to the card's title list. The card alone counts. Nothing moves and BEEB.MMB keeps its size: MMFS needs
+it in one piece.
 
-A slot is free when its catalogue state is F0 (not formatted) or FF, on the card and in the copy. Beeb and Master disks go
+A slot is free when its catalogue state is F0 (not formatted) or FF and the list has no such disk. Beeb and Master disks go
 below 511, Electron disks from 511 on. The two sides of a .dsd go into two free slots next to each other, named ...0 and
-...1, between 20 and 766 and not 299-352 (the rule by which the second side is put in drive 2). The disk is written first,
-read back and compared, then its catalogue entry; the card before the copy. A running Acorn is held in reset meanwhile."""
+...1, between 20 and 766 and not 299-352 (the rule by which the second side is put in drive 2).
+Order: a record marked "adding" takes the slot (another launcher then gets the next one), the disk is written, read back and compared,
+then its catalogue entry, then the finished records. If that is cut off, finish() goes on from what is there."""
 import ftplib
 import io
 import os
 import re
+import time
 
-from . import mmb
+from . import cardlist, instructions, mmb, records
 
 TRACK = 2560
 FREE = (0xF0, 0xFF)
@@ -149,12 +151,12 @@ def disk_at(n):
 
 
 # ---------------------------------------------------------------- the plan
-def choose(tabs, count, electron):
+def choose(tabs, count, electron, taken=()):
     """The first free slot (or pair of slots) for the machine."""
     total = len(tabs) * 511
     lo, hi = (511, total) if electron else (1, min(511, total))
     for n in range(lo, hi - count + 1):
-        if all(state(tabs, n + k) in FREE for k in range(count)):
+        if all(state(tabs, n + k) in FREE and n + k not in taken for k in range(count)):
             if count == 2 and not (20 <= n <= 766 and not 299 <= n <= 352):
                 continue
             return n
@@ -169,15 +171,12 @@ def names_for(name, count):
     return [base + "0", base + "1"]
 
 
-def plan(filename, data, electron, name, card_tabs, pc_tabs):
+def plan(filename, data, electron, name, tabs, taken=()):
     ss = sides(filename, data)
     name = clean(name) if name else default_name(filename, ss[0])
     if not name:
         raise Problem("the disk needs a name")
-    if card_tabs is not None and [t[16:] for t in card_tabs] != [t[16:] for t in pc_tabs]:     # not the headers: MMFS keeps defaults there
-        # only the slots matter, but a difference means the two copies have gone apart: look first
-        raise Problem("the card's catalogue and the PC's copy differ: not adding anything until they are the same")
-    first = choose(pc_tabs, len(ss), electron)
+    first = choose(tabs, len(ss), electron, taken)
     return [(first + k, nm, s) for k, (nm, s) in enumerate(zip(names_for(name, len(ss)), ss))]
 
 
@@ -196,19 +195,90 @@ def put(c, slots, log):
         log(f"{c.where}: disk {n} = {name}")
 
 
-def add(filename, data, electron=False, name=None, pico=None, disks=None, write=False, log=print):
-    """Returns [(number, name)]."""
-    pc = Local(disks)
-    card = Card(pico) if pico else None
+def taken(lib):
+    return {t["rec"]["entry"] for t in lib.titles.values() if t["rec"]["section"] == "disks"}
+
+
+def _disks(slots):
+    """The sides as the collection's code knows disks."""
+    out = [mmb.contents(n, nm, side) for n, nm, side in slots]
+    if len(out) == 2:
+        out[0]["second"], out[1]["first"] = out[1]["n"], out[0]["n"]
+    return out
+
+
+def add(lib, card, filename, data, electron=False, name=None, log=print):
+    """lib: the title list (cardlist.AcornCard), in writing(). Returns the new title's id."""
+    machine = "electron" if electron else "beeb"
+    mark = {"file": filename, "day": time.strftime("%Y-%m-%d")}
+    lib.sync()
+    for attempt in range(4):
+        slots, given = plan(filename, data, electron, name, tables(card), taken(lib)), []
+        try:
+            for n, nm, _ in slots:
+                rec = {"title": nm, "entry": n, "section": "disks", "folder": records.letter("disks", nm, n), "profile": machine,
+                       "name": nm, "added": mark, "adding": True}
+                if len(slots) == 2:
+                    rec.update({"second": n + 1} if n == slots[0][0] else {"first": n - 1})
+                lib.put(rec, None, 0, say=lambda line: None)
+                given.append(n)
+            break
+        except cardlist.Changed:                            # another launcher has just taken it
+            lib.sync()
+            for n in given:
+                _drop(lib, n)
+            if attempt == 3:
+                raise Problem("another device keeps taking the free slots")
+    for n, nm, _ in slots:
+        log(f"adding {nm} as disk {n}")
+    put(card, slots, log)
+    return _records(lib, slots, machine, mark, log)
+
+
+def _drop(lib, n):
+    letter, rev, _ = lib.record_for({"section": "disks", "entry": n})
+    lib.remove({"section": "disks", "entry": n, "lib_letter": letter, "lib_rev": rev})
+
+
+def _records(lib, slots, machine, mark, log):
+    disks, bytes_ = _disks(slots), {n: side for n, _, side in slots}
+
+    def read(n, name):
+        f = next(f for d in disks if d["n"] == n for f in d["files"] if f["name"] == name)
+        return bytes_[n][f["at"]:f["at"] + f["size"]]
+    d = disks[0]
+    title = d["name"][:-1] if len(disks) == 2 else d["name"]
     try:
-        slots = plan(filename, data, electron, name, tables(card) if card else None, tables(pc))
-        for n, nm, _ in slots:
-            log(f"{'adding' if write else 'would add'} {nm} as disk {n}" + (" (second side)" if n != slots[0][0] else ""))
-        if write:
-            if card:
-                put(card, slots, log)
-            put(pc, slots, log)
-        return [(n, nm) for n, nm, _ in slots]
-    finally:
-        if card:
-            card.close()
+        text = instructions.find(read, disks, {"title": title, "program": None, "disk": d["n"]}, [])
+    except Exception:                                       # an odd disk: then without
+        text = ""
+    entry = lib.newentry("electron" if machine == "electron" else "beeb")
+    rec = {"title": title, "entry": entry, "section": "electron" if machine == "electron" else "beeb", "folder": records.letter("beeb", title, None),
+           "profile": machine, "disk": d["n"], **records.starts(d), **({"instructions": text} if text else {}), "added": mark}
+    lib.put(rec, None, 0, say=lambda line: None)
+    for x in disks:
+        letter, rev, old = lib.record_for({"section": "disks", "entry": x["n"]})
+        old = {k: v for k, v in old.items() if k not in ("adding", "first", "second")}
+        lib.put({**old, **records.disk_fields(x)}, letter, rev, say=lambda line: None)
+    log(f"{title} is in the list")
+    return f"{rec['section']}/{entry}"
+
+
+def unfinished(lib):
+    """[[disk numbers]] whose adding was cut off."""
+    recs = {t["rec"]["entry"]: t["rec"] for t in lib.titles.values() if t["rec"]["section"] == "disks" and t["rec"].get("adding")}
+    return [[n] + ([r["second"]] if r.get("second") in recs else []) for n, r in sorted(recs.items()) if r.get("first") not in recs]
+
+
+def finish(lib, card, numbers, log=print):
+    """Goes on with a disk that was cut off: into the list if it is whole on the card, else its slot is given back. Its title's id, or None."""
+    lib.sync()
+    recs = [lib.record_for({"section": "disks", "entry": n})[2] for n in numbers]
+    tabs = tables(card)
+    if recs[0].get("second") in (None, *numbers) and all(state(tabs, n) in mmb.FORMATTED for n in numbers):
+        slots = [(n, r["name"], card.read(disk_at(n), mmb.DISK)) for n, r in zip(numbers, recs)]
+        return _records(lib, slots, recs[0]["profile"], recs[0]["added"], log)
+    for n in numbers:
+        _drop(lib, n)
+        log(f"slot {n} is free again")
+    return None

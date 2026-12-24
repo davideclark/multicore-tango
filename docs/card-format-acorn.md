@@ -103,12 +103,15 @@ A `disks` record also has what the title page shows, so that no launcher reads d
 
 ```json
 {"title":"...","entry":360,"section":"disks","folder":"3","more":true,"profile":"beeb","name":"...",
- "second":361,"opt":3,"files":[["$.!BOOT",25,6400,6400,0], ...], "start":{...}}
+ "second":361,"opt":3,"insert":"OS.\"DIN 0 360\":OS.\"DIN 2 361\"","drive":0,"files":[["$.!BOOT",25,6400,6400,0], ...], "start":{...}}
 ```
 
 - `name`: the disk's name in the collection. `first` or `second`: the disk's other side. `opt`: its start option.
 - `files`: name, size, load address, start address, 1 for BASIC. A sixth item is a ready line to type where the usual rule doesn't work (Airlift).
-- To start a file picked from the list, the launcher builds the line itself. That rule goes into a file of test cases which every launcher's tests use, as `search_cases.json` does for the search.
+- `insert`: what puts the disk in, ready to type, with its special cases (Cholo). `drive`: 0, or 2 for a second side.
+- To start a file picked from the list, the launcher types `insert`, a colon, and then for BASIC `PA.=&<page>:CH.":<drive>.<name>"` (page: the load address in hex if it is a multiple of 256 from E00 to 7000, else 1900), otherwise
+  `OS."RUN :<drive>.<name>"`. A sixth item is typed as it is. Only files that are BASIC or start from 100 up to below 8000 (hex) are offered. The rule is `file_line()` in `launcher/acorn/records.py`; `make_list --check` compares it for all 16,211 files. It also goes into a file of test cases for the apps.
+- `"adding":true`: being written, or cut off; not shown. Any launcher can finish it: if the disk is whole on the card its records are made, else its slot is given back.
 - Titles sharing the disk: all with the same `disk`, found in the launcher's copy of the list.
 
 ## Pictures

@@ -78,13 +78,17 @@ def collection(path):
         offset = in_image(f)[0] if path.lower().endswith(".img") else 0
         for n, name in disks(path):
             f.seek(offset + n // 511 * PART + 0x2000 + n % 511 * DISK)
-            disk = f.read(DISK)
-            c = catalogue(disk[:512])
-            for x in c["files"]:
-                start = disk[x["at"]:x["at"] + 4]
-                x["basic"] = len(start) == 4 and start[0] == 0x0D and start[1] < 0x80 and start[3] >= 4
-            out.append({"n": n, "name": name or c["title"], "opt": c["opt"], "files": c["files"]})
+            out.append(contents(n, name, f.read(DISK)))
     return out
+
+
+def contents(n, name, disk):
+    """One disk of the collection, from its bytes."""
+    c = catalogue(disk[:512])
+    for x in c["files"]:
+        start = disk[x["at"]:x["at"] + 4]
+        x["basic"] = len(start) == 4 and start[0] == 0x0D and start[1] < 0x80 and start[3] >= 4
+    return {"n": n, "name": name or c["title"], "opt": c["opt"], "files": c["files"]}
 
 
 def read_file(path, n, name):

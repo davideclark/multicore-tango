@@ -105,7 +105,9 @@ def part(text, title, others):
 
 
 def find(path, disks, title, others):
-    """The text for a title, or "". disks: its own and the other side; others: the titles that share them."""
+    """path: the collection, or a function (disk number, file name) -> bytes.
+    The text for a title, or "". disks: its own and the other side; others: the titles that share them."""
+    read = path if callable(path) else lambda n, name: mmb.read_file(path, n, name)
     texts, seen = [], set()
     own = key(title["title"])
 
@@ -120,7 +122,7 @@ def find(path, disks, title, others):
         if f is None or (n, name) in seen or not f["basic"] or f["size"] > 40000:
             return
         seen.add((n, name))
-        data = mmb.read_file(path, n, name)
+        data = read(n, name)
         add(printed(data))
         if depth:
             for line in basic_lines(data):
@@ -139,7 +141,7 @@ def find(path, disks, title, others):
         named = TEXT_NAME.search(name)
         if not named and not f["basic"]:
             continue
-        data = mmb.read_file(path, n, name)
+        data = read(n, name)
         text = printed(data) if f["basic"] else plain(data)
         if not text or not sentences(text):
             continue

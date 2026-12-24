@@ -69,3 +69,12 @@ Acorn runs.
   100 games in the list have no picture at all.
 - amiga-tango's "added" label on 733 WHDLoad-only games confused the user: leave it out or say "WHDLoad only".
 - `run_title.py` (in `tools/`) starts any Acorn title with acorn-tango's launcher code, switching machine first. On the Amiga side, amiga-tango's `web/server.py` sets up floppy and WHDLoad titles.
+
+## The Acorn side uses the list on the card (2026-12-24, built and tested on the PC; the board has no list yet)
+
+- Titles, notes, controls, tested, favourites, chosen machines, texts and pictures come from `Launcher/acorn` on the card (`acorn/cardlist.py`, on top of the Amiga's `cardlib.py`). The PC keeps a copy in `launcher/data/acorn/cache/<board>`. `notes.json`, `controls.json`, `tested.json`, `added.json`, `prefs.json` are only read by `make_list.py`.
+- A change shows at once and is saved in the background. What isn't on the card yet is in `pending.json` and in a line on the page: board off, or the Atom runs (saved with the next Play or machine change, or by "Save now").
+- Changed on two devices: different fields both stay; for the same field the one saved first stays and the other user is told.
+- Add disk needs only the card; one that was cut off can be finished or cleared from its page. "All disks" is gone.
+- Needs Pico `multi24` or newer and the list on the card. Tests: `python -m launcher.test_acorn_card` (4 s) and `python -m launcher.test_launcher` (1 min).
+- **When the list goes onto the card:** make it again first (`make_list`, after moving the old `launcher/data/acorn/card` away; numbers stay), and move `launcher/data/acorn/cache` away, because both would be version 1.

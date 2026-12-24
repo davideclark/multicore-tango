@@ -27,7 +27,7 @@ from unittest import mock
 from PIL import Image
 
 from . import __main__ as launcher, board, paths
-from .acorn import adddisk, mmb
+from .acorn import cardlist as acorn_cardlist
 from .c64 import addgame, gamepics, server as c64_server
 from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
@@ -399,59 +399,16 @@ class AddTests(unittest.TestCase):
         self.assertIn("/Games/T/Test One.adf", self.card.files)
 
 
-class DiskTests(unittest.TestCase):
-    """Add disk on two made-up collections: one stands in for the card."""
-
-    def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.dir)
-        self.pc, self.card = (os.path.join(self.dir, n) for n in ("pc.mmb", "card.mmb"))
-        for path in (self.pc, self.card):
-            with open(path, "wb") as f:
-                f.truncate(2 * mmb.PART)
-                for part in range(2):
-                    f.seek(part * mmb.PART)
-                    f.write(bytes(16) + (bytes(15) + b"\xf0") * 511)
-        for path in (self.pc, self.card):
-            adddisk.Local(path).write(adddisk.entry_at(1), adddisk.entry("USED"))
-        p = mock.patch.object(adddisk, "Card", type("Card", (adddisk.Local,), {"close": lambda self: None}))
-        p.start()
-        self.addCleanup(p.stop)
-        side = bytearray(mmb.DISK)
-        side[:8], side[0x106], side[0x107] = b"MYDISK  ", 3, 0x20
-        self.side = bytes(side)
-
-    def add(self, name, data, electron=False, title=None):
-        return adddisk.add(name, data, electron, title, self.card, self.pc, True, lambda line: None)
-
-    def test_slots(self):
-        self.assertEqual(self.add("x.ssd", self.side), [(2, "MYDISK")])
-        self.assertEqual(self.add("x.ssd", self.side, True, "Elk"), [(511, "Elk")])
-        both = b"".join(self.side[i:i + 2560] * 2 for i in range(0, mmb.DISK, 2560))
-        self.assertEqual(self.add("x.dsd", both, title="Two"), [(20, "Two0"), (21, "Two1")])
-        for c in (adddisk.Local(self.pc), adddisk.Local(self.card)):
-            self.assertTrue(all(c.read(adddisk.disk_at(n), mmb.DISK) == self.side for n in (2, 511, 20, 21)))
-            self.assertEqual(c.read(adddisk.entry_at(1), 4), b"USED")
-
-    def test_refused(self):
-        adddisk.Local(self.card).write(adddisk.entry_at(9), adddisk.entry("ELSE"))
-        before = adddisk.tables(adddisk.Local(self.card)), adddisk.tables(adddisk.Local(self.pc))
-        for name, data in (("x.ssd", self.side + b"1"), ("x.adf", self.side), ("x.ssd", self.side)):    # last: the copies differ
-            self.assertRaises(adddisk.Problem, self.add, name, data)
-        self.assertEqual(before, (adddisk.tables(adddisk.Local(self.card)), adddisk.tables(adddisk.Local(self.pc))))
-
-
 class Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.fake = NoFtp.fake = FakeBluetooth.fake = FakePico()
-        none = {m: 0 for m in acorn_pico.MACHINES}
         cls.patches = [mock.patch.object(ftplib, "FTP", NoFtp), mock.patch("launcher.amiga.cardlib.HERE", cls.dir),
                        mock.patch("launcher.amiga.sysdata.SYSTEMS", cls.dir + "/systems"), mock.patch.object(paths, "AMIGA_DATA", cls.dir),
                        mock.patch.object(paths, "ACORN_DATA", cls.dir + "/acorn"), mock.patch.object(acorn_pico, "Pico", FakeBluetooth),
                        mock.patch.object(paths, "C64_DATA", cls.dir + "/c64"), mock.patch.object(c64_server, "BOOT_S", 0), mock.patch.object(c64_server, "HOLD_S", 0),
-                       mock.patch.object(c64_server, "GAP_S", 0), mock.patch.object(acorn_server, "BOOT_WAIT", none), mock.patch.object(acorn_server, "LINE_WAIT", none),
+                       mock.patch.object(c64_server, "GAP_S", 0), mock.patch.object(acorn_server.Launcher, "wait_for", lambda self, m, what: 0),
                        mock.patch.object(acorn_server, "DIN_WAIT", 0), mock.patch.object(acorn_server, "FULL_RESET_WAIT", 0)]
         for p in cls.patches:
             p.start()

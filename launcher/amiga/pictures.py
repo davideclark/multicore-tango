@@ -20,6 +20,8 @@ class Pending(Exception):
 
 
 def whole(data):
+    if data[:4] == b"RIFF":                         # WebP: its length is in it
+        return len(data) >= 8 + int.from_bytes(data[4:8], "little")
     end = ENDS.get(data[:2])
     return bool(end) and end in data[-64:]          # a few files have some bytes after their end
 

@@ -16,14 +16,13 @@ from concurrent.futures import ProcessPoolExecutor
 
 from .. import paths
 from ..amiga import librecord, titlepics
-from . import atom, instructions, library, media
+from . import atom, cardlist, instructions, library, media, records as R
 from . import pico as picolink
 from . import server
 
 OUT = os.path.join(paths.ACORN_DATA, "card", "Launcher", "acorn")
 NUMBERS = os.path.join(paths.ACORN_DATA, "numbers.json")
 SECTIONS = ("beeb", "electron", "atom", "disks")
-SCREEN = ["shot-s.jpg", "shot-l.jpg", "icon-s.565", "icon-l.565"]
 NAMES = {"beeb": "BBC Micro", "master": "BBC Master", "electron": "Acorn Electron", "atom": "Acorn Atom"}
 WORKERS = 6
 _lib = None
@@ -46,14 +45,6 @@ def twin(tid):
     return "disks/" + tid[5:] if tid.startswith("more/") else tid
 
 
-def letter(section, title, disk):
-    if section == "disks":
-        n = disk // 100
-        return chr(48 + n) if n < 10 else chr(55 + n)
-    f = library.Library.title_letter(title)
-    return "0" if f == "0-9" else f
-
-
 def numbers(lib, table):
     """{title id: (section, entry)}; new titles get the numbers after the highest ever given."""
     out = {}
@@ -69,18 +60,6 @@ def numbers(lib, table):
         elif t["section"] in ("disks", "more"):
             out[tid] = ("disks", t["disk"])
     return out
-
-
-def start_of(disk, program=None, how=None, page=None, machine=None):
-    lines, boot = server.start_lines(disk, program, how, page, machine)
-    return {"type": lines, **({"shift": True} if boot else {})}
-
-
-def ready_line(disk, f):
-    """The sixth item of a file whose start isn't the usual rule."""
-    if f["basic"] and (disk["n"], f["name"]) in server.SKIP_LINE_0:
-        return server.start_lines(disk, f["name"], "chain", server.file_page(f))[0]
-    return None
 
 
 def _open():
@@ -107,12 +86,7 @@ def _picture(path):
     """One picture in the sizes of the screens and phones; the same sizes and names as the Amiga's screenshots."""
     with open(path, "rb") as f:
         data = f.read()
-    files = {"shot-phone.jpg": librecord._jpeg(data, librecord.PHONE_SHOT)}
-    for name, box, enlarge, quality in titlepics.SIZES["shot"]:
-        files[name] = titlepics._jpeg(data, box, enlarge, quality)
-    files["icon-s.565"] = titlepics.rgb565(titlepics._icon(data, titlepics.ICON))
-    files["icon-l.565"] = titlepics.rgb565(titlepics._icon(data, titlepics.ICON_L))
-    return path, data, files
+    return path, data, cardlist.sizes(data)
 
 
 def system():
@@ -171,7 +145,7 @@ def records(lib, notes, controls, tested, added, prefs, pics, nums, texts):
         if t["section"] == "more":
             continue
         sec, entry = nums[tid]
-        fold = letter(sec, t["title"], t["disk"])
+        fold = R.letter(sec, t["title"], t["disk"])
         r = {"title": t["title"], "entry": entry, "section": sec, "folder": fold, "key": tid}
         if t["publisher"]:
             r["publisher"] = t["publisher"]
@@ -185,22 +159,11 @@ def records(lib, notes, controls, tested, added, prefs, pics, nums, texts):
         else:
             d = lib.disks[t["disk"]]
             if sec == "disks":
-                r["name"], r["opt"] = d["name"], d["opt"]
                 if "more/" + tid[6:] in lib.titles:
                     r["more"] = True
-                for side in ("first", "second"):
-                    if d.get(side) is not None:
-                        r[side] = d[side]
-                r["files"] = []
-                for f in d["files"]:
-                    line = ready_line(d, f)
-                    r["files"].append([f["name"], f["size"], f["load"], f["exec"], int(bool(f["basic"]))] + ([line] if line else []))
+                r.update(R.disk_fields(d))
             else:
-                r["disk"] = t["disk"]
-            r["start"] = start_of(d, t["program"], t["how"], t["page"])
-            e = start_of(d, t["program"], t["how"], t["page"], "electron")
-            if e != r["start"]:
-                r["start_electron"] = e
+                r.update(disk=t["disk"], **R.starts(d, t["program"], t["how"], t["page"]))
         for name, table in (("notes", notes), ("controls", controls), ("tested", tested), ("about", pics.about)):
             v = merged(table, tid, lib)
             if v:
@@ -231,7 +194,7 @@ def make():
     lib, notes, controls, tested, added, prefs, pics = sources()
     table = media.load(NUMBERS)
     nums = numbers(lib, table)
-    server.Launcher.save(NUMBERS, table)
+    cardlist.save(NUMBERS, table)
     ids = [i for i, t in lib.titles.items() if t["disk"] is not None]
     shown = {i: picture_of(pics, i, lib) for i, t in lib.titles.items() if t["section"] != "more"}
     paths_ = sorted({p for p, _ in shown.values() if p})
@@ -250,10 +213,10 @@ def make():
             ext = path.rsplit(".", 1)[1]
             base = librecord.media_dir(sec, entry)
             pictures = {f"shot.{ext}": data, **{k: v for k, v in sizes.items() if k != "shot-phone.jpg"}}
-            m = {"shot": f"{base}/shot.{ext}", "phone": f"packs/{sec}/{fold}.pack", "screen": SCREEN}
+            m = {"shot": f"{base}/shot.{ext}", "phone": f"packs/{sec}/{fold}.pack", "screen": cardlist.SCREEN}
             if first:
                 with open(first, "rb") as f:
-                    pictures["first." + first.rsplit(".", 1)[1]] = f.read()
+                    pictures["first.webp"] = f.read()
                 m["first"] = True
             m["stamp"] = librecord.stamp(pictures)
             for name, d in pictures.items():
@@ -266,7 +229,7 @@ def make():
             r["media"] = {"none": True, **({"first": True} if first else {})}
             if first:
                 with open(first, "rb") as f:
-                    write(f"{librecord.media_dir(sec, entry)}/first.{first.rsplit('.', 1)[1]}", f.read())
+                    write(f"{librecord.media_dir(sec, entry)}/first.webp", f.read())
         line = librecord.compact(r)
         if len(line.encode()) > 32000:
             raise ValueError(f"{tid}: {len(line)} characters, more than the Pico takes")
@@ -343,7 +306,7 @@ def check():
             elif machine == "atom":
                 continue
             else:
-                want = server.start_lines(lib.disks[t["disk"]], t["program"], t["how"], t["page"], machine)
+                want = R.start_lines(lib.disks[t["disk"]], t["program"], t["how"], t["page"], machine)
             s = r.get("start_electron", r["start"]) if machine == "electron" else r["start"]
             if (s["type"], s.get("shift", False)) != (want[0], want[1]):
                 say(f"{tid} on the {machine}: {s} / {want}")
@@ -362,7 +325,11 @@ def check():
             d = lib.disks[t["disk"]]
             if [x[:5] for x in r["files"]] != [[f["name"], f["size"], f["load"], f["exec"], int(bool(f["basic"]))] for f in d["files"]]:
                 say(f"{tid}: files")
-            checked["files"] += len(r["files"])
+            for f in d["files"]:
+                want = R.start_lines(d, f["name"], "chain", R.file_page(f["load"])) if f["basic"] else R.start_lines(d, f["name"], "run")
+                if R.file_line(r, f["name"]) != want[0][0]:
+                    say(f"{tid}: {f['name']}: {R.file_line(r, f['name'])} / {want}")
+                checked["files"] += 1
         path = picture_of(pics, twin(tid), lib)[0]
         m = r.get("media") or {}
         if bool(path) != bool(m.get("shot")):

@@ -44,6 +44,10 @@ class Changed(Exception):
 
 
 class CardLib:
+    remote, key_re = REMOTE, KEY_RE
+    command = "lib"                         # the Pico's commands for this list (acorn/cardlist.py has another)
+    extra = ()                              # more files of the list that a backup has
+
     def __init__(self, pico, host):
         self.pico = pico
         self.host = host
@@ -57,8 +61,9 @@ class CardLib:
         self.built = None                  # the version build() last made the pages from
         self._manuals = None
         self._ip = None
+        self.backup_dir, self.nas_dir = os.path.join(HERE, "backup", host), os.path.join(NAS, host)
         self._backup_lock = threading.Lock()
-        self.pictures = pictures.Pictures(self._ftp, lambda ftp, rel: pictures.read(ftp, f"{REMOTE}/{rel}"), self._write, pico.job.locked)
+        self.pictures = pictures.Pictures(self._ftp, lambda ftp, rel: pictures.read(ftp, f"{self.remote}/{rel}"), self._write, pico.job.locked)
 
     def _first_copy(self):
         """The first start: the list (not the pictures) as amiga-tango's launcher last read it, so there is one to show
@@ -88,14 +93,14 @@ class CardLib:
     def available(self):
         return os.path.exists(os.path.join(self.dir, "version.txt"))
 
-    @staticmethod
-    def _parse_versions(text):
+    @classmethod
+    def _parse_versions(cls, text):
         lines = text.splitlines()
         top = int(lines[0]) if lines and lines[0].strip().isdigit() else 0
         keys = {}
         for l in lines[1:]:
             parts = l.split()
-            if len(parts) == 2 and KEY_RE.match(parts[0]) and parts[1].isdigit():
+            if len(parts) == 2 and cls.key_re.match(parts[0]) and parts[1].isdigit():
                 keys[parts[0]] = int(parts[1])
         return top, keys
 
@@ -129,9 +134,9 @@ class CardLib:
             ftp = self._ftp()
             try:
                 try:
-                    vtext = self._get(ftp, f"{REMOTE}/version.txt").decode("utf-8")
+                    vtext = self._get(ftp, f"{self.remote}/version.txt").decode("utf-8")
                 except ftplib.error_perm:
-                    raise RuntimeError("the Tang's card has no title list (Launcher/library)")
+                    raise RuntimeError(f"the Tang's card has no title list ({self.remote[1:]})")
                 top, keys = self._parse_versions(vtext)
                 ltop, lkeys = self._local_versions()
                 self.checked = time.time()
@@ -141,7 +146,7 @@ class CardLib:
                 os.makedirs(self.dir, exist_ok=True)
                 if (not os.path.exists(os.path.join(self.dir, "system.json")) or top < ltop
                         or self._system_version(vtext) != self._system_version(self._local_text())):
-                    data = self._get(ftp, f"{REMOTE}/system.json")
+                    data = self._get(ftp, f"{self.remote}/system.json")
                     self._write("system.json", data)
                 before, after = {}, {}                          # entry -> its "media", per section
                 for key, v in keys.items():
@@ -152,7 +157,7 @@ class CardLib:
                         if v == 1 and os.path.exists(seed):   # as made (make_library.py): the staged copy is the same
                             self._write(key + ".txt", open(seed, "rb").read())
                         else:
-                            self._write(key + ".txt", self._get(ftp, f"{REMOTE}/{key}.txt"))
+                            self._write(key + ".txt", self._get(ftp, f"{self.remote}/{key}.txt"))
                         after.update(self._media_of(key, open(self._letter_path(key), "rb").read()))
                 self._pictures_changed(ftp, before, after)
                 for key in lkeys:
@@ -204,7 +209,7 @@ class CardLib:
             for kind in ("cover", "shot"):
                 if media.get(kind):
                     try:
-                        self._write(media[kind], self._get(ftp, f"{REMOTE}/{media[kind]}"))
+                        self._write(media[kind], self._get(ftp, f"{self.remote}/{media[kind]}"))
                     except Exception:
                         pass                                    # fetched when a page asks (media())
 
@@ -285,12 +290,15 @@ class CardLib:
     # ------------------------------------------------------------------ changing
     def _shell(self, cmd, timeout=30):
         """A lib command; its OK/ERROR line (the console's own messages around it are ignored)."""
-        reply = self.pico.command(cmd, timeout=timeout)
+        reply = self._send(self.command + cmd[3:], timeout)
         for line in reversed(reply):
             line = ANSI.sub("", line).strip()
             if line.startswith("OK") or line.startswith("ERROR"):
                 return line
         raise RuntimeError(f"no answer to '{cmd}': {' '.join(reply)[:200]}")
+
+    def _send(self, line, timeout):
+        return self.pico.command(line, timeout=timeout)
 
     def newentry(self, section):
         r = self._shell(f"lib newentry {section}")
@@ -307,7 +315,7 @@ class CardLib:
             ftp = self._ftp()
             try:
                 if files:
-                    d = f"{REMOTE}/{librecord.media_dir(sec, entry)}"
+                    d = f"{self.remote}/{librecord.media_dir(sec, entry)}"
                     self._mkdirs(ftp, d)
                     for name, data in files.items():
                         ftp.storbinary(f"STOR {d}/{name}", io.BytesIO(data))
@@ -316,8 +324,8 @@ class CardLib:
                     say(f"{len(files)} picture file(s) on the card ({sum(len(v) for v in files.values()) // 1024} KB)")
                 name = uuid.uuid4().hex[:12] + ".json"
                 body = librecord.compact(rec).encode("utf-8")
-                self._mkdirs(ftp, f"{REMOTE}/incoming")
-                ftp.storbinary(f"STOR {REMOTE}/incoming/{name}", io.BytesIO(body))
+                self._mkdirs(ftp, f"{self.remote}/incoming")
+                ftp.storbinary(f"STOR {self.remote}/incoming/{name}", io.BytesIO(body))
             finally:
                 ftp.quit()
             r = self._shell(f"lib put {sec}/{entry} {old_letter or '-'} {rev} {name}")
@@ -350,7 +358,7 @@ class CardLib:
             try:
                 for name in names:
                     try:
-                        ftp.delete(f"{REMOTE}/{d}/{name}")
+                        ftp.delete(f"{self.remote}/{d}/{name}")
                     except ftplib.error_perm:
                         pass
             finally:
@@ -388,8 +396,8 @@ class CardLib:
             body = (json.dumps(sysj, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
             ftp = self._ftp()
             try:
-                self._mkdirs(ftp, f"{REMOTE}/incoming")
-                ftp.storbinary(f"STOR {REMOTE}/incoming/{name}", io.BytesIO(body))
+                self._mkdirs(ftp, f"{self.remote}/incoming")
+                ftp.storbinary(f"STOR {self.remote}/incoming/{name}", io.BytesIO(body))
             finally:
                 ftp.quit()
             r = self._shell(f"lib system {name} {rev}")
@@ -473,8 +481,8 @@ class CardLib:
     def backup(self, say=print):
         """The list (not the pictures) into web/backup/<host>/, and to the NAS when it is there (it may not be,
         away from home: then only the local copy)."""
-        files = ["version.txt", "system.json"] + [k + ".txt" for k in self._local_versions()[1]]
-        local = os.path.join(HERE, "backup", self.host)
+        files = ["version.txt", "system.json", *self.extra] + [k + ".txt" for k in self._local_versions()[1]]
+        local = self.backup_dir
         for rel in files:
             src = os.path.join(self.dir, *rel.split("/"))
             if os.path.exists(src):
@@ -486,7 +494,7 @@ class CardLib:
         def to_nas():
             try:
                 if os.path.isdir(os.path.dirname(NAS)):
-                    dst = os.path.join(NAS, self.host)
+                    dst = self.nas_dir
                     shutil.copytree(local, dst, dirs_exist_ok=True)
                     result["nas"] = dst
             except Exception:

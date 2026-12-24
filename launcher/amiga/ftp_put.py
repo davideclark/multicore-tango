@@ -23,9 +23,10 @@ BLOCK = 8192
 guard = None            # multicore: the launcher's board guard; it raises while an Acorn runs
 
 
-def connect(host):
-    if guard:
-        guard()
+def connect(host, check=None):
+    """check: asked instead of the guard."""
+    if check or guard:
+        (check or guard)()
     f = ftplib.FTP()
     f.connect(host, 21, timeout=60)
     f.login("amiga", "x")

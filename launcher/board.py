@@ -62,6 +62,7 @@ class Pico:
         self.lock = threading.RLock()
         self.last_use = time.monotonic()
         self.machine = None                 # on this connection
+        self.shares = False                 # the Acorn that runs goes on while the Pico uses the card
         self.seen = (None, 0.0)             # the last machine seen, and when
         self.switcher = None                # the thread that is changing the machine
         self.job = threading.Lock()         # held for a whole Play or switch
@@ -164,6 +165,7 @@ class Pico:
             if m not in MACHINES:
                 raise RuntimeError("the Pico doesn't say which machine runs: " + " ".join(reply)[:120])
             self.machine = m
+            self.shares = any(l.startswith("card shared") for l in reply)
         self.seen = (self.machine, time.monotonic())
         return self.machine
 
@@ -235,6 +237,19 @@ class Pico:
             m = self.running()
         if m not in on:
             self._refuse(m, on[0])
+
+    def require_card(self, write=False, force=False):
+        """Before the card is used for the Acorn list. The Amiga and the C64 always allow it, and an Acorn whose core shares the card;
+        the Atom only reading, because a write restarts it. force: the user knows and wants it."""
+        m = self.running()
+        if m in ("amiga", "c64") or force:
+            return
+        if not self.shares or (m == "atom" and write):
+            raise AcornRuns(f"the {MACHINES[m]} is running, and would restart")
+
+    def card_command(self, line, timeout=30, write=False, force=False):
+        self.require_card(write, force)
+        return self.command(line, timeout, on=tuple(MACHINES))
 
     def require_amiga(self):
         self.require(("amiga",))

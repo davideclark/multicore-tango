@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import board, paths
-from .acorn import server as acorn
+from .acorn import cardlist as acorn_card, server as acorn
 from .c64 import server as c64
 from .amiga import cardlib, ftp_put, server as amiga, sysdata
 
@@ -149,7 +149,7 @@ def make(pico, settle_ms=1500):
     pico.close()
     amiga.Handler.launcher = amiga.Launcher(pico, card, settle_ms)
     amiga.Handler.adder = amiga.addtitle.Adder(amiga.Handler.launcher)
-    acorn.Handler.launcher = acorn.Launcher(paths.collection(), pico)
+    acorn.Handler.launcher = acorn.Launcher(pico, acorn_card.AcornCard(pico, sysdata.host))
     c64.Handler.launcher = c64.Launcher(pico)
     Handler.pico, Handler.name = pico, sysdata.name or pico.name
     return card
@@ -173,7 +173,7 @@ def main():
         threading.Thread(target=Server6(("::" if args.lan else "::1", args.port), Handler).serve_forever, daemon=True).start()
     except OSError as e:
         print(f"no IPv6 ({e}): pages may load slowly")
-    print(f"{amiga.Handler.launcher.count} Amiga and {len(acorn.Handler.launcher.lib.titles)} Acorn titles: http://{socket.gethostname() if args.lan else 'localhost'}:{args.port}/", flush=True)
+    print(f"{amiga.Handler.launcher.count} Amiga and {len(acorn.Handler.launcher.card.titles)} Acorn titles: http://{socket.gethostname() if args.lan else 'localhost'}:{args.port}/", flush=True)
     server.serve_forever()
 
 

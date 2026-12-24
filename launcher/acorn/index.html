@@ -137,6 +137,7 @@
 <div id="app">
   <header id="hdr"></header>
   <div id="sub"></div>
+<div id="unsaved" class="badge warn" style="display:none;white-space:normal;margin:6px 12px;padding:6px 10px;font-size:14px"></div>
   <main id="main"><div class="empty">Loading…</div></main>
   <footer>
     <span id="dot"></span><span id="status">Connecting to the board…</span>
@@ -172,6 +173,7 @@ let view = { name: "landing" }, stack = [];   // the page shown and where Back g
 
 // ---------------------------------------------------------------- talking to the server
 async function api(path, body) {
+  if (body !== undefined && lib) setTimeout(() => { if (!busy) refreshState(false); }, 2500);
   const r = await fetch("/acorn" + path, body === undefined ? {} :
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   return r.json();
@@ -217,15 +219,38 @@ $("#resetbtn").onclick = () => run("Reset", "/api/reset", { how: "ctrl" });
 // connect: ask the board itself (when the page is opened); else only what the server knows, so Bluetooth can rest
 async function refreshState(connect) {
   try {
-    const before = state.machine;
+    const before = state.machine, changes = state.card?.changes;
     state = await api("/api/state" + (connect ? "?connect=1" : ""));
     if (state.busy) setStatus(`${state.system} is busy…`, "");
     else if (state.error) setStatus(state.error, "bad");
     else if (state.machine === "amiga" || state.machine === "c64") setStatus(`The ${state.machine === "c64" ? "Commodore 64" : "Amiga"} is running. Play switches the board to the game's machine.`, "ok");
     else if (state.machine) setStatus(`${state.system} · ${MACHINES[state.machine] || state.machine} · Pico ${state.firmware}${state.connected ? "" : " · Bluetooth resting"}`, "ok");
     else setStatus(`${state.system} not asked yet`, "");
+    unsaved();
+    const c = state.card;
+    if (c.told.length) { log(c.told); toast(c.told.join(NL)); }
+    if (changes !== undefined && c.changes !== changes) await reload();      // saved, or changed on another launcher
     if (state.machine !== before && view.name === "landing") render();
   } catch (e) { setStatus(`The launcher on the PC doesn't answer: ${e}`, "bad"); }
+}
+
+// what the card doesn't have yet: a line under the header, with the reason
+function unsaved() {
+  const c = state.card, n = c.waiting, el = $("#unsaved");
+  el.style.display = n ? "" : "none";
+  if (!n) return;
+  const why = c.why === "atom" ? "saving restarts the Atom, so it is done with the next Play" : c.why === "acorn" ? "saving would restart the Acorn that runs: it is done with the next Play" :
+    c.why ? `the board can't take it now (${c.why}); it is tried again` : "being saved";
+  el.innerHTML = `${n} change${n > 1 ? "s" : ""} not on the card yet: ${esc(why)}` + (c.why === "atom" || c.why === "acorn" ? ` <button class="btn" data-a="savenow">Save now (restarts it)</button>` : "");
+}
+// the lists again; the page too, unless something is being written on it
+async function reload() {
+  lib = await api("/api/sections");
+  favs = new Set(lib.favourites); tested = lib.tested || {};
+  if (busy || view.edit || view.editAbout || view.sel || view.name === "adddisk" || document.activeElement?.tagName === "INPUT") return;
+  const at = $("#main").scrollTop;
+  await render();
+  $("#main").scrollTop = at;
 }
 
 // ---------------------------------------------------------------- navigation
@@ -246,7 +271,7 @@ function render() {
 }
 function caret() { const i = $("#search"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 // a search finds titles, and disks by their number too
-const found = (t, q) => searchMatches(t.title, q) || (t.section === "disks" && String(t.disk) === view.q.trim());
+const found = (t, q) => searchMatches(t.title, q) || (t.section === "more" && String(t.disk) === view.q.trim());
 function rows(shown, empty) {
   const total = shown.length;
   return total ? `<div class="grid">${shown.slice(0, MAX_ROWS).map(rowHtml).join("")}</div>` +
@@ -258,9 +283,9 @@ function rowHtml(t) {
   if (tested[t.id]) b.push(`<span class="badge ok" title="Works on the board (${esc(tested[t.id])})">✓ tested</span>`);
   if (t.note) b.push(`<span class="badge warn" title="${esc(t.note)}">note</span>`);
   if (t.added) b.push('<span class="badge added" title="Put in with Add disk">added</span>');
-  const sub = ["disks", "more"].includes(t.section) ? `Disk ${t.disk}` : t.publisher;
+  const sub = t.section === "more" ? `Disk ${t.disk}` : t.publisher;
   return `<div class="row" data-a="open" data-k="${esc(t.id)}">${t.pic ? `<img class="ico" src="${esc(t.pic)}" alt="" loading="lazy">` :
-    `<div class="ico ${cls}">${esc(t.section === "disks" ? t.disk : t.title.slice(0, 2).toUpperCase())}</div>`}
+    `<div class="ico ${cls}">${esc(t.title.slice(0, 2).toUpperCase())}</div>`}
     <div style="min-width:0"><div class="t">${esc(t.title)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}
     ${b.length ? `<div class="badges">${b.join("")}</div>` : ""}</div></div>`;
 }
@@ -285,9 +310,10 @@ const PAGES = {
     header("Add a disk");
     const where = d.preview?.ok ? d.preview.slots.map(x => `disk ${x.n}: ${x.name}`).join(", ") : "";
     $("#main").innerHTML = `<div class="detail">
-      <div class="note">An .ssd (one side) or .dsd (two sides) goes into free slots of BEEB.MMB on the board's card, over WiFi, and into this PC's
-        copy. A running Acorn is held while the card is written and starts afresh a few seconds later; a running Amiga carries on. The new disk shows under More and Disks
-        here, and in the on-screen menu's Disks.</div>
+      <div class="note">An .ssd (one side) or .dsd (two sides) goes into free slots of BEEB.MMB on the board's card, over WiFi. A running Acorn is held while
+        the card is written and starts afresh a few seconds later; a running Amiga carries on. The new title shows in its machine's games list, marked "added", on every launcher.</div>
+      ${(state.unfinished || []).map(d => `<div class="acts"><span class="badge warn" style="white-space:normal;align-self:center">Adding disk ${d.join(" and ")} was cut off</span>
+        <button class="btn" data-a="diskfinish" data-d="${esc(JSON.stringify(d))}" title="Finish it if the disk is whole on the card, else give its place back">Finish or clear</button></div>`).join("")}
       <div class="acts"><button class="btn primary" data-a="diskpick">${d.file ? "Another file" : "Choose a file"}</button>
         ${d.file ? `<span style="align-self:center">${esc(d.file)} (${Math.round(d.size / 1024)} KB)</span>` : ""}</div>
       ${d.file ? `<div><h3>Name in the collection</h3><input id="diskname" maxlength="12" value="${esc(d.name ?? "")}"
@@ -307,7 +333,7 @@ const PAGES = {
     // the star and the tick are filters over the letters: on, only favourites / tested titles, and only the letters that have some
     const s = section(view.s), q = searchKey(view.q);
     const pool = s.titles.filter(t => (!view.fav || favs.has(t.id)) && (!view.tested || tested[t.id]));
-    const of = (t) => s.id === "disks" ? String(Math.floor(t.disk / 100) * 100) : t.folder;
+    const of = (t) => t.folder;
     const letters = [...new Set(pool.map(of))];
     if (!letters.includes(view.letter)) view.letter = letters.includes("A") ? "A" : letters[0];
     header(s.name, `<input id="search" type="search" placeholder="Search ${esc(s.name.toLowerCase())}" value="${esc(view.q || "")}">`,
@@ -324,11 +350,11 @@ const PAGES = {
     if (t.error) { header("Not found"); $("#main").innerHTML = `<div class="empty">${esc(t.error)}</div>`; return; }
     view.t = t;
     header(t.title);
-    const game = !!t.program, fav = favs.has(t.id), ok = tested[t.id];
+    const fav = favs.has(t.id), ok = tested[t.id];
     const facts = [["Publisher", t.publisher], ["Kind", t.genre], ["Collection", (t.collections || []).join(", ")], ["Disk", t.disk != null ? `${t.disk} (${t.disk_name})` : ""],
       ["Second side", t.second != null ? `disk ${t.second}, in drive 2` : ""], ["First side", t.first != null ? `disk ${t.first}, in drive 0` : ""],
-      ["Program", t.disk != null ? t.program : ""]].filter(([, v]) => v).map(([n, v]) => `<div>${n}: ${esc(v)}</div>`).join("");
-    const notes = [t.note, !game && !t.starts ? "This disk doesn't start by itself: pick a program below." : ""].filter(Boolean);
+      ].filter(([, v]) => v).map(([n, v]) => `<div>${n}: ${esc(v)}</div>`).join("");
+    const notes = [t.note, !t.plays ? "This disk doesn't start by itself: pick a program below." : ""].filter(Boolean);
     // a fetched picture of an Electron title is of the BBC game of the same name
     const caption = t.pic && !t.pic_own && (t.section === "electron" || t.machine_default === "electron") ? "Picture: BBC Micro version" : "";
     $("#main").innerHTML = `<div class="detail">
@@ -336,8 +362,8 @@ const PAGES = {
        <div><div class="facts">${facts}</div>
         ${notes.map(n => `<div class="badge warn" style="display:inline-block;margin-top:6px;white-space:normal">${esc(n)}</div>`).join("")}
         <div class="acts" style="margin-top:12px">
-          <button class="btn primary" data-a="play">${game || t.starts ? "Play" : "Insert and list"}</button>
-          ${game && t.starts ? `<button class="btn" data-a="playdisk" title="Start the disk itself">Disk's own menu</button>` : ""}
+          <button class="btn primary" data-a="play">${t.plays ? "Play" : "Insert and list"}</button>
+          ${t.own_menu ? `<button class="btn" data-a="playdisk" title="Start the disk itself">Disk's own menu</button>` : ""}
           <button class="btn" data-a="controls" title="What the controller's buttons do in this title">Controls${Object.keys(t.controls).length ? " ✓" : ""}</button>
           <button class="btn${fav ? " fav" : ""}" data-a="fav">${fav ? "★ Favourite" : "☆ Favourite"}</button>
           <button class="btn${ok ? " ok" : ""}" data-a="tested" title="${ok ? `Marked as working on the board on ${esc(ok)}: press to take it off` : "Mark it as working on the board"}">${ok ? "✓ Tested" : "Mark tested"}</button>
@@ -354,7 +380,7 @@ const PAGES = {
          <div class="acts"><button class="btn" data-a="aboutedit">${t.about ? "Edit description" : "Add description"}</button>
            <button class="btn" data-a="picpick">${t.pic ? "Change picture" : "Add picture"}</button>
            ${t.pic ? `<button class="btn" data-a="picnone" title="When it shows another game">Remove picture</button>` : ""}
-           ${t.pic_own && t.pic_fetched ? `<button class="btn" data-a="picback">Original picture</button>` : ""}</div>`}</div>
+           ${t.pic_fetched ? `<button class="btn" data-a="picback">Original picture</button>` : ""}</div>`}</div>
       ${t.instructions ? `<div><h3>Instructions from the disk</h3><div class="desc long">${esc(t.instructions)}</div></div>` : ""}
       ${t.disk == null ? "" : `<div><h3>Machine</h3><div class="seg">${["beeb", "master", "electron"].map(m =>
         `<button data-a="choose" data-m="${m}" class="${m === t.machine_now ? "cur" + (m !== t.machine_default ? " custom" : "") : ""}">${MACHINES[m]}</button>`).join("")}</div></div>`}
@@ -511,10 +537,16 @@ document.addEventListener("click", async (e) => {
       view.d = null;
       stack.pop();                       // Back from the new disk goes to the start, not to this form
       view = { name: "landing" };
-      return go("title", { k: r.added[0].id });
+      return go("title", { k: r.added[0] });
     }
     return;
   }
+  if (a === "diskfinish") {
+    const r = await run("Finish the disk", "/api/disk/finish", { disks: JSON.parse(b.dataset.d) });
+    await refreshState(false); await reload();
+    return r?.added?.length ? go("title", { k: r.added[0] }) : render();
+  }
+  if (a === "savenow") return run("Save to the card", "/api/save", {});
   if (a === "picpick") return pickPicture(t);
   if (a === "picnone") return setPicture(t, "", "Picture removed");
   if (a === "picback") return setPicture(t, null, "Original picture is back");
@@ -537,6 +569,21 @@ document.addEventListener("click", async (e) => {
 });
 
 (async () => {
+  // a picture that isn't on the PC yet comes from the card (503 meanwhile): ask again while it is on the page
+  document.addEventListener("error", async (e) => {
+    const img = e.target, src = img.tagName === "IMG" && (img.dataset.src || img.getAttribute("src"));
+    if (!src || !src.startsWith("/acorn/lib/media/") || img.dataset.src) return;
+    img.dataset.src = src;
+    img.style.visibility = "hidden";
+    for (let wait = 700; img.isConnected; wait = Math.min(wait * 1.2, 2000)) {
+      await new Promise(r => setTimeout(r, wait));
+      const at = img.getBoundingClientRect();
+      if (at.bottom < 0 || at.top > innerHeight) continue;
+      const status = await fetch(src).then(r => r.status, () => 0);
+      if (status === 404) return;
+      if (status === 200) { img.src = src + (src.includes("?") ? "&" : "?") + "again"; img.style.visibility = ""; return; }
+    }
+  }, true);
   lib = await api("/api/sections");
   favs = new Set(lib.favourites);
   tested = lib.tested || {};
