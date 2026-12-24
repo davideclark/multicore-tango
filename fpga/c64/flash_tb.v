@@ -22,12 +22,12 @@ module chip(input cs, input clk, inout di, inout d_o);
   end
 endmodule
 module tb;
-  parameter real HALF = 7.797;    // half a clock of the reader: 64.125 MHz, or 9.259 for 54 MHz (--cta861)
+  parameter HOLD = 36; parameter real HALF = 7.797;    // half a clock of the reader: 64.125 MHz, or 9.259 for 54 MHz (--cta861)
   reg clk = 0, resetn = 0, cs = 0, ldr = 0, lcs = 1, lck = 0, ldi = 0; reg [23:0] addr = 0; wire ready, busy, fcs, di, d_o, h, w; wire [7:0] dout;
   // the hand-over, on its own clock (the phase varies from run to run)
   reg c28 = 0, r28 = 1, hs = 0, hb = 0; reg [7:0] hd = 0; wire fo, rn; real ph = 0; integer resets = 1;
   always #15.873 c28 = ~c28;
-  wire lv; handover #(.FREE(11), .HOLD(40)) ho(c28, r28, hs, hb, hd, fo, rn, lv);
+  wire lv; handover #(.FREE(11), .HOLD(HOLD)) ho(c28, r28, hs, hb, hd, fo, rn, lv);
   task msg(input b1, input [7:0] d); begin @(negedge c28) hs = 1; hb = b1; hd = d; @(negedge c28) hs = 0; hb = 0; end endtask
   real rise = 0, off = 0; reg slow = 1; wire chipcs;
   integer mid = 0;
