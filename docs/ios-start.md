@@ -22,5 +22,5 @@ The job: the iPhone version of `android/` (0.5), a new app beside the old RetroN
 - C64: a disk game is typed with key down, 60 ms, key up, 40 ms. Lists over FTP `LIST` (the Pico's `ls` stops at 128 names).
 
 ## Working beside the PC
-- **One board:** ask the user before using Multicore-1; the PC may be testing on it. Until the C64 core with the fixed hand-over is in (see `CLAUDE.md`), changing away from the C64 can hang the board: power off and on.
+- **One board:** ask the user before using Multicore-1; the PC may be testing on it. (The hang when changing away from the C64 is fixed: update 28.)
 - The Mac changes only `ios/` (and its own notes); the PC changes the rest. Pull before starting, commit often, push. Pico firmware and FPGA cores are made on the PC only.
