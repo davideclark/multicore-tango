@@ -133,7 +133,8 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 5. (done: `tools/make_image.py`)
 6. Multicore launcher, web first: the user's design is in `docs/launcher.md`. The plan and what is built are there too: `launcher/`: landing page, Amiga side and Acorn side work (user), pictures load over one connection, and the buttons that change the card (Add title, Edit, Remove, Revert pictures, Add disk) work on it; the user added a game from the page and says all works (2026-12-22). Not known to be tried: fetching a manual with Add title.
 7. **C64: sixth machine; disks, cartridges, controller and sound work (user, 2026-12-24; `docs/c64.md`, "Games").** The drive stays on CBM DOS (user's choice; Dolphin DOS doesn't work in our core). Its page in the launcher works (user; `docs/launcher.md`).
-   Next: pictures and Add game for it, and where its games come from (the user is downloading C64 Dreams v0.60, 24 GB); a long run or memory test. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
+   Add game works too (user, 2026-12-24).
+   Next: pictures for it; C64 Dreams v0.60 (24 GB) is left for later (user); a long run or memory test. If this ever becomes a product: consider signed update files (user, 2026-12-23; now checksums only).
    Later: the other boards (one guided set-up).
 8. Idea (user, 2026-12-22): RTG for the Amiga core, only if logic is freed first: the core is 99% full, and Gowin's `map_option=2` and `opt_goal=area` free
    nothing (map_option=2 only shows pairs of cells as LUT5s). Memory size (8 MB in all) and speed are the other limits.
