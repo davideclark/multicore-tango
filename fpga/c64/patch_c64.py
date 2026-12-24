@@ -14,7 +14,14 @@ done here. The FPGA has two PLLs, so the drive ROM reader's clock has to come fr
 controller's, through a buffer (3.7 ns); the clock takes 2.3 ns to the registers. After a READ command on edge N the data is there from N + 35.8 ns to
 N + 48.2 ns (tAC 6, tOH 2.5), and more by the way back; it was taken at N + 49.9, just as it goes. Now all 32 wires are stored half a clock
 earlier, at N + 42, and the byte is picked behind the registers at the same moment as before. Write data, its mask and the column address
-go out a clock before the command. The pins are in the timing check."""
+go out a clock before the command. The pins are in the timing check.
+
+Always: the processor's wait signal (RDY). Gowin 1.9.12.04 connects T65's input Rdy to another net (in the unchanged core a reset signal), so the
+processor never waited for the video chip, read the wrong bytes on every bad line and crashed (seen with --probe, 2026-12-24). The waiting is
+now done outside T65, through its clock enable; build_c64.sh checks the netlist. Lost: T65's special case for a few undocumented instructions
+that are interrupted by RDY (rdy_mod).
+
+--probe: for tests only: probe.v tells the PC over the Tang's USB what the processor does (probe.py reads it)."""
 import argparse, os, shutil, subprocess, sys
 
 ap = argparse.ArgumentParser()
@@ -23,6 +30,7 @@ ap.add_argument("variant", choices=("", "ezflash"))
 ap.add_argument("--next", type=lambda v: int(v, 0), required=True)
 ap.add_argument("--cta861", action="store_true")
 ap.add_argument("--sdram", action="store_true")
+ap.add_argument("--probe", action="store_true")
 ap.add_argument("--roms", type=lambda v: int(v, 0), required=True)
 a = ap.parse_args()
 if a.roms & 0x1FFFF or not 0 <= a.roms < 0x800000:
@@ -37,6 +45,8 @@ def patch(name, *pairs):
     p = os.path.join(SRC, name)
     s = open(p, encoding="utf-8", newline="").read()
     for old, new in pairs:
+        if s.count(old) == 0 and "\r\n" in s:      # upstream has files of both kinds
+            old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
         if s.count(old) != 1:
             sys.exit(f"{name}: found {s.count(old)} times, expected once: {old!r}")
         s = s.replace(old, new)
@@ -159,4 +169,26 @@ set_output_delay -clock {{clk64}} -min 0 [get_ports {{IO_sdram_dq*}}]
 report_timing -setup -from [get_ports {{IO_sdram_dq*}}] -max_paths 64 -max_common_paths 1
 report_timing -setup -to [get_ports {{IO_sdram_dq* {outs}}}] -max_paths 100 -max_common_paths 1
 """)
+patch("cpu_6510.vhd",
+      ("\tsignal accessIO : std_logic;\n", "\tsignal accessIO : std_logic;\n\tsignal run : std_logic;   -- multicore-tango: Gowin loses T65's Rdy\n"),
+      ("\taccessIO <=", "\trun <= enable and (rdy or not localWe);\n\taccessIO <="),
+      ("Enable  => enable,", "Enable  => run,"), ("Rdy     => rdy,", "Rdy     => '1',"))
+if a.probe:
+    shutil.copyfile(os.path.join(HERE, "probe.v"), os.path.join(SRC, "misc", "probe.v"))
+    patch("fpga64_sid_iec.vhd",
+          ("\tramCE       : out std_logic;\n", "\tramCE       : out std_logic;\n\tdbg_en, dbg_we, dbg_irq_n : out std_logic;\n\tdbg_addr : out unsigned(15 downto 0);\n\tdbg_di, dbg_do : out unsigned(7 downto 0);\n"),
+          ("cpu: entity work.cpu_6510\n", "dbg_en <= enableCpu and not dma_active; dbg_we <= cpuWe_pre; dbg_irq_n <= irq_cia1 and irq_vic and irq_n and irq_ext_n;\n"
+           "dbg_addr <= cpuAddr_pre; dbg_di <= cpuDi; dbg_do <= cpuDo_pre;\n\ncpu: entity work.cpu_6510\n"))
+    patch(f"tang/tn20k/c64nano{ez}.vhd",
+          ("signal c64_pause      : std_logic;\n", "signal c64_pause      : std_logic;\nsignal dbg_en, dbg_we, dbg_irq_n : std_logic;\nsignal dbg_addr : unsigned(15 downto 0);\nsignal dbg_di, dbg_do : unsigned(7 downto 0);\nsignal dbg_state : std_logic_vector(23 downto 0);\n"),
+          ("  ramCE        => ram_ce,\n", "  ramCE        => ram_ce,\n  dbg_en => dbg_en, dbg_we => dbg_we, dbg_irq_n => dbg_irq_n, dbg_addr => dbg_addr, dbg_di => dbg_di, dbg_do => dbg_do,\n"),
+          ("  spi_irqn <= spi_intn;\n", """  -- multicore-tango: the pin goes to the PC (USB serial) in this test build
+  dbg_state <= pll_locked & flash_lock & pll_locked_hid & ram_ready & system_reset & por & reset_n
+             & do_erase & erasing & reset_wait & detach_reset & ioctl_download & loader_busy & c64_pause & flash_ready
+             & exrom & game & ntscMode & turbo_mode & boot_easyflash & clear_ram & cart_attached;
+  probe_inst: entity work.probe
+  port map (clk => clk_in, tx => spi_irqn, clk_sys => clk_sys, reset_n => reset_n, en => dbg_en, we => dbg_we, irq_n => dbg_irq_n,
+            addr => std_logic_vector(dbg_addr), din => std_logic_vector(dbg_di), dout => std_logic_vector(dbg_do), mem_ce => ram_ce, vsync => vsync, state => dbg_state);
+"""))
+    patch("scripts/build_tn20k_ezflash.tcl" if ez else "scripts/build.tcl", ("add_file misc/hid.v\n", "add_file misc/hid.v\nadd_file misc/probe.v\n"))
 print("patched", a.copy)
