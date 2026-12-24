@@ -31,3 +31,18 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **iPhone:** the count starts again when at least one file arrived since the last drop, so it gives up only when nothing gets through: `arrived` in `Sync/LibrarySync.swift` (`3a7ac41`).
 - **Android:** `failures` in `sync/LibrarySync.kt`.
 - Not tried in a real copy yet: that copy ran on the build before this change.
+
+# To do later, in the Pico's firmware (for the PC)
+
+## A. Saving a favourite without restarting the Atom (user, 2026-12-24: "we need to find a solution to this but not right now")
+- **Now:** a star given while the Atom runs waits on the phone (yellow line "not on the card yet") until the next Play, a change of machine or "Save now", because a write to the card restarts the Atom. Other launchers don't see it until then.
+  Notes, the tested mark, controls and the chosen machine wait in the same way.
+- **Why:** AtoMMC writes files anywhere on the card and keeps parts of its tables in memory (`rp2040/acorn_disks.c`, the comment above `may_share`). Another place on the card doesn't help: the favourites are outside `BEEB.MMB` already
+  (`Launcher/acorn/favorites.txt`), which is why the Beeb, Master and Electron save them while they run.
+- **Idea 1, suggested:** the Pico keeps the change itself and writes it when the Atom stops (Play, change of machine), and `fav acorn` answers with it included, so every launcher sees it at once.
+  To settle: whether it must survive a power-off (then in the Pico's flash), and that launchers can tell such a firmware from an older one before they stop holding the star back. The same for `lib acorn put` would be more work.
+- **Idea 2:** a favourites file of fixed size, its sectors overwritten in place, so that the card's tables never change. Not checked: whether the Atom's core lets the Pico write between its own accesses, and what AtoMMC keeps of the data. A mistake could damage the card.
+- The launchers change with it: `Library/AcornChanges.swift`, `library/AcornChanges.kt`, `launcher/acorn/cardlist.py`.
+
+## B. FTP's `CWD` restarts the Atom
+- One word in `ftpd.c`: see entry 3 above.
