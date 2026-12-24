@@ -1,3 +1,14 @@
 {
-  "5": {"name": "PODD TEST", "machine": "beeb", "file": "Disc999-Podd.ssd", "day": "2026-12-21"}
+ "5": {
+  "name": "PODD TEST",
+  "machine": "beeb",
+  "file": "Disc999-Podd.ssd",
+  "day": "2026-12-21"
+ },
+ "6": {
+  "name": "MEMORY TEST",
+  "machine": "beeb",
+  "file": "memtest.ssd",
+  "day": "2026-12-24"
+ }
 }
