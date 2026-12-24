@@ -31,6 +31,11 @@ class AcornTest {
     private val sys = AcornSystem.parse(cases["system"].toString())
     private fun p(s: String) = JsonPrimitive(s)
 
+    @Test fun stuckBoardIsToldInPlainWords() {
+        val n = com.davidclark.retronano.play.Cores.parse(listOf("ERROR: no acorn-tango core is running", "2 ms: fpga ok", "32089 ms: c64 did not hand over"))
+        assertEquals("The board got stuck while changing machine. Switch its power off and on.", n.error)
+    }
+
     @Test fun typesTheSameKeysAsTheWebLauncher() {
         for (c in cases["typed"]!!.jsonArray.map { it.jsonObject }) {
             val m = sys.machines.getValue(c["machine"]!!.jsonPrimitive.content)

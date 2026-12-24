@@ -76,7 +76,7 @@ Open questions for step 1:
 4. The same for the C64: its data on the card, then its pages in the app.
 5. Later: iPhone (MacBook), capacitive screen, 10" screen.
 
-## The new Android app (`android/`, version 0.5, 2026-12-24)
+## The new Android app (`android/`, version 0.6, 2026-12-24)
 
 - Its own app beside the old one: id `com.davidclark.multicore`, name Multicore; the Kotlin package is still `com.davidclark.retronano`. The icon is still the old app's.
 - **First page** (`ui/MachineScreen.kt`): what runs, Amiga, Acorn, C64 (only starts it so far), and the update button. The Amiga's pages are the old app's; Play changes to the Amiga first, and other

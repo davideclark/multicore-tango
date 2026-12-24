@@ -25,7 +25,14 @@ object Cores {
         if (lines.any { "unknown command" in it }) return Now("amiga", shares = false, onlyAmiga = true)
         val m = lines.firstOrNull { it.startsWith("running: ") }?.removePrefix("running: ")?.trim()?.substringBefore(' ')
         return Now(m, lines.any { it.startsWith("card shared") }, false,
-            if (m == null) lines.joinToString(" ").ifEmpty { "the Pico doesn't say which machine runs" } else null)
+            if (m == null) whyNone(lines) else null)
+    }
+
+    /** No machine runs: what to do, not the Pico's trace. */
+    private fun whyNone(lines: List<String>): String = when {
+        lines.any { "did not hand over" in it } -> "The board got stuck while changing machine. Switch its power off and on."
+        lines.any { "no acorn-tango core is running" in it } -> "No machine is running on the board. If this stays, switch its power off and on."
+        else -> lines.joinToString(" ").ifEmpty { "the Pico doesn't say which machine runs" }
     }
 
     /** Why the card can't be written now, or null. The Amiga and the C64 always allow it, and an Acorn whose core shares the

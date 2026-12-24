@@ -163,7 +163,12 @@ class Pico:
             reply = self._ask("machine", 8)
             m = next((l.split()[1] for l in reply if l.startswith("running: ") and len(l.split()) > 1), None)
             if m not in MACHINES:
-                raise RuntimeError("the Pico doesn't say which machine runs: " + " ".join(reply)[:120])
+                said = " ".join(reply)
+                if "did not hand over" in said:
+                    raise RuntimeError("The board got stuck while changing machine. Switch its power off and on.")
+                if "no acorn-tango core is running" in said:
+                    raise RuntimeError("No machine is running on the board. If this stays, switch its power off and on.")
+                raise RuntimeError("the Pico doesn't say which machine runs: " + said[:120])
             self.machine = m
             self.shares = any(l.startswith("card shared") for l in reply)
         self.seen = (self.machine, time.monotonic())
