@@ -192,6 +192,13 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     placeholder = { Text("Search all titles") }, colors = searchColors())
             }
             if (session.acornChanges.pending.isNotEmpty()) item { UnsavedLine(app, session) }
+            // while something is being copied its progress stands above the tiles, not below the fold
+            if (sync.isActive) item(key = "progress") {
+                Panel("Title list") {
+                    SyncStatus(sync)
+                    AmigaButton("Stop", { sync.stop() }, compact = true)
+                }
+            }
             if (query.isNotBlank()) {
                 val hits = library.search(query)
                 item { Text("${hits.size} found", color = Theme.dim, fontWeight = FontWeight.SemiBold) }
@@ -228,12 +235,11 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     JobView(session, jobs, app)
                 }
             }
-            item {
+            if (!sync.isActive) item {
                 Panel("Title list") {
                     SyncStatus(sync)
                     val host = system?.telnetHosts?.firstOrNull()
-                    if (sync.isActive) AmigaButton("Stop", { sync.stop() }, compact = true)
-                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } }, compact = true, enabled = host != null)
                         AmigaButton("Details", { nav.push(Route.AcornList(systemId)) }, compact = true)
                     }

@@ -11,6 +11,7 @@ import com.davidclark.retronano.link.groupSize
 import com.davidclark.retronano.play.AcornPlay
 import com.davidclark.retronano.play.AcornSystem
 import com.davidclark.retronano.play.Cores
+import com.davidclark.retronano.sync.SyncText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -88,6 +89,11 @@ class AcornTest {
         assertFalse(AcornChanges.mayPut(a[0], p("theirs")))
         val rec = JsonObject(mapOf("title" to p("T"), "unknown" to p("kept"), "notes" to p("x")))
         assertEquals(setOf("title", "unknown"), AcornChanges.withField(rec, "notes", p("")).keys)
+    }
+
+    @Test fun timeLeft() {
+        assertNull(SyncText.left(1000, 5, 10)); assertNull(SyncText.left(9000, 0, 10))
+        assertEquals(20_000L, SyncText.left(10_000, 5, 10))
     }
 
     /** The real list, where this PC has it: every title is read and can be started. */

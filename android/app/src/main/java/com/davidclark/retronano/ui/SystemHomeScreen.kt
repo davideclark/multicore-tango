@@ -94,6 +94,13 @@ fun SystemHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("Search all titles") }, colors = searchColors())
             }
+            // while something is being copied its progress stands above the tiles, not below the fold
+            if (sync.isActive) item(key = "progress") {
+                Panel("Title list") {
+                    SyncStatus(sync)
+                    AmigaButton("Stop", { sync.stop() }, compact = true)
+                }
+            }
             if (query.isNotBlank()) {
                 val hits = library.search(query)
                 item { Text("${hits.size} found", color = Theme.dim, fontWeight = FontWeight.SemiBold) }
@@ -111,16 +118,14 @@ fun SystemHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -
                     }
                 }
             }
-            item {
+            if (!sync.isActive) item {
                 Panel("Title list") {
                     SyncStatus(sync)
-                    if (!sync.isActive) {
+                    run {
                         val host = system?.telnetHosts?.firstOrNull()
                         if (host == null) Caption("The title list comes over WiFi. Connect once over Bluetooth so the phone learns the system's WiFi address.")
                         AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } },
                             compact = true, enabled = host != null)
-                    } else {
-                        AmigaButton("Stop", { sync.stop() }, compact = true)
                     }
                     library.error?.let { Caption(it, Theme.warn) }
                 }
@@ -195,10 +200,11 @@ fun searchColors() = OutlinedTextFieldDefaults.colors(
 
 fun mutableStateOfString() = androidx.compose.runtime.mutableStateOf("")
 
-/** One line that shrinks (down to 60%) rather than wrap mid-word when the phone's font size is large. */
+/** One line that shrinks, then two lines at a space, rather than wrap mid-word when the phone's font size is large. */
 @Composable
 fun FitText(text: String, color: androidx.compose.ui.graphics.Color, fontSize: Float) {
     var size by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableFloatStateOf(fontSize) }
-    Text(text, color = color, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-        onTextLayout = { if (it.didOverflowWidth && size > fontSize * 0.6f) size *= 0.9f })
+    var wrap by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableStateOf(false) }
+    Text(text, color = color, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = if (wrap) 3 else 1, softWrap = wrap,
+        onTextLayout = { if (!wrap && it.didOverflowWidth) { if (size > fontSize * 0.75f) size *= 0.9f else if (' ' in text) wrap = true else if (size > fontSize * 0.6f) size *= 0.9f } })
 }

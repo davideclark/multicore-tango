@@ -135,6 +135,7 @@ class LibrarySync(val root: File, private val scope: CoroutineScope? = null, val
     private suspend fun syncOnce(host: String, quiet: Boolean): Boolean {
         stopRequested = false
         filesTotal = 0; filesDone = 0; bytesTotal = 0; bytesCompleted = 0; bytesCurrentAtomic.set(0)
+        current = null; stepFrom = null; pictureStep = "Fetching pictures"
         if (!quiet) {
             state = SyncState.Running
             startedAt = System.currentTimeMillis(); finishedAt = null
@@ -278,36 +279,69 @@ class LibrarySync(val root: File, private val scope: CoroutineScope? = null, val
             if (state !is SyncState.Running) {
                 state = SyncState.Running; startedAt = System.currentTimeMillis(); finishedAt = null
             }
-            // a run cut off (connection dropped, then tried again; or Stop, then Carry on) carries on counting:
-            // "250 of 1691", not back to "0 of 1441" (2026-12-16: looked like the download had started again)
-            val run = pictureRun?.takeIf { it.top == top && it.sizes.keys.containsAll(wanted) }
-                ?: PictureRun(top, withContext(Dispatchers.IO) { wanted.associateWith { client.size("/$REMOTE/$it") } })
-                    .also { r -> pictureRun = r; addLog("${r.files.size} picture file(s) to fetch (${SyncText.mb(r.bytes)})") }
-            val have = run.files.filter { File(root, it).isFile }.toSet()
-            // the pictures counted on their own ("Fetching pictures: 0 of 57"), not after the list's files
-            filesTotal = run.files.size
-            filesDone = have.size
-            bytesTotal = run.bytes
-            bytesCompleted = have.sumOf { run.sizes.getValue(it)!! }
-            for (rel in run.files) {
-                if (rel in have) continue
-                if (stopRequested) throw FtpError.Closed()
-                current = rel
-                fetch(rel, run.sizes.getValue(rel)!!, client)
-                filesDone++
-            }
-            pictureRun = null
+            // the bundles first: they hold most of the pictures. A single picture's size is asked only when it is fetched:
+            // asking for all 2,449 at once took over 4 minutes with nothing to show for it (2026-12-24)
+            val (bundles, singles) = wanted.partition { it.startsWith("packs/") }
+            if (bundles.isNotEmpty()) fetchAll("Fetching picture bundles", bundles, top, client, sizesFirst = true, showEvery = 1)
+            if (singles.isNotEmpty()) fetchAll("Fetching later pictures", singles, top, client, sizesFirst = false, showEvery = 100)
+            runs.clear()
             picturesGeneration++
         }
         withContext(Dispatchers.IO) { done.writeText("$top\n") }
     }
 
-    /** The picture files one run set out to fetch, kept until it finishes: [sizes] null = not on the card. */
-    private class PictureRun(val top: Int, val sizes: Map<String, Long?>) {
-        val files = sizes.keys.filter { sizes[it] != null }
-        val bytes = files.sumOf { sizes.getValue(it)!! }
+    /** One kind of picture files, with its own count: "Fetching picture bundles: 12 of 55". [showEvery]: so many files
+     *  arrived, the pages look for their pictures again. */
+    private suspend fun fetchAll(name: String, wanted: List<String>, top: Int, client: FtpClient, sizesFirst: Boolean, showEvery: Int) {
+        // a run cut off (connection dropped, then tried again; or Stop, then Carry on) carries on counting:
+        // "250 of 1691", not back to "0 of 1441" (2026-12-16: looked like the download had started again)
+        val run = runs[name]?.takeIf { it.top == top && it.files.containsAll(wanted) }
+            ?: PictureRun(top, wanted.toSet()).also { runs[name] = it }
+        filesTotal = 0; filesDone = 0; bytesTotal = 0; bytesCompleted = 0
+        pictureStep = name
+        if (sizesFirst) withContext(Dispatchers.IO) {
+            for (rel in run.files) if (rel !in run.sizes) {
+                if (stopRequested) throw FtpError.Closed()
+                run.sizes[rel] = client.size("/$REMOTE/$rel")
+            }
+        }
+        val have = run.files.filter { File(root, it).isFile }.toSet()
+        filesTotal = run.files.size
+        filesDone = have.size
+        if (sizesFirst) {
+            bytesTotal = run.sizes.values.sumOf { it ?: 0L }
+            bytesCompleted = have.sumOf { run.sizes[it] ?: 0L }
+        }
+        stepFrom = Progress(System.currentTimeMillis(), filesDone, bytesCompleted)
+        addLog("$name: ${filesTotal - filesDone} to fetch" + if (sizesFirst) " (${SyncText.mb(bytesTotal - bytesCompleted)})" else "")
+        for (rel in run.files) {
+            if (rel in have) continue
+            if (stopRequested) throw FtpError.Closed()
+            current = rel
+            val size = if (rel in run.sizes) run.sizes[rel] else withContext(Dispatchers.IO) { client.size("/$REMOTE/$rel") }.also { run.sizes[rel] = it }
+            if (size != null) fetch(rel, size, client)          // null: not on the card
+            filesDone++
+            if (filesDone % showEvery == 0) picturesGeneration++
+        }
     }
-    private var pictureRun: PictureRun? = null
+
+    /** The files one step set out to fetch, kept until all steps finish; [sizes] null = not on the card. */
+    private class PictureRun(val top: Int, val files: Set<String>) {
+        val sizes = HashMap<String, Long?>()
+    }
+    private val runs = HashMap<String, PictureRun>()
+    /** What the page calls the step that runs. */
+    private var pictureStep by mutableStateOf("Fetching pictures")
+    /** Where the step started, for the time left. */
+    private class Progress(val at: Long, val files: Int, val bytes: Long)
+    private var stepFrom: Progress? = null
+
+    private fun timeLeft(now: Long): String? {
+        val f = stepFrom ?: return null
+        val left = SyncText.left(now - f.at, if (bytesTotal > 0) bytesDone - f.bytes else (filesDone - f.files).toLong(),
+            if (bytesTotal > 0) bytesTotal - bytesDone else (filesTotal - filesDone).toLong()) ?: return null
+        return "about ${SyncText.duration(left)} left"
+    }
 
     /** Every picture file the copy's records name: bundles and later titles' own phone pictures. */
     fun picturesWanted(): List<String> {
@@ -403,7 +437,7 @@ class LibrarySync(val root: File, private val scope: CoroutineScope? = null, val
 
     fun clearCache() {
         root.deleteRecursively()
-        pictureRun = null
+        runs.clear()
         version = 0
         state = SyncState.Idle
         log = listOf("Copy cleared.")
@@ -415,9 +449,10 @@ class LibrarySync(val root: File, private val scope: CoroutineScope? = null, val
     fun headline(now: Long = System.currentTimeMillis()): String = when (val s = state) {
         SyncState.Idle -> if (hasCopy) "Title list on this phone (version $version)" else "No title list on this phone yet"
         SyncState.Running -> when {
-            filesTotal == 0 -> "Checking the system for changes..."
-            current?.endsWith(".txt") == true || current == "system.json" -> "Fetching the title list..."
-            else -> "Fetching pictures: ${SyncText.count(filesDone)} of ${SyncText.count(filesTotal)}"
+            filesTotal == 0 -> if (current == null) "Checking the system for changes..." else "Looking which pictures are missing..."
+            current?.endsWith(".txt") == true || current == "system.json" ->
+                "Fetching the title list: ${SyncText.count(filesDone)} of ${SyncText.count(filesTotal)} files"
+            else -> "$pictureStep: ${SyncText.count(filesDone)} of ${SyncText.count(filesTotal)}"
         }
         is SyncState.Retrying -> if (unreachable)
             "Can't reach the system: is the phone on the same WiFi? Trying again in ${maxOf(0, (s.at - now + 999) / 1000)} s (try ${s.attempt} of ${s.of})"
@@ -432,10 +467,11 @@ class LibrarySync(val root: File, private val scope: CoroutineScope? = null, val
         SyncState.Running, is SyncState.Retrying -> {
             val t = elapsedMs()
             if (filesTotal <= 0 || t == null) null
-            else "${SyncText.duration(t)} so far · ${SyncText.mb(bytesDone)} of ${SyncText.mb(bytesTotal)} · you can browse while this runs"
+            else listOfNotNull(if (bytesTotal > 0) "${SyncText.mb(bytesDone)} of ${SyncText.mb(bytesTotal)}" else null,
+                timeLeft(System.currentTimeMillis()) ?: "${SyncText.duration(t)} so far", "you can browse while this runs").joinToString(" · ")
         }
         SyncState.Done -> elapsedMs()?.takeIf { filesTotal > 0 }?.let {
-            "Fetched ${SyncText.count(filesDone)} files (${SyncText.mb(bytesDone)}) in ${SyncText.duration(it)}."
+            "Fetched in ${SyncText.duration(it)}."
         }
         is SyncState.Paused, SyncState.Stopped -> "Everything fetched is kept: Carry on continues from here."
         else -> null

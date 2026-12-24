@@ -87,4 +87,5 @@ Open questions for step 1:
 - The private Acorn logo comes from git-ignored `launcher/data/android-res`; without it the public one is used.
 - **Tests:** `AcornTest` compares the typed keys with the web launcher's own code (`acorn_cases.json`) and reads all 3,555 real titles. 107 tests, the same 8 failures as the unchanged copy (files outside `android/` missing).
   `ACORN_HOST=<address> ./gradlew testDebugUnitTest --tests '*AcornLiveTest'` uses a real board over WiFi: first copy of the list 146 s (26.5 MB of pictures), a favourite and "tested" saved in 4 s while the Beeb ran.
-  It leaves MEMORY TEST marked as tested on the card. Playing from the app isn't tested on the board yet.
+  It leaves MEMORY TEST marked as tested on the card. Playing from the app isn't tested on the board yet. On the user's phone (Android 10) since 2026-12-24: list in 35 s, then the picture bundles with files, MB and time left.
+  The old app asks for the size of every picture (2,449 on the Amiga side, 0.1 s each) before it fetches the first: minutes of "0 KB of 0 KB" on a first copy; the new one fetches the bundles first.
