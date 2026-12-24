@@ -24,8 +24,10 @@ export QT_QPA_PLATFORM=offscreen PATH=$HOME/gowin-1.9.12.04/IDE/bin:$PATH LD_LIB
 start=$(date +%s)
 LD_PRELOAD=/lib/x86_64-linux-gnu/libfreetype.so.6 gw_sh scripts/$script.tcl > "$W/build.log" 2>&1 || true
 echo "== $name: $(( $(date +%s) - start )) s"
-# Does the video chip's wait signal reach the processor? (patch_c64.py: RDY)
-v=$(ls impl/gwsynthesis/*.vg | head -1); awk '/^  cpu_6510 cpu/{x=1} x{print} x&&/\);/{exit}' "$v" | grep -q baLoc && echo "wait signal: connected" || echo "WAIT SIGNAL OF THE PROCESSOR NOT CONNECTED"
+# Do the video chip's wait signal and both interrupts reach the processor, each on its own? (patch_c64.py: default values)
+awk '/^  cpu_6510 cpu/{x=1} x&&/baLoc/{w=1} x&&/\);/{x=0}
+     /^module T65_0/{t=1} /^endmodule/{t=0} t&&/\.Q\((IRQ|NMI)_n_o\)/{q=$0; getline; d[q]=$0; n++}
+     END{split("",u); for(k in d) u[d[k]]=1; m=0; for(k in u) m++; print (w&&n==2&&m==2) ? "processor inputs: right" : "PROCESSOR INPUTS WRONG (wait " w+0 ", interrupts " n+0 "/" m ")"}' impl/gwsynthesis/*.vg
 b=$(ls impl/pnr/*.fs 2>/dev/null | head -1); b=${b%.fs}
 [ -n "$b" ] || { echo "BUILD FAILED"; grep -i 'error' "$W/build.log" | head -20; tail -5 "$W/build.log"; exit 1; }
 for x in bin fs rpt.txt tr timing_paths; do [ -f "$b.$x" ] && cp -f "$b.$x" "$OUT/c64-$name.$x"; done

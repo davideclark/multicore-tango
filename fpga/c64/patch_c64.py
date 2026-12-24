@@ -16,13 +16,13 @@ N + 48.2 ns (tAC 6, tOH 2.5), and more by the way back; it was taken at N + 49.9
 earlier, at N + 42, and the byte is picked behind the registers at the same moment as before. Write data, its mask and the column address
 go out a clock before the command. The pins are in the timing check.
 
-Always: the processor's wait signal (RDY). Gowin 1.9.12.04 connects T65's input Rdy to another net (in the unchanged core a reset signal), so the
-processor never waited for the video chip, read the wrong bytes on every bad line and crashed (seen with --probe, 2026-12-24). The waiting is
-now done outside T65, through its clock enable; build_c64.sh checks the netlist. Lost: T65's special case for a few undocumented instructions
-that are interrupted by RDY (rdy_mod).
+Always: no default values on input ports (":= '1'") of the VHDL files. Gowin 1.9.12.04 (the authors use 1.9.12.03) joins such inputs of an
+entity into one net: T65's Rdy, IRQ_n, NMI_n and SO_n all hung on one wrong signal, so the processor never waited for the video chip, got no
+interrupts and crashed (seen with --probe and in the netlist, 2026-12-24). All these inputs are connected where they are used, except BCD_en,
+which gets its value there. build_c64.sh checks the netlist.
 
 --probe: for tests only: probe.v tells the PC over the Tang's USB what the processor does (probe.py reads it)."""
-import argparse, os, shutil, subprocess, sys
+import argparse, os, re, shutil, subprocess, sys
 
 ap = argparse.ArgumentParser()
 ap.add_argument("copy")
@@ -169,10 +169,15 @@ set_output_delay -clock {{clk64}} -min 0 [get_ports {{IO_sdram_dq*}}]
 report_timing -setup -from [get_ports {{IO_sdram_dq*}}] -max_paths 64 -max_common_paths 1
 report_timing -setup -to [get_ports {{IO_sdram_dq* {outs}}}] -max_paths 100 -max_common_paths 1
 """)
-patch("cpu_6510.vhd",
-      ("\tsignal accessIO : std_logic;\n", "\tsignal accessIO : std_logic;\n\tsignal run : std_logic;   -- multicore-tango: Gowin loses T65's Rdy\n"),
-      ("\taccessIO <=", "\trun <= enable and (rdy or not localWe);\n\taccessIO <="),
-      ("Enable  => enable,", "Enable  => run,"), ("Rdy     => rdy,", "Rdy     => '1',"))
+for name, count in (("t65/T65.vhd", 6), ("c1541/c1541_sd.vhd", 3), ("fpga64_sid_iec.vhd", 8)):
+    path = os.path.join(SRC, name)
+    text = open(path, encoding="utf-8", newline="").read()
+    text, n = re.subn(r"(?m)^([ \t]*\w+[ \t]*:[ \t]*in[ \t]+(?:std_logic|unsigned)\w*[ \t]*(?:\([^)]*\))?)[ \t]*:=[^;]*;", r"\1;", text)
+    if n != count:
+        sys.exit(f"{name}: {n} default values, expected {count}")
+    open(path, "w", encoding="utf-8", newline="").write(text)
+patch("cpu_6510.vhd", ("\t\tMode    => \"00\",\n", "\t\tMode    => \"00\",\n\t\tBCD_en  => '1',\n"))
+patch("c1541/c1541_logic.vhd", ("      Mode        => \"00\",\n", "      Mode        => \"00\",\n      BCD_en      => '1',\n"))
 if a.probe:
     shutil.copyfile(os.path.join(HERE, "probe.v"), os.path.join(SRC, "misc", "probe.v"))
     patch("fpga64_sid_iec.vhd",
