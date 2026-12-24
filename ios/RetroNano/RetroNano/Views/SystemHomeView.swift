@@ -27,9 +27,6 @@ struct SystemHomeView: View {
             VStack(alignment: .leading, spacing: 16) {
                 nameBox(system)
 
-                // while something is being copied its progress stands above the tiles, not below the fold
-                if sync.isActive { Panel(title: "Title list") { syncRow(system) } }
-
                 if !query.isEmpty {
                     searchResults
                 } else if let idx = library.index {
@@ -42,7 +39,8 @@ struct SystemHomeView: View {
                     }
                 }
 
-                if !sync.isActive { Panel(title: "Title list") { syncRow(system) } }
+                // one place for the button and the progress, right under the tiles (user, 2026-12-24)
+                Panel(title: "Title list") { syncRow(system) }
 
                 HStack(spacing: 10) {
                     NavigationLink { MyDisksView(systemID: systemID, drives: session.drives) } label: {
