@@ -23,9 +23,20 @@ enum Cores {
         let m = lines.first { $0.hasPrefix("running: ") }
             .map { String($0.dropFirst("running: ".count)).trimmingCharacters(in: .whitespaces) }
             .map { String($0.prefix { $0 != " " }) }
-        let joined = lines.joined(separator: " ")
         return Now(running: m, shares: lines.contains { $0.hasPrefix("card shared") }, onlyAmiga: false,
-                   error: m == nil ? (joined.isEmpty ? "the Pico doesn't say which machine runs" : joined) : nil)
+                   error: m == nil ? whyNone(lines) : nil)
+    }
+
+    /// No machine runs: what to do, not the Pico's trace.
+    private static func whyNone(_ lines: [String]) -> String {
+        if lines.contains(where: { $0.contains("did not hand over") }) {
+            return "The board got stuck while changing machine. Switch its power off and on."
+        }
+        if lines.contains(where: { $0.contains("no acorn-tango core is running") }) {
+            return "No machine is running on the board. If this stays, switch its power off and on."
+        }
+        let joined = lines.joined(separator: " ")
+        return joined.isEmpty ? "the Pico doesn't say which machine runs" : joined
     }
 
     /// Why the card can't be written now, or nil. The Amiga and the C64 always allow it, and an Acorn whose core shares

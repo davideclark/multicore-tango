@@ -25,6 +25,13 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(Cores.parse(["running: c64 (since 12 s)"]).running, "c64")
     }
 
+    func testStuckBoardIsToldInPlainWords() {
+        let n = Cores.parse(["ERROR: no acorn-tango core is running", "2 ms: fpga ok", "32089 ms: c64 did not hand over"])
+        XCTAssertEqual(n.error, "The board got stuck while changing machine. Switch its power off and on.")
+        XCTAssertEqual(Cores.parse(["ERROR: no acorn-tango core is running"]).error,
+                       "No machine is running on the board. If this stays, switch its power off and on.")
+    }
+
     func testWhenTheCardMayBeRead() {
         XCTAssertTrue(SystemSession.mayRead(nil))
         XCTAssertTrue(SystemSession.mayRead(Cores.parse(["running: amiga"])))
