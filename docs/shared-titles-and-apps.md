@@ -1,6 +1,6 @@
 # One title list on the card, for every launcher (Android first)
 
-**Status 2026-12-24: step 1 is written, `docs/card-format-acorn.md` (it also answers the open questions below, as proposals): the user has read and answered it. First comes sharing the card with a running Acorn: done in the simulator, next the cores and the Pico firmware.**
+**Status 2026-12-24: steps 1 and 2 are done (`docs/card-format-acorn.md`; the list is on Multicore-1's card). Step 3, the Android app: first version 0.1 builds, not run on a phone yet; see "The new Android app". The sections "What exists" and "Proposed" describe the time before.**
 
 ## What the user decided (2026-12-24)
 
@@ -75,3 +75,16 @@ Open questions for step 1:
 3. Android app: first page (Amiga, Acorn, C64; what runs; update button), machine check, Play switches machine, Acorn pages in the style of the Amiga's.
 4. The same for the C64: its data on the card, then its pages in the app.
 5. Later: iPhone (MacBook), capacitive screen, 10" screen.
+
+## The new Android app (`android/`, version 0.1, 2026-12-24)
+
+- Its own app beside the old one: id `com.davidclark.multicore`, name Multicore; the Kotlin package is still `com.davidclark.retronano`. The icon is still the old app's.
+- **First page** (`ui/MachineScreen.kt`): what runs, Amiga, Acorn, C64 (only starts it so far), and the update button. The Amiga's pages are the old app's; Play changes to the Amiga first, and other
+  commands for the Amiga don't go out while another machine runs (`ConnectorShell` in `play/Steps.kt` asks `machine` in the same session).
+- **Acorn:** home, sections with letters, favourites and tested filters, search, title page (Play, disk's menu, programs, notes, about, instructions, machine, tested), controls. `play/Board.kt` (what runs, switching),
+  `play/AcornPlay.kt` (starting by typing, from the record and `system.json`), `library/AcornChanges.kt` (changes wait on the phone until the card has them; the rules of `launcher/acorn/cardlist.py`).
+- **Not in it yet:** Add disk, own pictures, Test joystick; the C64's pages; an own icon.
+- The private Acorn logo comes from git-ignored `launcher/data/android-res`; without it the public one is used.
+- **Tests:** `AcornTest` compares the typed keys with the web launcher's own code (`acorn_cases.json`) and reads all 3,555 real titles. 107 tests, the same 8 failures as the unchanged copy (files outside `android/` missing).
+  `ACORN_HOST=<address> ./gradlew testDebugUnitTest --tests '*AcornLiveTest'` uses a real board over WiFi: first copy of the list 146 s (26.5 MB of pictures), a favourite and "tested" saved in 4 s while the Beeb ran.
+  It leaves MEMORY TEST marked as tested on the card. Playing from the app isn't tested on the board yet.

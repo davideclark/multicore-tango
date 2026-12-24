@@ -1,6 +1,6 @@
 # The Acorn title list on the SD card: format
 
-**Status 2026-12-24: agreed with the user (the answers are at the end). Built so far: only the card sharing, in the simulator.** Why and what was decided: `docs/shared-titles-and-apps.md`.
+**Status 2026-12-24: agreed with the user (the answers are at the end). Built: card sharing, the Pico's part, the web launcher and the list on Multicore-1's card; the Android app's first version.** Why and what was decided: `docs/shared-titles-and-apps.md`.
 
 The numbers here were measured with the real collection: trial records for every title were made on the PC and compared with the Pico's limits.
 
@@ -141,7 +141,7 @@ all of them. With the key tables it is about 3.5 KB (limit 8 KB).
 
 ## Pico commands
 
-Built 2026-12-24 (`lib.c`, `favs.c`; `pico/tests/lib_test/run_tests.py` runs them on the PC, with the Amiga's old tests), in firmware `multi24`; not on a board yet.
+Built 2026-12-24 (`lib.c`, `favs.c`; `pico/tests/lib_test/run_tests.py` runs them on the PC, with the Amiga's old tests), in firmware `multi24`; on Multicore-1 since 2026-12-24.
 
 The commands of the Amiga list with the list's name in front; replies unchanged. Without the name they mean the Amiga list, as now.
 
@@ -194,7 +194,7 @@ If this is interrupted, the record with `adding` remains: it isn't shown as a ti
 
 ## Making the first list
 
-**Made and checked on the PC (2026-12-24), not on a card yet:** `python -m launcher.acorn.make_list` (16 s) -> git-ignored `launcher/data/acorn/card`; `--check` compares every title with what the web launcher does; `pico/tests/lib_test/real_list.py` runs the Pico's own list code on it. 3,555 titles, 1,383 pictures, 191 MB in 7,065 files (the texts 2.2 MB, largest letter file 122 KB, `system.json` 3.8 KB). The title numbers are in `launcher/data/acorn/numbers.json`: keep it.
+**Made and checked on the PC, and on Multicore-1's card since 2026-12-24 (the card is the master now, don't make it again):** `python -m launcher.acorn.make_list` (16 s) -> git-ignored `launcher/data/acorn/card`; `--check` compares every title with what the web launcher does; `pico/tests/lib_test/real_list.py` runs the Pico's own list code on it. 3,555 titles, 1,383 pictures, 191 MB in 7,065 files (the texts 2.2 MB, largest letter file 122 KB, `system.json` 3.8 KB). The title numbers are in `launcher/data/acorn/numbers.json`: keep it.
 
 - The web launcher makes it once from the collection, the notes, controls, tested, favourites, chosen machines, texts and pictures on the PC, and copies it to the card while the Amiga runs. Every file is compared after copying. `version.txt` is written last, so a launcher never sees half a list.
 - After that the web launcher is a launcher like the others. Its files on the PC are only a copy; it also keeps a backup of the list, because the card then holds the only master.
