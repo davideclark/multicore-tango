@@ -4,7 +4,7 @@
 // rearrange unrelated logic, 300 LUTs more, and the core no longer fitted.
 module handover #(
   parameter FREE = 9,       // clocks between the two resets of the flash reader (the C64's needs 11, see below)
-  parameter WAIT = 4        // clocks in the first of them (the C64 needs about 1 us)
+  parameter HOLD = 4        // clocks in the first of them (the C64 needs about 1 us)
 ) (
   input      clk,
   input      reset,
@@ -24,8 +24,8 @@ reg       go;
 // read (from clock 38; the C64's reader is the same at 64 MHz with a 32 MHz clock here). So: reset, 9 of our 28 MHz clocks (27 of its) without, reset again, and then the hand-over.
 // The C64's drive reads its ROM from the flash chip all the time. A switch in the middle of a read (2026-12-24: the board hung between
 // the C64 and the next core): in the first reset nothing drives the chip's select line, and a pull-up takes a while to end the read; in
-// WAIT clocks it has. With 4 clocks, or with new reads going on, the 16 ones got lost in up to 4 of 10 switches (../c64/flash_tb.v).
-localparam END = WAIT + 12;
+// HOLD clocks it has. With 4 clocks, or with new reads going on, the 16 ones got lost in up to 4 of 10 switches (../c64/flash_tb.v).
+localparam END = HOLD + 12;
 reg [6:0] count;
 wire last = count == END;
 assign reconfig_n = !last;
@@ -36,7 +36,7 @@ always @(posedge clk or posedge reset)
     flash_off <= 1'b0;
   end else if(go && !last) begin
     count <= count + 7'd1;
-    flash_off <= count < WAIT || count >= WAIT + FREE;
+    flash_off <= count < HOLD || count >= HOLD + FREE;
   end
 
 always @(posedge clk or posedge reset)
