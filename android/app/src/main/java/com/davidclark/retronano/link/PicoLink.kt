@@ -39,6 +39,8 @@ data class BatchResult(
     var failure: LinkError? = null,
 ) {
     /** A failure before anything was sent: the caller may try again or use the other link. */
+    /** A connect that got no answer at all within its time (not refused, not dropped). */
+    val noAnswer get() = (failure as? LinkError.ConnectFailed)?.noAnswer == true
     val isConnectionFailure: Boolean get() = failure != null && !sentAny
 
     /** Connected, but the shell did not answer: another client has the Pico's one shell. */
@@ -52,7 +54,7 @@ sealed class LinkError {
     data class BluetoothUnavailable(val why: String) : LinkError() {
         override val description get() = "Bluetooth is not available ($why)."
     }
-    data class ConnectFailed(val why: String) : LinkError() {
+    data class ConnectFailed(val why: String, val noAnswer: Boolean = false) : LinkError() {
         override val description get() = "Could not connect: $why"
     }
     data object ServiceNotFound : LinkError() {

@@ -51,10 +51,12 @@ class BleLink(private val context: Context, private val central: BleCentral, val
     private val events = Channel<Ev>(Channel.UNLIMITED)
     private val buffer = ByteBuffer()
     private var running = false
+    @Volatile private var connected = false
     @Volatile private var disconnecting = false
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            connected = newState == BluetoothProfile.STATE_CONNECTED
             events.trySend(Ev.Conn(newState == BluetoothProfile.STATE_CONNECTED, status))
         }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { events.trySend(Ev.Mtu(mtu, status)) }
@@ -115,7 +117,7 @@ class BleLink(private val context: Context, private val central: BleCentral, val
                 gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
                     ?: throw LinkFail(LinkError.ConnectFailed("Android refused the connection"))
                 await(CONNECT_TIMEOUT_MS, {
-                    LinkError.ConnectFailed("no answer within ${CONNECT_TIMEOUT_MS / 1000} s (out of range, or another client has the link)")
+                    LinkError.ConnectFailed("no answer within ${CONNECT_TIMEOUT_MS / 1000} s (out of range, or another client has the link)", noAnswer = true)
                 }) { e ->
                     if (e is Ev.Conn && e.connected) {
                         if (e.status != BluetoothGatt.GATT_SUCCESS) throw LinkFail(LinkError.ConnectFailed("status ${e.status}"))
@@ -212,7 +214,8 @@ class BleLink(private val context: Context, private val central: BleCentral, val
         disconnecting = true
         try {
             gatt.disconnect()
-            withTimeoutOrNull(DISCONNECT_TIMEOUT_MS) {
+            // a connect that never came up gets no "disconnected" either: waiting for it cost 3 s a try
+            if (connected) withTimeoutOrNull(DISCONNECT_TIMEOUT_MS) {
                 while (true) { val e = events.receive(); if (e is Ev.Conn && !e.connected) break }
             }
         } catch (_: Exception) {

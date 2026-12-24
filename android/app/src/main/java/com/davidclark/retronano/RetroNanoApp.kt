@@ -61,6 +61,7 @@ class RetroNanoApp : Application() {
         central = BleCentral(this)
         store = SystemStore(this)
         connector = PicoConnector(this, central, store)
+        connector.copying = { id -> sessions[id]?.let { it.sync.isActive || it.acornSync.isActive } == true }
     }
 
     fun session(systemId: String) = sessions.getOrPut(systemId) { SystemSession(this, systemId) }

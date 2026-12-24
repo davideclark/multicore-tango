@@ -89,3 +89,7 @@ Open questions for step 1:
   `ACORN_HOST=<address> ./gradlew testDebugUnitTest --tests '*AcornLiveTest'` uses a real board over WiFi: first copy of the list 146 s (26.5 MB of pictures), a favourite and "tested" saved in 4 s while the Beeb ran.
   It leaves MEMORY TEST marked as tested on the card. Playing from the app isn't tested on the board yet. On the user's phone (Android 10) since 2026-12-24: list in 35 s, then the picture bundles with files, MB and time left.
   The old app asks for the size of every picture (2,449 on the Amiga side, 0.1 s each) before it fetches the first: minutes of "0 KB of 0 KB" on a first copy; the new one fetches the bundles first.
+- **Bluetooth and a copy don't go together (2026-12-24):** while the phone copied picture bundles, nine Bluetooth connects in a row got no answer; telnet answered in 0.1 s (one radio in the Pico). So while this phone copies, commands
+  go over WiFi first, and one unanswered connect is enough to try WiFi (`link/PicoConnector.kt`; not yet tried in a Play).
+- **Open: the pad missed movements in Zalaga** (user, first Play from the app, a copy running), then "seems ok now", with the copy still running. Suspect, not proven: mapped keys go out from `key_task` in `hid.c`, priority idle + 2, so a copy
+  may delay them. To compare: the same game without a copy.

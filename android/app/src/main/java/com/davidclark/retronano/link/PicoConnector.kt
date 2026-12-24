@@ -19,12 +19,18 @@ enum class LinkMode(val label: String) { AUTO("Auto"), BLUETOOTH("Bluetooth"), W
  * * A Bluetooth connect that fails before anything was sent is tried again, up to 3 times, 0.5 s apart.
  * * Then WiFi (telnet): the last reported address first, then `<host>.local`; again only while nothing was sent.
  * * Once a command may have reached the Pico, nothing is resent and no other link is tried.
+ * * While this phone copies lists or pictures from the board ([copying]), WiFi goes first: the Pico has one radio for both,
+ *   and a copy at full speed leaves Bluetooth no answer (2026-12-24: nine tries in a row), while telnet answers in 0.1 s.
+ * * No answer at all to a Bluetooth connect, and WiFi known: WiFi next, instead of two more waits.
  * * While the Pico's shell is busy with another client, it waits and tries again for up to 20 s.
  */
 class PicoConnector(private val context: Context, val central: BleCentral, val store: SystemStore) {
     /** What the batch in progress is doing, for the screen. */
     var activity by mutableStateOf<String?>(null)
         private set
+
+    /** Set by the app: this phone is copying from that system's card. */
+    var copying: (String) -> Boolean = { false }
 
     private val bleFailedAt = mutableMapOf<String, Long>()
 
@@ -75,7 +81,6 @@ class PicoConnector(private val context: Context, val central: BleCentral, val s
         val tag = if (round > 1) " (round $round)" else ""
         val attempts = mutableListOf<String>()
         var last: BatchResult? = null
-        var sawBusy = false
 
         central.refreshState()
         val bleUsable = system.bleId != null && central.state == BtState.ON
@@ -87,6 +92,11 @@ class PicoConnector(private val context: Context, val central: BleCentral, val s
         }
         if (mode == LinkMode.AUTO && bleUsable && bleRecentlyFailed && round == 1) {
             attempts += "Bluetooth skipped: it failed less than ${BLE_RETRY_AFTER_MS / 1000} s ago"
+        }
+
+        if (mode == LinkMode.AUTO && copying(systemId)) {
+            val r = overWifi(systemId, commands, timeoutMs, stopWhen, round, tag, attempts)
+            if (r != null && (!r.result.isConnectionFailure || r.sawBusy || !tryBle)) return r
         }
 
         if (tryBle) {
@@ -111,17 +121,30 @@ class PicoConnector(private val context: Context, val central: BleCentral, val s
                 }
                 attempts += "Bluetooth try $attempt$tag: ${r.failure!!.description}"
                 if (r.failure is LinkError.BluetoothUnavailable) break
+                if (mode == LinkMode.AUTO && r.noAnswer && !store.system(systemId)?.telnetHosts.isNullOrEmpty()) break
                 if (attempt < BLE_CONNECT_TRIES) delay(500)
             }
             if (mode == LinkMode.BLUETOOTH) return Attempt(last!!, attempts)
             bleFailedAt[systemId] = System.currentTimeMillis()
         }
 
-        val hosts = store.system(systemId)?.telnetHosts ?: emptyList()
-        if (hosts.isEmpty()) {
+        val w = overWifi(systemId, commands, timeoutMs, stopWhen, round, tag, attempts)
+        if (w == null) {
             attempts += "WiFi: no address or hostname known yet"
             return Attempt(last ?: BatchResult(link = LinkKind.WIFI, failure = LinkError.NoAddress), attempts)
         }
+        // neither answers: the next batch may try Bluetooth again
+        if (w.result.isConnectionFailure && !w.sawBusy) bleFailedAt.remove(systemId)
+        return w
+    }
+
+    /** Null: no address known. */
+    private suspend fun overWifi(systemId: String, commands: List<String>, timeoutMs: Long, stopWhen: ((CommandReply) -> Boolean)?,
+                                 round: Int, tag: String, attempts: MutableList<String>): Attempt? {
+        val hosts = store.system(systemId)?.telnetHosts ?: emptyList()
+        if (hosts.isEmpty()) return null
+        var last: BatchResult? = null
+        var sawBusy = false
         for (host in hosts) {
             activity = if (round > 1) "Pico busy, trying WiFi again..." else "WiFi, $host..."
             val r = TelnetLink(host).run(commands, timeoutMs, stopWhen)
