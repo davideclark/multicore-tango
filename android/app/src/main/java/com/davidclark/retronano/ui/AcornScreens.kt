@@ -132,6 +132,18 @@ class AcornJobs(private val app: RetroNanoApp, private val session: SystemSessio
         }
     }
 
+    /** On the machine that runs if it has joysticks (Beeb, Master), else on the Beeb. */
+    fun testJoystick() = start("Test joystick") {
+        try {
+            val machine = session.board.refresh().running.takeIf { it == "master" } ?: "beeb"
+            AcornPlay.play(session.board, sys, machine, AcornPlay.JOYSTICK_TEST, emptyMap(), "joystick test") { log ->
+                if (session.acornChanges.pending.isNotEmpty() && !session.acornChanges.flush(force = true)) log.lines += "not saved yet: ${session.acornChanges.why}"
+            }
+        } catch (e: StepsError) {
+            StepLog(ok = false, lines = mutableListOf(e.message ?: "failed"))
+        }
+    }
+
     fun switch(machine: String) = start("Start the ${Cores.name(machine)}") {
         AcornPlay.act(session.board) { log ->
             if (session.acornChanges.pending.isNotEmpty()) session.acornChanges.flush(force = true)
@@ -257,7 +269,9 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AmigaButton("Break", { jobs.reset(false) }, compact = true, enabled = jobs.running == null)
                         AmigaButton("Reset", { jobs.reset(true) }, compact = true, enabled = jobs.running == null)
+                        AmigaButton("Test joystick", { jobs.testJoystick() }, compact = true, enabled = jobs.running == null)
                     }
+                    Caption("Test joystick shows on the BBC Micro's or Master's screen what it sees: fire, left/right (255 to 0) and up/down (255 to 0), about 128 in the middle.")
                     JobView(session, jobs, app)
                 }
             }

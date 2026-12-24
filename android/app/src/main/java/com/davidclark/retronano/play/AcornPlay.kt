@@ -55,6 +55,11 @@ object AcornPlay {
 
     data class Start(val lines: List<String>, val shift: Boolean)
 
+    /** Shows on the Beeb's or Master's screen what it sees (the web launcher's JOYSTICK_TEST): the fire buttons (1, 2, 3 = both),
+     *  then joystick 1's left/right (left 255, right 0) and up/down (up 255, down 0), about 128 in the middle. */
+    val JOYSTICK_TEST = Start(listOf("10 CLS:PRINT TAB(0,4)\"FIRE  LEFT/RIGHT  UP/DOWN\"",
+        "20 PRINT TAB(0,6);ADVAL(0)AND3;TAB(6,6);ADVAL(1)DIV256;\"   \";TAB(18,6);ADVAL(2)DIV256;\"   \":GOTO 20", "RUN"), shift = false)
+
     // ---- what a record says
     fun machineOf(rec: JsonObject) = rec.str("machine") ?: rec.str("profile") ?: "beeb"
 

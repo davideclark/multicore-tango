@@ -55,6 +55,7 @@ class AcornTest {
         assertTrue(c.indexOf("reset") > 1)                       // the co-processor goes with a full reset only
         assertEquals("padmap set 2 cross 28", c.last())
         assertEquals("key release", c[c.size - 2])               // no key left down
+        for (x in listOf("beeb", "master")) AcornPlay.JOYSTICK_TEST.lines.forEach { AcornPlay.keyCommands(it, sys.machines.getValue(x)) }      // a key for every sign
         val fresh = AcornPlay.commands(sys, sys.machines.getValue("beeb"), s, emptyMap(), copro = false, fresh = true)
         assertFalse("reset" in fresh)                            // a core just loaded has its ROMs afresh
         val atom = AcornPlay.commands(sys, sys.machines.getValue("atom"), AcornPlay.Start(listOf("A", "B"), false), emptyMap(), false, false)

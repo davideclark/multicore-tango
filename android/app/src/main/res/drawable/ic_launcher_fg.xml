@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A floppy disk in the screens' orange (our own drawing). -->
+<!-- A joystick on a base with three stripes, one per system in the colours of the first page's tiles (our own drawing). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF8800"
-        android:pathData="M34,32h34l8,8v36a2,2 0,0 1,-2 2H34a2,2 0,0 1,-2 -2V34a2,2 0,0 1,2 -2z" />
-    <path android:fillColor="#001838" android:pathData="M42,32h20v14H42z" />
-    <path android:fillColor="#FF8800" android:pathData="M54,35h5v8h-5z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M40,56h28v18H40z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M50.5,42h7v20h-7z" />
+    <path android:fillColor="#FF8800" android:pathData="M54,25a10.5,10.5 0,1 1,0 21a10.5,10.5 0,1 1,0 -21z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M44,60h20l4,6h-28z" />
+    <path android:fillColor="#FF8800" android:pathData="M69,60h8v6h-8z" />
+    <path android:fillColor="#0077EE" android:pathData="M32,66h44a4,4 0,0 1,4 4v1h-52v-1a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#1FA060" android:pathData="M28,71h52v5h-52z" />
+    <path android:fillColor="#8A62E8" android:pathData="M28,76h52v1a4,4 0,0 1,-4 4h-44a4,4 0,0 1,-4 -4z" />
 </vector>
