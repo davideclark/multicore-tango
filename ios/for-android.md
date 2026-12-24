@@ -57,6 +57,8 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **Seen:** an Atom game was running, a C64 cartridge game was started from the iPhone app: blank screen, and the board was gone from the network (no ping, no telnet, for 30 s and more; the rest of the WiFi was fine).
   Nigel-1: Pico `c3eb2e7` (1.875), Tang set up with `c64-awake`.
 - **Perhaps the same earlier that evening:** the board was silent for at least 40 s and came back after a power-on. The phone had gone to sleep during a Play; which change of machine it was isn't known, nor whether the user had just switched it off.
+- **Coming back:** the user had to switch it off and on twice (what the first time showed isn't noted). Then the Pico went through the whole chain by itself, Atom to C64 included (`6 steps`, main loop after 4.0 s, network and card fine).
+- **Beside it:** `c64.ini` on that card, not made by the app, inserts `C64/Iceblox Plus.d64` and the cartridge `C64/Ouchrun Ef.crt` at every start of the C64, so that game starts by itself. No sign that it has to do with the hang.
 - **Not known:** the cause. Nothing could be read from the board while it was silent, and the Pico's trace starts afresh at each power-on. Guess: the C64 core didn't load, and without a core the Pico doesn't get as far as WiFi.
 - **What the tests covered:** `tools/switch_test.py` (40 changes, none hung, on Multicore-1) goes to the C64 from every machine, the Atom too, but only with an idle machine, never with a game running and not on Nigel-1.
 - **To look at:** the same change with an Atom game running, many times; the debug UART (the hang watch prints there) or the flash ID while it hangs.
