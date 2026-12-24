@@ -37,8 +37,12 @@ class Library(val root: File, val acorn: Boolean = false) {
         private set
     var acornDisks by mutableStateOf<Map<Int, CatalogTitle>>(emptyMap())
         private set
+    /** Disks being added, or whose adding was cut off. */
+    var acornAdding by mutableStateOf<Map<Int, CatalogTitle>>(emptyMap())
+        private set
     private class Loaded(val index: CatalogIndex, val sections: Map<String, List<CatalogTitle>>, val system: SystemInfo,
-                         val acorn: com.davidclark.retronano.play.AcornSystem?, val disks: Map<Int, CatalogTitle>)
+                         val acorn: com.davidclark.retronano.play.AcornSystem?, val disks: Map<Int, CatalogTitle>,
+                         val adding: Map<Int, CatalogTitle>)
 
     private var loadedStamp: Long? = null
     private var loadedPackStamp: Map<String, Long> = emptyMap()
@@ -88,6 +92,7 @@ class Library(val root: File, val acorn: Boolean = false) {
                 val sysText = File(root, "system.json").takeIf { it.isFile }?.readText()
                 val sys = sysText?.let { SystemInfo.parse(it) } ?: SystemInfo.NONE
                 val disks = mutableMapOf<Int, CatalogTitle>()
+                val adding = mutableMapOf<Int, CatalogTitle>()
                 val secs = mutableMapOf<String, MutableList<CatalogTitle>>()
                 for (key in versions.keys.keys) {
                     val f = File(root, "$key.txt")
@@ -98,6 +103,7 @@ class Library(val root: File, val acorn: Boolean = false) {
                         val t = try { CatalogTitle.fromRecord(section, letter, line.entry, line.rev, line.record()) }
                         catch (_: Exception) { continue }
                         if (acorn) {
+                            if (section == "disks" && AcornTitles.isAdding(t)) adding[line.entry] = t
                             val a = AcornTitles.forPages(t) ?: continue
                             if (section == "disks") a.entry?.let { disks[it] = a }
                             if (section == "disks" && !AcornTitles.isMore(a)) continue
@@ -116,14 +122,14 @@ class Library(val root: File, val acorn: Boolean = false) {
                     (if (acorn) TitleList.ACORN_SECTIONS else TitleList.SECTIONS).filter { (sid, _) -> sorted[sid]?.isNotEmpty() == true }
                         .map { (sid, name) -> CatalogIndex.Section(sid, name, sorted[sid]?.size ?: 0, "$sid") },
                     sys.profiles, sys.whd)
-                Result.success(Loaded(idx, sorted, sys, sysText?.takeIf { acorn }?.let { com.davidclark.retronano.play.AcornSystem.parse(it) }, disks))
+                Result.success(Loaded(idx, sorted, sys, sysText?.takeIf { acorn }?.let { com.davidclark.retronano.play.AcornSystem.parse(it) }, disks, adding))
             } catch (e: Exception) {
                 Result.failure(e)
             }
         }
         r.onSuccess { v ->
             index = v?.index; sections = v?.sections ?: emptyMap(); system = v?.system ?: SystemInfo.NONE; error = null
-            acornSystem = v?.acorn; acornDisks = v?.disks ?: emptyMap()
+            acornSystem = v?.acorn; acornDisks = v?.disks ?: emptyMap(); acornAdding = v?.adding ?: emptyMap()
             images.evictAll()
         }.onFailure { e ->
             error = "The title list could not be read: ${e.message}"

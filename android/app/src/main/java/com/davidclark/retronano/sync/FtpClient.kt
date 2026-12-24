@@ -139,10 +139,11 @@ class FtpClient(val host: String, private val user: String = "retronano", privat
 
     /** Uploads [bytes] as [path] (replacing it); [sent] hears the bytes sent so far, every 64 KB and at the end
      *  (then the Pico still writes before its 226). */
-    fun store(path: String, bytes: ByteArray, sent: (Int) -> Unit = {}) {
+    fun store(path: String, bytes: ByteArray, offset: Long? = null, sent: (Int) -> Unit = {}) {
         val d = openPassive()
         data = d
         try {
+            if (offset != null) command("REST $offset", 350)       // into the file, which keeps its size and the rest
             command("STOR $path", 150, 125)
             try {
                 val out = d.getOutputStream()

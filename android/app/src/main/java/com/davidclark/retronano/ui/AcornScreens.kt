@@ -149,6 +149,32 @@ class AcornJobs(private val app: RetroNanoApp, private val session: SystemSessio
         }
     }
 
+    /** Something with files on the card. [restarts]: it restarts a running Acorn anyway, so the Atom is no reason to wait. */
+    fun edit(name: String, restarts: Boolean, work: suspend (com.davidclark.retronano.library.AcornEditor, StepLog, (String) -> Unit) -> Unit) = start(name) {
+        AcornPlay.act(session.board) { log ->
+            val now = session.board.refresh()
+            when (val block = Cores.writeBlock(now)) {
+                null -> {}
+                "atom", "acorn" -> if (!restarts) throw StepsError("The ${Cores.name(now.running)} is running, and saving would restart it: change to another machine first.")
+                else -> throw StepsError(block)
+            }
+            val host = app.store.system(session.systemId)?.telnetHosts?.firstOrNull() ?: throw StepsError("This needs WiFi: the board has no WiFi address yet.")
+            if (session.acornChanges.pending.isNotEmpty() && !session.acornChanges.flush(force = restarts))
+                throw StepsError("Your earlier changes could not be saved first: ${session.acornChanges.why}")
+            try {
+                work(com.davidclark.retronano.library.AcornEditor(session.board, host, session.acornLibrary, session.acornSync), log) { session.board.step = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: StepsError) {
+                throw e
+            } catch (e: Exception) {
+                throw StepsError(e.message ?: e.javaClass.simpleName)
+            } finally {
+                session.acornLibrary.reloadIfChanged()
+            }
+        }
+    }
+
     fun sendControls(t: CatalogTitle, quiet: Boolean = false) = start(if (quiet) "Controls" else "Send the controls") {
         AcornPlay.act(session.board) { log ->
             val m = session.board.refresh().running
@@ -242,7 +268,9 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } }, compact = true, enabled = host != null)
                         AmigaButton("Details", { nav.push(Route.AcornList(systemId)) }, compact = true)
+                        AmigaButton("Add disk", { nav.push(Route.AcornAddDisk(systemId)) }, compact = true)
                     }
+                    if (library.acornAdding.isNotEmpty()) Caption("Adding a disk was cut off, or another launcher is adding one: see Add disk.", Theme.star)
                     library.error?.let { Caption(it, Theme.warn) }
                 }
             }

@@ -4,6 +4,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,13 +46,17 @@ import com.davidclark.retronano.Nav
 import com.davidclark.retronano.RetroNanoApp
 import com.davidclark.retronano.Route
 import com.davidclark.retronano.library.AcornChanges
+import com.davidclark.retronano.library.AcornEditor
 import com.davidclark.retronano.library.AcornTitles
 import com.davidclark.retronano.library.CatalogTitle
+import com.davidclark.retronano.library.Pictures
 import com.davidclark.retronano.play.AcornPads
 import com.davidclark.retronano.play.AcornPlay
 import com.davidclark.retronano.play.Cores
 import com.davidclark.retronano.play.PadMap
 import com.davidclark.retronano.play.StepsError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
@@ -101,6 +108,7 @@ fun AcornTitleScreen(app: RetroNanoApp, nav: Nav, systemId: String, opened: Cata
                 disk?.let { AcornTitles.first(it) }?.let { Labeled("First side", "disk $it, in drive 0") }
                 Labeled("Machine", Cores.name(machine))
             }
+            PictureButtons(jobs, t, rec, enabled = !gone)
             if (gone) Text("This title has been removed from the list (on another launcher).", color = Theme.warn, fontWeight = FontWeight.SemiBold)
             if (lists) Text("This disk doesn't start by itself: pick a program below.", color = Theme.accent)
 
@@ -172,6 +180,31 @@ fun AcornTitleScreen(app: RetroNanoApp, nav: Nav, systemId: String, opened: Cata
                 AmigaButton("Reset", { jobs.reset(true) }, Modifier.weight(1f), enabled = jobs.running == null)
             }
         }
+    }
+}
+
+/** Change, Remove, Original picture: on the card, for every launcher. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PictureButtons(jobs: AcornJobs, t: CatalogTitle, rec: JsonObject, enabled: Boolean) {
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) jobs.edit("Change the picture", restarts = false) { editor, _, say ->
+            say("Making the picture's sizes")
+            val b = withContext(Dispatchers.IO) { Pictures.load(context, uri) }
+            editor.setPicture(t, AcornEditor.Picture.New(b), say)
+        }
+    }
+    val on = enabled && jobs.running == null
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AmigaButton(if (t.shot == null) "Add picture" else "Change picture",
+            { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, compact = true, enabled = on)
+        if (t.shot != null) AmigaButton("Remove picture", {
+            jobs.edit("Remove the picture", restarts = false) { editor, _, say -> editor.setPicture(t, AcornEditor.Picture.None, say) }
+        }, compact = true, enabled = on)
+        if (AcornEditor.hasOriginal(rec)) AmigaButton("Original picture", {
+            jobs.edit("Original picture", restarts = false) { editor, _, say -> editor.setPicture(t, AcornEditor.Picture.Original, say) }
+        }, compact = true, enabled = on)
     }
 }
 

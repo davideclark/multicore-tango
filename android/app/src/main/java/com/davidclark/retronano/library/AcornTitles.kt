@@ -15,13 +15,15 @@ object AcornTitles {
     private fun JsonObject.on(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true
 
     fun id(t: CatalogTitle) = "${t.section}/${t.entry}"
+    /** A disk being added, by whichever launcher. */
+    fun isAdding(t: CatalogTitle) = t.record?.on("adding") == true
     fun isMore(t: CatalogTitle) = t.record?.on("more") == true
 
     /** The title as the pages show it; null: a disk being added. Its folder is its title's letter (a disk's letter file is its
      *  hundreds, [CatalogTitle.libLetter]). */
     fun forPages(t: CatalogTitle): CatalogTitle? {
         val rec = t.record ?: return null
-        if (rec.on("adding")) return null
+        if (isAdding(t)) return null
         return t.copy(folder = TitleListWriter.folderOf(t.title), added = rec["added"] != null,
             publisher = t.publisher ?: if (t.section == "disks") "Disk ${t.entry}" else null)
     }

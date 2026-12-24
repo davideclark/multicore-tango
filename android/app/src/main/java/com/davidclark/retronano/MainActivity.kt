@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import com.davidclark.retronano.library.CatalogIndex
 import com.davidclark.retronano.library.CatalogTitle
 import com.davidclark.retronano.link.BleCentral
+import com.davidclark.retronano.ui.AcornAddDiskScreen
 import com.davidclark.retronano.ui.AcornControlsScreen
 import com.davidclark.retronano.ui.AcornHomeScreen
 import com.davidclark.retronano.ui.AcornSectionScreen
@@ -44,6 +45,7 @@ sealed class Route {
     data class AcornSection(val systemId: String, val section: CatalogIndex.Section) : Route()
     data class AcornTitle(val systemId: String, val title: CatalogTitle) : Route()
     data class AcornControls(val systemId: String, val title: CatalogTitle) : Route()
+    data class AcornAddDisk(val systemId: String) : Route()
     data class AcornList(val systemId: String) : Route()
     data class Section(val systemId: String, val section: CatalogIndex.Section) : Route()
     data class Title(val systemId: String, val title: CatalogTitle) : Route()
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
                     is Route.AcornSection -> AcornSectionScreen(app, nav, r.systemId, r.section, back)
                     is Route.AcornTitle -> AcornTitleScreen(app, nav, r.systemId, r.title, back)
                     is Route.AcornControls -> AcornControlsScreen(app, r.systemId, r.title, back)
+                    is Route.AcornAddDisk -> AcornAddDiskScreen(app, nav, r.systemId, back)
                     is Route.AcornList -> PhoneDataScreen(app, r.systemId, back, acorn = true)
                     is Route.Section -> SectionScreen(app, nav, r.systemId, r.section, back)
                     is Route.Title -> TitleScreen(app, nav, r.systemId, r.title, back)
