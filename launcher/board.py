@@ -1,7 +1,8 @@
 """The board: the one way every part of the launcher reaches its Pico (telnet; ftp_put.connect asks here first).
 
-An Acorn restarts whenever the Pico uses the SD card, and the Amiga's settings mean something else on an Acorn. So while an
-Acorn runs only the commands in HARMLESS go through; all others, and every FTP session, are refused with AcornRuns.
+An Acorn restarts whenever the Pico uses the SD card, and one machine's settings mean something else on another. So a command
+that isn't in HARMLESS goes through only while a machine it is meant for runs (the Amiga unless the caller says otherwise), and
+FTP only while the Amiga runs; the rest is refused with AcornRuns.
 
 Which machine runs is asked once per telnet connection: another core restarts the Pico, which ends the connection. Each new
 connection also checks the Pico's name, so that a changed IP address can't lead to another board.
@@ -18,12 +19,12 @@ UPDATE_AWAY_S = 5           # until it has surely left the machine
 UPDATE_S = 300              # all cores and ROMs take a minute or two
 SWITCH_S = 75               # the Pico restarts, the machine starts, the WiFi joins again
 KEEP_S = 2.0                # require() and running() believe an answer this long
-MACHINES = {"amiga": "Amiga", "beeb": "BBC Micro", "master": "BBC Master", "electron": "Electron", "atom": "Atom"}
-HARMLESS = re.compile(r"(machine( [a-z]+)?|name|version|quiet|wifi status|update( start [0-9]+)?)$")  # none touches the card, or the machine without being asked to
+MACHINES = {"amiga": "Amiga", "beeb": "BBC Micro", "master": "BBC Master", "electron": "Electron", "atom": "Atom", "c64": "Commodore 64"}
+HARMLESS = re.compile(r"(machine( [a-z0-9]+)?|name|version|quiet|wifi status|update( start [0-9]+)?)$")  # none touches the card, or the machine without being asked to
 
 
 class AcornRuns(RuntimeError):
-    """Refused: it needs the Amiga, and an Acorn runs."""
+    """Refused: it needs another machine than the one that runs."""
 
 
 class Busy(RuntimeError):
@@ -166,10 +167,10 @@ class Pico:
         self.seen = (self.machine, time.monotonic())
         return self.machine
 
-    def _refuse(self, m):
-        raise AcornRuns(f"the {MACHINES[m]} is running; this needs the Amiga")
+    def _refuse(self, m, need="amiga"):
+        raise AcornRuns(f"the {MACHINES[m]} is running; this needs the {MACHINES[need]}")
 
-    def command(self, line, timeout=8):
+    def command(self, line, timeout=8, on=("amiga",)):
         """Send one command; the reply's lines. Sent again only when the session was already dead before anything went
         out: a repeated mount or reset is not harmless."""
         if self.switcher and self.switcher != threading.get_ident():
@@ -180,8 +181,8 @@ class Pico:
                     if not self.sock:
                         self._connect()
                     self._drain()
-                    if not HARMLESS.match(line) and self._which() != "amiga":
-                        self._refuse(self.machine)
+                    if not HARMLESS.match(line) and self._which() not in on:
+                        self._refuse(self.machine, on[0])
                 except (OSError, ConnectionError, TimeoutError):
                     self._close()
                     if attempt == 2:

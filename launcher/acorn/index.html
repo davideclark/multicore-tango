@@ -221,7 +221,7 @@ async function refreshState(connect) {
     state = await api("/api/state" + (connect ? "?connect=1" : ""));
     if (state.busy) setStatus(`${state.system} is busy…`, "");
     else if (state.error) setStatus(state.error, "bad");
-    else if (state.machine === "amiga") setStatus("The Amiga is running. Play switches the board to the game's machine.", "ok");
+    else if (state.machine === "amiga" || state.machine === "c64") setStatus(`The ${state.machine === "c64" ? "Commodore 64" : "Amiga"} is running. Play switches the board to the game's machine.`, "ok");
     else if (state.machine) setStatus(`${state.system} · ${MACHINES[state.machine] || state.machine} · Pico ${state.firmware}${state.connected ? "" : " · Bluetooth resting"}`, "ok");
     else setStatus(`${state.system} not asked yet`, "");
     if (state.machine !== before && view.name === "landing") render();

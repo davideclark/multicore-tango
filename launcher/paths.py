@@ -12,6 +12,7 @@ AMIGA_DATA = os.path.join(DATA, "amiga")
 ACORN_REPO = os.path.join(os.path.dirname(REPO), "acorn-tango")
 ACORN_WEB = os.path.join(ACORN_REPO, "web")
 ACORN_DATA = os.path.join(DATA, "acorn")
+C64_DATA = os.path.join(DATA, "c64")
 _COLLECTION = os.path.join(ACORN_REPO, "downloads", "sdcard", "multi_disk_image.img")     # what is on Multicore-1's card
 
 OUR_COLLECTION = os.path.join(ACORN_DATA, "multi_disk_image.img")       # once a disk was added: acorn-tango's stays as it is

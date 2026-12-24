@@ -31,6 +31,7 @@ ELECTRON = {**COMMON, "@": (0x27, SHIFT), "[": (0x4D, SHIFT), "^": (0x50, SHIFT)
             "`": (0x52, SHIFT), "]": (0x4D, CTRL), "~": (0x50, CTRL), "\\": (0x4F, CTRL), "}": (0x51, CTRL), "{": (0x52, CTRL)}
 KEYS = {"beeb": BBC, "master": BBC, "electron": ELECTRON, "atom": COMMON}
 MACHINES = ("beeb", "master", "electron", "atom")
+OTHERS = {"amiga": "Amiga", "c64": "Commodore 64"}
 
 
 class PicoError(Exception):
@@ -171,8 +172,8 @@ class Pico:
             return
         if not self.here:
             self.running()
-        if self.here == "amiga":
-            raise AmigaRuns("the Amiga is running; this needs an Acorn")
+        if self.here not in MACHINES:
+            raise AmigaRuns(f"the {OTHERS.get(self.here, self.here)} is running; this needs an Acorn")
 
     def close(self):
         with self.lock:
@@ -220,7 +221,7 @@ class Pico:
                             raise PicoError(f"{c}: {r}")
                 time.sleep(hold)
             finally:
-                if self.connected() and self.here != "amiga":
+                if self.connected() and self.here in MACHINES:
                     self.command("key release")     # never leave Shift down
 
     def type(self, text, machine):

@@ -2,7 +2,7 @@
 
   python -m launcher [--pico multicore-1.local] [--port 8090] [--lan]
 
-/ has a button per system, /amiga/ and /acorn/ are their launchers. One board (board.py) serves them all.
+/ has a button per system, /amiga/, /acorn/ and /c64/ are their launchers. One board (board.py) serves them all.
 """
 import argparse
 import json
@@ -13,12 +13,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import board, paths
 from .acorn import server as acorn
+from .c64 import server as c64
 from .amiga import cardlib, ftp_put, server as amiga, sysdata
 
 # the first page's buttons, in order; a new system is a line here and a part in ROUTES
 SYSTEMS = [{"name": "Amiga", "path": "/amiga/", "color": "#ff9d3c", "about": "Games, demos, Workbench"},
-           {"name": "Acorn", "path": "/acorn/", "color": "#5cc8a0", "about": "BBC Micro, Master, Electron, Atom"}]
-ROUTES = {"amiga": amiga.Handler, "acorn": acorn.Handler}
+           {"name": "Acorn", "path": "/acorn/", "color": "#5cc8a0", "about": "BBC Micro, Master, Electron, Atom"},
+           {"name": "Commodore 64", "path": "/c64/", "color": "#8f8bff", "about": "Cartridges and disks"}]
+ROUTES = {"amiga": amiga.Handler, "acorn": acorn.Handler, "c64": c64.Handler}
 BLUETOOTH = {"multicore-1": "2C:CF:67:EC:51:B0"}           # the boards this launcher may type on; never a search by name
 
 
@@ -145,6 +147,7 @@ def make(pico, settle_ms=1500):
     amiga.Handler.launcher = amiga.Launcher(pico, card, settle_ms)
     amiga.Handler.adder = amiga.addtitle.Adder(amiga.Handler.launcher)
     acorn.Handler.launcher = acorn.Launcher(paths.collection(), pico)
+    c64.Handler.launcher = c64.Launcher(pico)
     Handler.pico, Handler.name = pico, sysdata.name or pico.name
     return card
 

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commodore 64 Launcher</title>
+<style>
+  :root { --bg: #12141a; --panel: #1c1f28; --card: #232733; --line: #343a4a; --text: #e8eaf0; --dim: #9aa1b2; --accent: #8f8bff; --ink: #0f0d2b; --ok: #4cc38a; --bad: #ef5d5d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header, footer { display: flex; gap: 10px; align-items: center; padding: 8px; background: var(--panel); }
+  header { border-bottom: 1px solid var(--line); min-height: 56px; } footer { border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+  h1 { flex: 1; margin: 0 6px; font-size: 18px; color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 10px; }
+  .btn { font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  a.btn { display: flex; align-items: center; text-decoration: none; font-size: 18px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 700; }
+  .btn:hover, .btn:focus-visible { outline: 2px solid var(--accent); }
+  .grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .row { display: flex; gap: 8px; align-items: center; min-height: 68px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .row div { flex: 1; min-width: 0; } .row b { overflow-wrap: anywhere; } .row span, .empty { color: var(--dim); font-size: 13px; }
+  .empty { padding: 24px; text-align: center; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); } #dot.ok { background: var(--ok); } #dot.bad { background: var(--bad); }
+  #status { flex: 1; }
+  dialog { width: min(560px, 92%); border: 2px solid var(--accent); border-radius: 14px; background: var(--panel); color: var(--text); padding: 18px; }
+  dialog::backdrop { background: rgba(0,0,0,.55); } h2 { margin: 0 0 8px; font-size: 18px; color: var(--accent); }
+  pre { margin: 0 0 12px; white-space: pre-wrap; color: var(--dim); font: 13px/1.5 ui-monospace, Consolas, monospace; }
+  @media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><a class="btn" href="/" title="All systems">&lt;</a><h1>Commodore 64</h1></header>
+<main id="main"><div class="empty">Asking the board…</div></main>
+<footer><i id="dot"></i><span id="status" role="status"></span><button class="btn" id="restart" title="Back to the blue start screen, without a cartridge">Restart C64</button></footer>
+<dialog id="dlg"><h2 id="what"></h2><pre id="log"></pre><button class="btn" id="close" hidden>Close</button></dialog>
+<script>
+const $ = (s) => document.querySelector(s);
+const NAMES = { cartridge: "Cartridge", disk: "Disk", program: "Program" };
+let shown = "", running = false;
+const add = (to, tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; to.append(e); return e; };
+function draw(games) {
+  if (JSON.stringify(games) === shown) return;
+  shown = JSON.stringify(games);
+  $("#main").replaceChildren();
+  if (!games.length) return add($("#main"), "div", "No games yet: put .crt, .d64 or .prg files into the card's C64 folder.", "empty");
+  const grid = add($("#main"), "div", "", "grid");
+  for (const g of games) {
+    const row = add(grid, "div", "", "row"), text = add(row, "div");
+    add(text, "b", g.title); add(text, "br"); add(text, "span", NAMES[g.files[0].kind]);
+    g.files.forEach((f, i) => { add(row, "button", i ? NAMES[f.kind] : "Play", i ? "btn" : "btn primary").onclick = () => run(g.title, "api/play", { file: f.file }); });
+  }
+}
+async function look() {
+  if (running) return;
+  let r;
+  try { r = await (await fetch("api/games")).json(); } catch (e) { r = { error: "The launcher on the PC has stopped" }; }
+  if (running) return;
+  if (r.games) draw(r.games);
+  $("#dot").className = r.error ? "bad" : r.busy ? "" : "ok";
+  $("#status").textContent = r.error || (r.busy ? "The board is busy" : r.machine === "Commodore 64" ? "Commodore 64 is running" : `${r.machine} is running. Play switches the board to the Commodore 64.`);
+}
+async function run(title, path, body) {
+  if (running) return;
+  running = true;
+  $("#what").textContent = title; $("#log").textContent = "Starting…"; $("#close").hidden = true; $("#dlg").showModal();
+  const steps = setInterval(async () => {
+    try { const s = (await (await fetch("api/progress")).json()).steps; if (running && s.length) $("#log").textContent = s.join("\n"); } catch (e) { }
+  }, 500);
+  let r;
+  try { r = await (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(); }
+  catch (e) { r = { ok: false, log: ["The launcher on the PC has stopped"] }; }
+  clearInterval(steps); running = false;
+  $("#log").textContent = r.log.join("\n"); $("#close").hidden = false;
+  if (r.ok) setTimeout(() => { if (!running) $("#dlg").close(); }, 1500);
+  look();
+}
+$("#close").onclick = () => $("#dlg").close();
+$("#dlg").oncancel = (e) => { if (running) e.preventDefault(); };
+$("#restart").onclick = () => run("Restart the C64", "api/restart", {});
+look();
+setInterval(() => { if (!document.hidden) look(); }, 10000);
+</script>
+</body>
+</html>

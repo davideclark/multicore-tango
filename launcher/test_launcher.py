@@ -26,10 +26,12 @@ from PIL import Image
 
 from . import __main__ as launcher, board, paths
 from .acorn import adddisk, mmb
+from .c64 import server as c64_server
 from .amiga import addtitle, cardlib, librecord, pictures
 from .acorn import pico as acorn_pico, server as acorn_server
 from .amiga import ftp_put
 
+C64_ONLY = ("mount 0 C64/", "mount 1 C64/", "mount 2 C64/", "eject 1", "ls /C64", "key ")      # what may reach a running C64
 SAFE = ("machine", "name", "version", "quiet", "wifi status", "update")
 
 
@@ -60,7 +62,10 @@ class FakePico(socketserver.ThreadingTCPServer):
         """forbidden: only harmless questions may come this way now."""
         self.log.append((self.machine, line))
         if forbidden and line not in SAFE and not line.startswith(("machine ", "update start ")):
-            self.bad.append(line)
+            if self.machine != "c64" or not line.startswith(C64_ONLY):
+                self.bad.append(line)
+        if line == "ls /C64":
+            return "Both.d64\r\nBoth.crt\r\nOther.D64\r\nTool.prg\r\nnotes.txt\r\nsub/\r\nOK 6", None
         if line == "machine":
             return f"running: {self.machine}\r\nsaved: {self.machine}\r\n0 steps", None
         if line.startswith("machine "):
@@ -401,7 +406,8 @@ class Tests(unittest.TestCase):
         cls.patches = [mock.patch.object(ftplib, "FTP", NoFtp), mock.patch("launcher.amiga.cardlib.HERE", cls.dir),
                        mock.patch("launcher.amiga.sysdata.SYSTEMS", cls.dir + "/systems"), mock.patch.object(paths, "AMIGA_DATA", cls.dir),
                        mock.patch.object(paths, "ACORN_DATA", cls.dir + "/acorn"), mock.patch.object(acorn_pico, "Pico", FakeBluetooth),
-                       mock.patch.object(acorn_server, "BOOT_WAIT", none), mock.patch.object(acorn_server, "LINE_WAIT", none),
+                       mock.patch.object(paths, "C64_DATA", cls.dir + "/c64"), mock.patch.object(c64_server, "BOOT_S", 0), mock.patch.object(c64_server, "HOLD_S", 0),
+                       mock.patch.object(c64_server, "GAP_S", 0), mock.patch.object(acorn_server, "BOOT_WAIT", none), mock.patch.object(acorn_server, "LINE_WAIT", none),
                        mock.patch.object(acorn_server, "DIN_WAIT", 0), mock.patch.object(acorn_server, "FULL_RESET_WAIT", 0)]
         for p in cls.patches:
             p.start()
@@ -456,6 +462,63 @@ class Tests(unittest.TestCase):
             for t in s["titles"]:
                 if s["id"] == "games" and want(t):
                     return t
+
+    # ---- the C64
+    def sent(self, *machines):
+        return [c for m, c in self.fake.log if m in (machines or ("c64",)) and c not in SAFE]
+
+    def test_c64_list(self):
+        self.be("c64")
+        r = self.get("/c64/api/games")
+        self.assertEqual((r["machine"], r["error"]), ("Commodore 64", ""))
+        self.assertEqual([(g["title"], [f["file"] for f in g["files"]]) for g in r["games"]],
+                         [("Both", ["Both.crt", "Both.d64"]), ("Other", ["Other.D64"]), ("Tool", ["Tool.prg"])])
+        self.assertEqual(self.get("/api/board"), {"machine": "Commodore 64"})
+        self.be("atom")                                 # the list stays, and the card isn't touched (tearDown looks)
+        self.assertEqual(len(self.get("/c64/api/games")["games"]), 3)
+        self.assertEqual(self.sent("atom"), [])
+        self.be("amiga")
+        self.assertEqual(len(self.get("/c64/api/games")["games"]), 3)
+
+    def test_c64_play(self):
+        self.be("c64")
+        self.get("/c64/api/games")
+        for start in ("atom", "amiga", "c64"):
+            for file in ("Both.crt", "Other.D64", "Tool.prg"):
+                self.be(start)
+                r = self.post("/c64/api/play", file=file)
+                self.assertTrue(r["ok"], r)
+                self.assertEqual(self.fake.machine, "c64")
+                sent = self.sent()
+                keys = [c for c in sent if c.startswith("key ")]
+                if file == "Both.crt":
+                    self.assertEqual(sent, ["mount 1 C64/Both.crt"])
+                elif file == "Tool.prg":
+                    self.assertEqual(sent, ["eject 1", "mount 2 C64/Tool.prg"])
+                else:
+                    self.assertEqual(sent[:2], ["mount 0 C64/Other.D64", "eject 1"])
+                    self.assertEqual(keys, sent[2:])
+                    self.assertEqual(keys[-3:], ["key 28 down", "key 28 up", "key release"])
+                    self.assertEqual(sum(c.endswith("down") for c in keys), sum(c.endswith("up") for c in keys))
+
+    def test_c64_refuses(self):
+        self.be("c64")
+        for file in ("notes.txt", "../BEEB.MMB", "nothere.crt", 5):
+            self.assertIn("bad request", self.post("/c64/api/play", file=file)["log"][0])
+        self.assertEqual(self.sent(), [])
+        self.be("atom")
+        self.assertIn("this needs the Commodore 64", self.post("/c64/api/restart")["log"][0])
+        self.assertEqual(self.sent("atom"), [])
+
+    def test_the_others_leave_the_c64_alone(self):
+        self.be("c64")
+        for path, body in (("reset", {}), ("eject", {"drive": 0}), ("wifi/scan", {})):
+            self.assertIn("Commodore 64 is running", " ".join(self.post("/amiga/api/" + path, **body)["log"]), path)
+        self.get("/amiga/lib/media/games/00/nothere.jpg", raw=True)
+        t = self.acorn("beeb", "Zalaga")
+        for path, body in (("reset", {"how": "break"}), ("reset", {"how": "ctrl"}), ("controls/send", {"id": t["id"]})):
+            self.assertIn("Commodore 64 is running", " ".join(self.post("/acorn/api/" + path, **body)["log"]), path)
+        self.assertEqual((self.sent(), NoFtp.tried), ([], []))
 
     def test_first_page(self):
         self.assertIn(b"Multicore Launcher", self.get("/", raw=True))

@@ -412,7 +412,7 @@ class Launcher:
 
         def work(log):
             try:
-                acorn = self.board.running() != "amiga"         # (this also checks that it is our board)
+                acorn = self.board.running() in picolink.MACHINES         # (this also checks that it is our board)
                 host = self.board.addr()
                 self.board.close()
                 if self.path != paths.OUR_COLLECTION:
