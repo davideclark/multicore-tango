@@ -11,7 +11,7 @@ options:
   xcodeVersion: "27.2"
 settings:
   base:
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: Y6T4299ML8
     CODE_SIGN_STYLE: Automatic
@@ -45,6 +45,7 @@ targets:
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Multicore
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO      # only SHA-1 sums of pictures
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Multicore connects to your FPGA computer's controller over Bluetooth to start games and change disks."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Multicore connects to your FPGA computer's controller over your WiFi network when Bluetooth is out of range."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
