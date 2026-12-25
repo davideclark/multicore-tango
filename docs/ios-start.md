@@ -2,6 +2,8 @@
 
 The job: the iPhone version of `android/` (0.5), a new app beside the old RetroNano one. Port what is there, in the same page layout and with the same names; the user likes the app as it is.
 
+**Done: the app is called TangoLauncher and is on TestFlight. Its state, what is still to be tried, and how to release it: `ios/README.md`.**
+
 ## Get
 - `git clone https://github.com/davideclark/multicore-tango` and `https://github.com/davideclark/amiga-tango` side by side (branch `ble` of amiga-tango). The FPGA submodules aren't needed.
 - Read `CLAUDE.md` (rules; the board is Multicore-1 only), `docs/shared-titles-and-apps.md` (decisions; "The new Android app" at the end), `docs/card-format-acorn.md`, `docs/card-format-c64.md`, and amiga-tango's `HANDOFF.md` for the iPhone app's history.

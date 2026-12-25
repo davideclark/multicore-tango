@@ -9,7 +9,7 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 ## 5. Play fails right after a change of machine (bug, 2026-12-24) - to do
 - **Seen on Nigel-1 (iPhone):** Play Firetrack: "Changing to the BBC Micro", then "The link dropped: the connection has timed out unexpectedly". The machine had changed; no start command was typed. The Pico then said `0 steps`: it had restarted with the Beeb already running.
 - **Likely cause (from the code, not proven):** the Pico restarts once more when it notices the new core's cold start (`sysctrl.c`, "FPGA cold boot detected"), after it has already answered `running: beeb`.
-- **iPhone:** `switchTo` wants the answer twice, 3 s apart, and Play asks its first question (`set`) again if it gets no answer. **Android:** `switchTo` in `play/Board.kt` and `play` in `play/AcornPlay.kt` go on at the first answer. The web launcher's `_switch` in `launcher/acorn/pico.py` too.
+- **iPhone:** `switchTo` wants the answer twice, 3 s apart, and Play asks its first question (`set`) again if it gets no answer. Since then Amiga to Beeb with Firetrack worked on Nigel-1 (user, once). **Android:** `switchTo` in `play/Board.kt` and `play` in `play/AcornPlay.kt` go on at the first answer. The web launcher's `_switch` in `launcher/acorn/pico.py` too.
 - Also: the reason of a failed action stands in red under "failed" (iPhone `ResultView`), without opening the lines. And the phone stays awake while a Play, a change of machine or a save runs, not only during copies: a phone that slept cut a Play off half-way.
 
 ## 4. A star or note saved with the next Play spoils that Play on the Atom (bug, 2026-12-24) - to do
