@@ -3,6 +3,16 @@
 Written on the Mac, for the PC. Each entry is something the iPhone app now does differently from `android/` on purpose. Newest first.
 When Android has it, the PC marks the entry "done in Android <version>". iPhone-only fixes aren't listed.
 
+## 7. A game's saved disk plan that can't start the game (Nigel-1, 2026-12-26; user) - to decide, all launchers
+- **Seen:** The Pioneer Plague gave Guru `0000000A.00C01570` at every Play. Its record (games/1591) had `"plan":["test2","test3","test"]`, so Play put the user's own disk `Saved/test2.adf` in DF0 and never the game's.
+  "Reset to default" on its disk section fixed it (user). Most likely left from testing, and copied with the card: **Multicore-1's card probably has it too.** Other titles weren't checked.
+- **User's idea:** go back to the game's default disks when it is run again; not sure it should always happen.
+- **Against always:** a plan may be meant, e.g. the game's disk in DF0 and a disk of one's own in DF1 to save on.
+- **Suggested:** keep plans, but when the saved plan has none of the title's own disks in DF0, ask before Play: "DF0 has your disk test2, not the game's" with "Use the game's disks" (as Reset to default) and "Play anyway".
+  A name in the plan that is no longer in My disks (here `test3`) could be shown on the same line.
+- **Where:** `Play/DrivePlan.swift` and `Views/TitleView.swift`; `play/DrivePlan.kt`; amiga-tango's `web/server.py` `plan_of()`. Nothing is changed yet, on the iPhone either.
+- Why it crashes instead of asking for a disk: D below.
+
 ## 6. The app's name (user, 2026-12-24) - the user's choice for Android
 - On the iPhone it is called **TangoLauncher** since version 1.0: under the icon, on the first page and in App Store Connect. The bundle id is `com.davidclark.tangolauncher` (before 1.0: `com.davidclark.multicore`). Not asked for on Android.
 
@@ -66,3 +76,8 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **What the tests covered:** `tools/switch_test.py` (40 changes, none hung, on Multicore-1) goes to the C64 from every machine, the Atom too, but only with an idle machine, never with a game running and not on Nigel-1.
 - **To look at:** the same change with an Atom game running, many times; the debug UART (the hang watch prints there) or the flash ID while it hangs.
 - **Way out for the user:** power off and on. The launchers can only say that the board doesn't answer.
+
+## D. Starting the Amiga from a blank disk made by the Pico crashes it (found 2026-12-26)
+- **Cause (from the code and a copy of Nigel-1's `Saved/test2.adf`):** `disks_new` in `disks.c` writes a boot block with no program but a **right checksum**. Kickstart takes that as bootable and runs the empty block, then whatever is in memory after it: a Guru.
+- **To do:** leave the checksum 0, so that Kickstart asks for a disk instead. AmigaDOS shouldn't mind when the disk is used for saving; to try on a board with Kickstart 1.3 and 3.1.
+- Disks made before keep the fault unless their boot block is changed too.
