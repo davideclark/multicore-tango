@@ -81,3 +81,12 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **Cause (from the code and a copy of Nigel-1's `Saved/test2.adf`):** `disks_new` in `disks.c` writes a boot block with no program but a **right checksum**. Kickstart takes that as bootable and runs the empty block, then whatever is in memory after it: a Guru.
 - **To do:** leave the checksum 0, so that Kickstart asks for a disk instead. AmigaDOS shouldn't mind when the disk is used for saving; to try on a board with Kickstart 1.3 and 3.1.
 - Disks made before keep the fault unless their boot block is changed too.
+
+## E. A Bluetooth pad is gone after a change of machine (Nigel-1, 2026-12-26; user: look into it at home)
+- **Seen:** PS4 pad (`054c:09cc`) paired over Bluetooth. After BBC Micro to Amiga, `bt list` said "no controllers"; later the pad was back without a new pairing.
+  The moment it dropped wasn't watched, so the change of machine is the likely cause, not proven. Its battery went from 75% to 55% that afternoon (steps of 10%): not flat.
+- **Likely cause (code):** a change of machine restarts the Pico (`mcu_hw_reset()`, `acorn.c`), perhaps more than once, and its Bluetooth with it. Nothing ends the pad's link first.
+- **Against it:** after a single restart of the Pico the pad once came back by itself in about 1 s (amiga-tango, `docs/ps4-controller-bluetooth-2026-11-04.md`). Perhaps the change takes too long and the pad gives up and switches off.
+- **To measure first:** `bt list` and the light bar over a `reboot`, then over each change of machine: how long the Pico's Bluetooth is away, how many restarts, when the pad goes off.
+- **Ideas:** Bluetooth up sooner after a restart, or fewer restarts; the Pico calling the pad itself while it is still on. A pad that is off can't be woken from the board, so at the least the launchers could say "Press PS on the controller" after a change.
+- **Until then:** press PS once the new machine's picture is there, or play on the USB cable.
