@@ -22,7 +22,7 @@ class SystemSession(app: RetroNanoApp, val systemId: String) {
     val root = File(app.filesDir, "Systems/$systemId")
     /** This phone's copy of the system's title list (docs/master-title-list-design-2026-12-07.md). */
     val libraryRoot = File(root, "Launcher/library")
-    val library = Library(libraryRoot)
+    val library = Library(libraryRoot) { app.assets.open("amiga/demo_whd.json").use { it.readBytes().decodeToString() } }
     /** What the board runs, and changing it. */
     val board = Board(app.connector, systemId)
     /** The card may be read now: not while an Acorn runs that a read would restart. */

@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** A system's titles, read from this phone's copy of its title list (`Launcher/library/`, kept by LibrarySync). */
-class Library(val root: File, val acorn: Boolean = false) {
+class Library(val root: File, val acorn: Boolean = false, private val demoWhd: () -> String? = { null }) {
     var index by mutableStateOf<CatalogIndex?>(null)
         private set
     var sections by mutableStateOf<Map<String, List<CatalogTitle>>>(emptyMap())
@@ -114,7 +114,8 @@ class Library(val root: File, val acorn: Boolean = false) {
                     }
                 }
                 // the web launcher's order: by folder, then name; the demos (and Workbench) by number within a folder
-                val sorted = secs.mapValues { (sid, list) ->
+                val known = if (acorn) null else demoWhd()?.let { DemoWhd.parse(it) }
+                val sorted = (if (known == null) secs else DemoWhd.fill(secs, known)).mapValues { (sid, list) ->
                     if (sid == "demos" || sid == "workbench") list.sortedWith(compareBy({ it.folder ?: "" }, { it.entry ?: 0 }))
                     else list.sortedWith(compareBy({ it.folder ?: "" }, { it.title.lowercase() }))
                 }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.davidclark.multicore"          // beside the old app, not instead of it
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
     }
 
     // The release key lives outside the repo (~/RetroNano-signing, backed up by hand). Without it, release builds

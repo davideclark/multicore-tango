@@ -891,6 +891,18 @@ class WhdDemos(unittest.TestCase):
         self.assertEqual((game["hdd"][1], game["options"]), ("HDD/games.hdf", {"I": 1, "Q": 2}))
         self.assertEqual(hd["options"], {"I": 1, "Q": 2})
 
+    def test_a_list_without_the_demos_details_gets_them(self):
+        from .amiga.cardlib import fill_demo_whd
+        key = "Demos/J/Jesus on E's (1992)(LSD)"
+        for disk, own, want in (("demos.hdf", None, "J/JesusOnEs"), ("games.hdf", None, None), ("demos.hdf", {"dir": "own"}, "own")):
+            demo = {"key": key, **({"whd": own} if own else {})}
+            fill_demo_whd({"workbench": [{"hdd": ["HDD/system.hdf", "HDD/" + disk]}], "demos": [demo]})
+            self.assertEqual((demo.get("whd") or {}).get("dir"), want)
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "amiga", "demo_whd.json"), encoding="utf-8") as a, open(
+                os.path.join(here, "..", "android", "app", "src", "main", "assets", "amiga", "demo_whd.json"), encoding="utf-8") as b:
+            self.assertEqual(a.read(), b.read())
+
     def test_the_check_finds_demos_by_their_site_name(self):
         from .amiga import whdcheck
         page = (b'<LI>2026-12-23 fixed: <a href="demos/Group_Menace.lha">Menace</a>\n<LI>2026-12-20 fixed: <a href="demos/Menace.lha">'

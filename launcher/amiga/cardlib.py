@@ -39,6 +39,19 @@ KEY_RE = re.compile(r"^(games|demos|utils|workbench)/([0-9A-Z_])$")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
+def fill_demo_whd(by):
+    """The WHDLoad details of the demos on demos.hdf (demo_whd.json, tools/make_demo_whd.py) for a list without them, on a
+    system with that disk. Only in what the pages show: never written to the card."""
+    if not any(h.lower().endswith("/demos.hdf") for t in by["workbench"]
+               for h in ([t["hdd"]] if isinstance(t.get("hdd"), str) else t.get("hdd") or [])):
+        return
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_whd.json"), encoding="utf-8") as f:
+        known = json.load(f)
+    for t in by["demos"]:
+        if not t.get("whd") and t["key"] in known:
+            t["whd"] = known[t["key"]]
+
+
 class Changed(Exception):
     """The title changed (or went) on another device since it was read: reload and try again."""
 
@@ -282,6 +295,7 @@ class CardLib:
         for sec, letter, entry, rev, rec in self.records():
             if sec in by:
                 by[sec].append(self.to_title(sec, letter, entry, rev, rec))
+        fill_demo_whd(by)
         for sid in by:
             by[sid].sort(key=lambda t: (t.get("folder") or "", t["title"].lower()))
         return {"sections": [{"id": sid, "name": name, "titles": by[sid]} for sid, name in SECTIONS],
