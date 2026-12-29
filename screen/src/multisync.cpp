@@ -139,10 +139,10 @@ void processLetter(const String &key, Buf &now, uint8_t &mask) {
     size_t len;
     auto mediaOf = [](const Line &l) {
         JsonDocument f, d;
-        f["media"] = true;
+        f["media"] = f["title"] = true;                  // another title under the number has other pictures
         deserializeJson(d, l.json, l.len, DeserializationOption::Filter(f));
         String m;
-        serializeJson(d["media"], m);
+        serializeJson(d, m);
         return m;
     };
     if (char *t = slurp(local(key).c_str(), len)) {

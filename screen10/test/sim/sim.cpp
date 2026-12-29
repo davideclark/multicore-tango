@@ -5,6 +5,7 @@
 #include "lvgl.h"
 void simText(int x, int y, int w, const std::string &s, const lv_font_t *f);
 #include "../../main/ui.cpp"
+#undef rename
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -347,22 +348,76 @@ int main(int argc, char **argv) {
     CHECK(!strcmp(simSaved.name, "Multicore-1") && !strcmp(simSaved.ble, "2C:CF:67:00:00:01") && !strcmp(simSaved.pico, "192.168.1.2") && !simSaved.ssid[0], "saved");
     CHECK(simRestarts && !newSystemAsked(), "and restarts"); frRestartAt = 0; firstRun = frMoved = false; page = MACHINE;
     {
-        const std::string L = simCard + "/launcher/", b = simBoard.card + "/Launcher/";
+        const std::string L = simCard + "/launcher/", S = simCard + "/systems/", OLD = S + "2CCF67000009/", NEW = S + "2CCF67000001/", b = simBoard.card + "/Launcher/";
         const std::string z = slurpFile(b + "acorn/beeb/Z.txt"), j = slurpFile(b + "library/demos/J.txt"), shown = slurpFile(L + "demos/10/1052.json");
+        auto say = [](const char *) {};
+        auto wifi = [&](const char *ble) { spit(L + "wifi.json", std::string("{\"ble\":\"") + ble + "\"}"); };
+        auto files = [](const std::string &d) {              // name -> contents, all below d
+            std::map<std::string, std::string> m;
+            if (fs::exists(d)) for (auto &e : fs::recursive_directory_iterator(d)) if (e.is_regular_file()) m[fs::relative(e.path(), d).generic_string()] = slurpFile(e.path().string());
+            for (const char *n : {"wifi.json", "complete.txt", "moved.txt"}) m.erase(n);
+            return m;
+        };
+        // as at a start: no icon file is open (Windows doesn't rename open files)
+        auto closeAll = [&] { for (int s = 0; s < SECS; s++) { int k = -1 - s; xQueueSend(iconQueue, &k, 0); } simTask("icons", 0); CHECK(simOpen == 0, simOpen << " files still open"); };
+        closeAll();
+        // the old system's copy: made different from the new board's, with choices of its own
         std::string other = z; other.replace(other.find("Zalaga"), 6, "Zalogo");         // the same versions, other contents
         spit(L + "acorn/beeb/Z.txt", other);
         spit(L + "demos/10/1052.json", "{}");
         spit(L + "lib/demos/Q.txt", "77\t3\t{\"title\":\"Only there\",\"key\":\"Q/x\",\"folder\":\"Q\"}\n");
         spit(L + "overrides.json", "{\"J/Jesus on E's\":\"A500\"}");
         spit(L + "acorn-changes.json", "[[\"beeb/1\",\"notes\",\"x\",\"\"]]");
-        newSystemPrepare();
-        CHECK(!fs::exists(L + "acorn-changes.json") && fs::exists(L + "acorn-changes.json.old") && !fs::exists(L + "overrides.json") && !fs::exists(L + "moved.txt"), "the old system's changes are put away");
+        const auto before = files(L);
+        // wifi.json not written before the cut: nothing changes over
+        wifi("2C:CF:67:00:00:09");
+        CHECK(newSystemPrepare(say) && files(L) == before && !fs::exists(L + "moved.txt") && !fs::exists(S), "cut off before wifi.json: the old system stays");
+        // the first time with the new one, the power cut at every renaming in turn
+        newSystemMoved("2C:CF:67:00:00:09", "2C:CF:67:00:00:01"); wifi("2C:CF:67:00:00:01");
+        int cuts = 0; bool done = false;
+        for (int n = 1; !done && cuts < 200000; n += n < 40 ? 1 : n / 8) {      // each start gets a little further
+            simCutAt = n;
+            try { done = newSystemPrepare(say); CHECK(done, "changing over"); if (!done) break; } catch (SimCut) { cuts++; }
+        }
+        simCutAt = 0;
+        std::cout << "first change: " << cuts << " power cuts\n";
+        CHECK(files(OLD) == before, "the old system's files wait unchanged: " << files(OLD).size() << " of " << before.size());
+        CHECK(newSystemKept("2C:CF:67:00:00:09") && !newSystemKept("2C:CF:67:00:00:01") && !fs::exists(NEW) && !fs::exists(L + "moved.txt") && !fs::exists(L + "moved-in.txt"), "the old one is kept, nothing is left over");
+        CHECK(!fs::exists(L + "acorn-changes.json") && !fs::exists(L + "overrides.json") && !fs::exists(L + "beeb.idx") && fs::exists(L + "games.idx"), "the old system's choices don't come along");
+        for (int s = 0; s < SECS; s++) loadSection(secs[s]);
+        CHECK(secs[4].entries.empty(), "no Acorn titles before the new board says so");
         simBoard.log.clear(); simNow += 20000; libsyncRequest(); work(6); turn(6);
         CHECK(slurpFile(L + "acorn/beeb/Z.txt") == z, "Acorn titles as the new board has them");
         CHECK(slurpFile(L + "lib/demos/J.txt") == j && slurpFile(L + "demos/10/1052.json") == shown && shown.size() > 10, "Amiga titles too");
         CHECK(!fs::exists(L + "lib/demos/Q.txt") && secs[2].entries.size() == 1, "titles the new board lacks are gone: " << secs[2].entries.size());
         CHECK(simBoard.position("lib acorn put") < 0 && simBoard.position("lib put") < 0 && simBoard.position("fav acorn ") < 0, "nothing was sent to the new board");
         CHECK(secs[4].entries.size() == 1217, "Beeb titles");
+        // back to the old one and to the new one again: each as it was left, again with cuts, and nothing copied
+        closeAll();
+        const auto mine = files(L);
+        for (int way = 0; way < 2; way++) {
+            const char *ble[] = {"2C:CF:67:00:00:09", "2C:CF:67:00:00:01"};
+            newSystemMoved(ble[1 - way], ble[way]); wifi(ble[way]);
+            cuts = 0; done = false;
+            for (int n = 1; !done && cuts < 500; n = n % 3 + 1) {
+                simCutAt = n;
+                try { done = newSystemPrepare([](const char *t) { if (strstr(t, "copying")) simProblems.push_back("copied again"); }); if (!done) break; } catch (SimCut) { cuts++; }
+            }
+            simCutAt = 0;
+            auto differs = [](std::map<std::string, std::string> a, const std::map<std::string, std::string> &b) {
+                std::string o;
+                for (auto &f : b) { if (!a.count(f.first)) o += " -" + f.first; else if (a[f.first] != f.second) o += " *" + f.first; a.erase(f.first); }
+                for (auto &f : a) o += " +" + f.first;
+                return o.substr(0, 300);
+            };
+            std::cout << "way " << way << ": " << cuts << " cuts;" << differs(files(L), way ? mine : before) << " |" << differs(files(way ? OLD : NEW), way ? before : mine) << "\n";
+            CHECK(done && cuts > 10 && files(L) == (way ? mine : before) && files(way ? OLD : NEW) == (way ? before : mine), "system " << way << " as it was left, " << cuts << " cuts");
+        }
+        for (int s = 0; s < SECS; s++) loadSection(secs[s]);
+        simBoard.log.clear(); simNow += 20000; libsyncRequest(); work(3); turn(3);
+        CHECK(secs[4].entries.size() == 1217 && simBoard.position("lib put") < 0, "the new system's titles are there at once");
+        // the same system picked again: nothing moves
+        newSystemMoved("2C:CF:67:00:00:01", "2c:cf:67:00:00:01"); CHECK(!fs::exists(L + "moved.txt"), "the same system");
     }
 
     // without WiFi: the list over Bluetooth
@@ -373,9 +428,15 @@ int main(int argc, char **argv) {
     CHECK(slurpFile(simCard + "/launcher/acorn/beeb/S.txt") == slurpFile(simBoard.card + "/Launcher/acorn/beeb/S.txt"), "the same list over Bluetooth");
 
     // every section's icons looked at: only the latest three keep their files open
-    for (int s = 0; s < SECS; s++)
-        for (size_t k = 0; k < secs[s].entries.size() && k < 3; k++) { iconFor(s, secs[s].entries[k].id); turn(2); }
-    CHECK(simOpen <= 6 && simOpenMost <= 9, "open files: " << simOpen << " now, " << simOpenMost << " at most");
+    for (int s = 0; s < SECS; s++) {
+        std::string ich = simCard + "/launcher/" + secs[s].dir + ".ich";
+        if (!fs::exists(ich)) spit(ich, "");
+        fs::resize_file(ich, 13824 * 60);
+    }
+    for (int s = 0; s < SECS; s++) { int k = -1 - s; xQueueSend(iconQueue, &k, 0); }
+    simTask("icons", 0);
+    for (int s = 0; s < SECS; s++) for (int id : {41, 42, 9999}) { iconFor(s, id); simTask("icons", 0); }      // 9999: not in it, so the other kind of file is tried too
+    CHECK(simOpen >= 3 && simOpen <= 6 && simOpenMost <= 9, "open files: " << simOpen << " now, " << simOpenMost << " at most");
     std::cout << "open files: " << simOpen << " now, " << simOpenMost << " at most\n";
     CHECK(simProblems.empty(), simProblems.size() << " problems");
     std::cout << checks << " checks, " << bad << " failed\n";

@@ -23,6 +23,15 @@ inline FILE *simFopen(const char *p, const char *m) {
   return f;
 }
 inline int simFclose(FILE *f) { simOpen--; return fclose(f); }
+// a power cut at the n-th renaming from now (0: none)
+#include <filesystem>
+struct SimCut {};
+extern int simCutAt;
+inline int simRename(const char *a, const char *b) {
+  if (simCutAt && --simCutAt == 0) throw SimCut();
+  return rename(a, b);
+}
+#define rename simRename
 #define fopen simFopen
 #define fclose simFclose
 enum { ESP_OK = 0, ESP_FAIL = -1 };

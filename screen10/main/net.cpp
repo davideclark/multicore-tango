@@ -485,6 +485,7 @@ void net_note_identity(const char *ble_addr, const char *name_in, const char *ho
 bool net_save_setup(const net_setup_t *s, char *err, size_t err_len) {
   const char *path = SD_ROOT "/launcher/wifi.json";
   JsonDocument d;
+  std::string was;
   if (FILE *f = fopen(path, "rb")) {  // switching system: keep the networks the screen already knows
     std::string text;
     char buf[512];
@@ -492,9 +493,9 @@ bool net_save_setup(const net_setup_t *s, char *err, size_t err_len) {
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
     fclose(f);
     JsonDocument old;
-    if (!deserializeJson(old, text)) d["networks"] = old["networks"];
+    if (!deserializeJson(old, text)) d["networks"] = old["networks"], was = old["ble"] | "";
     for (JsonObject o : d["networks"].as<JsonArray>()) o.remove("pico");  // the old system's address in that network
-    if (!newSystemMoved()) return snprintf(err, err_len, "cannot write to the card"), false;
+    if (!newSystemMoved(was, s->ble)) return snprintf(err, err_len, "cannot write to the card"), false;
   }
   d["link"] = "auto";
   d["ble"] = s->ble;

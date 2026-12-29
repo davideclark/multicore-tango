@@ -29,6 +29,7 @@ Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as ami
   coloured box there. Not tested by it: panel, touch, radio, JPEG engine, memory, tasks at the same time.
 - **Never flash its ESP32-C6** (WiFi and Bluetooth chip) before that chip's flash is backed up. Don't change the display timing without trying it on the panel.
 - **Moving it to another system:** first page, tap the name, **Other system**; it restarts and asks which (`main/newsystem.*`). WiFi passwords stay; until the new one is picked it talks to no board, and only over Bluetooth. At
+- **Each system keeps its own titles, pictures, favourites and unsent choices** (10", 2026-12-29, as the phone app): the one in use in `/launcher`, the others in `/systems/<Bluetooth address>`; changing over is renaming, at the next start. A system it hasn't had starts from a copy of the current one (no choices, no Acorn pages until the board has them), compared as a whole. Cut off, it goes on at the next start (PC test: a cut at every step). Not yet tried on the screen; the 3.5" one doesn't have it.
   the next start the old system's stars, machine choices and unsaved Acorn changes are put away (`*.old`) and every title is compared. The 3.5" screen doesn't have this button yet.
 
 ## How it fits together

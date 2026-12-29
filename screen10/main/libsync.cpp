@@ -608,7 +608,8 @@ void processLetter(const std::string &key, Buf &content, Ctx &c) {
     }
     std::string media;
     serializeJson(r["media"], media);
-    if (o == old.end() || o->second.media != media || !hadFile) fetchPictures(sec.c_str(), l.entry, r["media"]);
+    // another title under the number (a copy of another system's list): the pictures' names say nothing
+    if (o == old.end() || o->second.media != media || !hadFile || idxLine(sec.c_str(), l.entry, r) != o->second.idx) fetchPictures(sec.c_str(), l.entry, r["media"]);
     c.written++;
     xSemaphoreTake(mu_, portMAX_DELAY);  // an open page of it is shown again (libsyncTakeTitles)
     if (titles_.size() < 64) titles_.push_back(((uint32_t)si << 16) | l.entry);

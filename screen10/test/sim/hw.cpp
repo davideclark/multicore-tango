@@ -94,12 +94,12 @@ void net_get_status(net_status_t *s) { *s = {}; s->state = NET_CONNECTED; strcpy
 void net_follow(const char *) {}
 net_link_t net_link_pref() { return NET_LINK_AUTO; }
 int simRestarts = 0;
-int simOpen, simOpenMost;
+int simOpen, simOpenMost, simCutAt;
 net_setup_t simSaved;
 bool net_has_config() { return true; }
 bool net_knows(const char *s) { return !strcmp(s, "home"); }
 const char *net_former_name() { return "Amiga-9"; }
-bool net_save_setup(const net_setup_t *s, char *, size_t) { simSaved = *s; newSystemMoved(); newSystemCancel(); return true; }
+bool net_save_setup(const net_setup_t *s, char *, size_t) { simSaved = *s; newSystemMoved("2C:CF:67:00:00:09", s->ble); newSystemCancel(); return true; }
 void net_note_identity(const char *, const char *, const char *) {}
 std::string netSystemName() { return "Multicore-1"; }
 std::string netSystemHost() { return "multicore-1"; }

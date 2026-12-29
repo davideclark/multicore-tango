@@ -94,7 +94,10 @@ extern "C" void app_main(void) {
     message("No SD card\nInsert the launcher card and reset.");
     return;
   }
-  newSystemPrepare();
+  if (!newSystemPrepare([](const char *t) { message(t); })) {
+    message("Could not change to the other system:\nthe SD card is full or can't be written.\nSwitch the screen off and on to try again.");
+    return;  // the lists here may be the other system's
+  }
   acornPicturesAgain();
   for (Section &s : sections) {
     loadSection(s);  // none yet on a new card: empty until the list is copied

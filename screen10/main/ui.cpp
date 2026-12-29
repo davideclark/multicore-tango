@@ -124,10 +124,11 @@ QueueHandle_t iconQueue;
 volatile bool iconArrived;
 
 void iconTask(void *) {
-  FILE *packs[SECS] = {};  // one open pack per section; only this task touches them
-  FILE *hdPacks[SECS] = {};
-  bool hdTried[SECS] = {};
-  int kept[3] = {-1, -1, -1};  // the sections whose packs are open, the latest first: the card allows few open files
+  // static: the PC test runs this task from its beginning again and again
+  static FILE *packs[SECS] = {};  // one open pack per section; only this task touches them
+  static FILE *hdPacks[SECS] = {};
+  static bool hdTried[SECS] = {};
+  static int kept[3] = {-1, -1, -1};  // the sections whose packs are open, the latest first: the card allows few open files
   auto closeSec = [&](int s) {
     if (packs[s]) fclose(packs[s]);
     if (hdPacks[s]) fclose(hdPacks[s]);
@@ -1740,7 +1741,8 @@ void drawFscan() {
     const ble_pico_ad_t &a = frList[i];
     bool sel = frSel == a.address;
     fill(r.x, r.y, r.w, r.h - 2, sel ? C_BTN_DOWN : (i % 2 ? C_ROW_B : C_ROW_A));
-    textFit(20, r.y + (WROW - lineH(F2)) / 2, a.name, F2, C_TEXT, W - 460);
+    textFit(20, r.y + (WROW - lineH(F2)) / 2, a.name, F2, C_TEXT, W - 700);
+    if (!frNew && newSystemKept(a.address)) text(W - 660, r.y + (WROW - lineH(F1)) / 2, "titles on this screen", F1, C_ACCENT);
     text(W - 420, r.y + (WROW - lineH(F1)) / 2, std::string(a.address) + "   " + std::to_string(a.rssi) + " dBm", F1, C_DIM);
   });
   fill(0, HEADER, W, wTop() - HEADER, C_BG);
@@ -1862,7 +1864,6 @@ bool frTap(int x, int y, bool release) {
 }
 
 // ---------- the System page: this screen's system, and Rename ----------
-bool sysOtherAsked = false;
 bool sysOpActive = false;  // the rename ('name') is running or its overlay is showing
 Rect sysRenameBtn() { return frBarA(); }
 Rect sysOtherBtn() { return frBarB(); }
@@ -1914,7 +1915,8 @@ void drawSystem() {
   const char *link = pico_link_used();
   row("Link to the Pico", *link ? std::string(link) : std::string("none yet"));
   wrapText(30, y + 20, "Rename changes the name on the Pico; every screen of this system takes it the next time it reads "
-                       "the Pico. Other system: connects this screen to another board (it restarts, and asks which one).", FB, C_DIM, W - 60);
+                       "the Pico. Other system: connects this screen to another board (it restarts, and asks which one). Each system's titles, pictures and "
+                       "favourites are kept on this screen.", FB, C_DIM, W - 60);
   fill(0, H - BAR, W, BAR, C_HEAD);
   button(sysRenameBtn(), "Rename", F2, true);
   button(sysOtherBtn(), "Other system", F2);
@@ -1924,7 +1926,6 @@ bool sysTap(int x, int y, bool release) {
   (void)release;
   if (backHit().hit(x, y)) return page = MACHINE, dirty = true, true;
   if (sysOtherBtn().hit(x, y)) {
-    if (acornPending() && !sysOtherAsked) return sysOtherAsked = true, showToast("Changes not saved yet would be lost. Again: go on"), true;
     if (!newSystemAsk()) return showToast("Cannot write to the card"), true;
     showToast("Restarting...");
     frRestartAt = nowMs() + 500;
