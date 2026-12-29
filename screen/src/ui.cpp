@@ -81,7 +81,8 @@ QueueHandle_t iconQueue;
 volatile bool iconArrived;
 
 void iconTask(void *) {
-    File packs[SECS];                      // one open pack per section; only this task touches them
+    File packs[SECS];                      // one pack per section; only this task touches them
+    int kept[2] = {-1, -1};                // the sections whose packs are open: the card allows 5 open files in all
     for (;;) {
         int i;
         if (xQueueReceive(iconQueue, &i, portMAX_DELAY) != pdTRUE) continue;
@@ -101,6 +102,11 @@ void iconTask(void *) {
         bool ok = false;
         if (sl.px && sec >= 0 && sec < SECS) {
             TouchBusGuard g;
+            if (kept[0] != sec) {
+                if (kept[1] != sec && kept[1] >= 0 && packs[kept[1]]) packs[kept[1]].close();
+                kept[1] = kept[0];
+                kept[0] = sec;
+            }
             if (!packs[sec]) packs[sec] = SD.open(String("/launcher/") + secs[sec].dir + ".icp");
             if (packs[sec] && packs[sec].seek((size_t)id * ICON_BYTES))
                 ok = packs[sec].read((uint8_t *)sl.px, ICON_BYTES) == ICON_BYTES;

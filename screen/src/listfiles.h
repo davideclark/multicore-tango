@@ -52,7 +52,7 @@ ReadResult remoteRead(const String &rel, Buf &out, size_t start = 0, size_t *tot
 ReadResult remoteReadFtp(const String &rel, Buf &out);       // a whole file by FTP only; RD_FAIL: no FTP now
 bool writeFile(const String &path, const char *d, size_t n);
 bool exists(const String &path);
-void writeIcon(const char *sec, uint16_t id, const char *d, size_t n);
+bool writeIcon(const char *sec, uint16_t id, const char *d, size_t n);
 String ascii(const char *s);
 String squeeze(const String &s);
 bool str(JsonVariantConst v);

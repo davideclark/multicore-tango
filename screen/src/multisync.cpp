@@ -170,9 +170,11 @@ void processLetter(const String &key, Buf &now, uint8_t &mask) {
     mask |= 1 << si;
 }
 
-void readVersions(const String &path, Versions &v) {
+// false: the file is there but can't be read, which is not the same as no copy yet
+bool readVersions(const String &path, Versions &v) {
     size_t len;
-    if (char *t = slurp(path.c_str(), len)) { parseVersions(t, v); free(t); }
+    if (char *t = slurp(path.c_str(), len)) { parseVersions(t, v); free(t); return true; }
+    return !exists(path);
 }
 
 bool syncAcorn() {
@@ -183,7 +185,7 @@ bool syncAcorn() {
     Versions remote, have;
     parseVersions(b.p, remote);
     String text(b.p), vpath = String(ACORN_LOC) + "/version.txt", mpath = String(ACORN_LOC) + "/pending.mask";
-    readVersions(vpath, have);
+    if (!readVersions(vpath, have)) return false;
     if (remote.top == have.top) return true;
     Serial.printf("acorn: the list is at version %ld, this screen's at %ld\n", remote.top, have.top);
     auto at = [](Versions &v, const String &k) { return v.keys.count(k) ? v.keys[k] : -1L; };
@@ -231,10 +233,12 @@ bool fetchPicture(int si, uint16_t entry, bool &stop) {
     Buf b;
     ReadResult r = remoteReadFtp(String(base) + ART_ICON_FILE, b);
     if (r == RD_FAIL) { stop = true; return false; }
-    if (r == RD_OK && b.n == ICON_BYTES) writeIcon(sec, entry, b.p, b.n);
+    if (r == RD_OK && b.n == ICON_BYTES) { if (!writeIcon(sec, entry, b.p, b.n)) { stop = true; return false; } }
     r = remoteReadFtp(String(base) + ART_SHOT_FILE, b);
     if (r == RD_FAIL) { stop = true; return false; }
-    return r == RD_OK && writeFile(path, b.p, b.n);         // last: with it the title counts as done
+    if (r != RD_OK) return false;
+    if (!writeFile(path, b.p, b.n)) { stop = true; return false; }  // tried again later, not counted as done
+    return true;                                            // last: with it the title counts as done
 }
 
 struct { String key; std::vector<uint16_t> todo; size_t at = 0; long version = 0; bool any = false; } job_;
@@ -253,8 +257,7 @@ void pictures() {
     uint32_t t0 = millis();
     if (!job_.key.length()) {
         Versions have, done;
-        readVersions(String(ACORN_LOC) + "/version.txt", have);
-        readVersions(ppath, done);
+        if (!readVersions(String(ACORN_LOC) + "/version.txt", have) || !readVersions(ppath, done)) { nextPics_ = millis() + 60000; return; }
         for (auto &kv : have.keys)
             if (kv.first != "system" && !(done.keys.count(kv.first) && done.keys[kv.first] == kv.second)) { job_.key = kv.first; job_.version = kv.second; break; }
         if (!job_.key.length()) { nextPics_ = millis() + 60000; setProgress(""); ftpClose(); return; }
@@ -283,7 +286,7 @@ void pictures() {
     if (stop) { nextPics_ = millis() + 60000; setProgress(""); ftpClose(); return; }
     if (si < 0 || job_.at >= job_.todo.size()) {
         Versions done;
-        readVersions(ppath, done);
+        if (!readVersions(ppath, done)) { nextPics_ = millis() + 60000; ftpClose(); return; }   // noted next time
         done.keys[job_.key] = job_.version;
         if (done.top < 0) done.top = 0;
         writeVersions(ppath, done);

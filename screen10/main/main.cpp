@@ -2,6 +2,7 @@
 // as the small screens (screen/), whose multicore parts it shares (shared.hpp). It fills its microSD card from the board's by
 // itself, and talks to the Pico over Bluetooth LE through the ESP32-C6, with telnet over WiFi as the fall-back.
 // It began as amiga-tango's esp32p4/ (37862d8), which stays as it is. Read docs/screen.md.
+#include <sys/stat.h>
 #include <string>
 
 #include "board.h"
@@ -94,9 +95,12 @@ extern "C" void app_main(void) {
     return;
   }
   newSystemPrepare();
+  acornPicturesAgain();
   for (Section &s : sections) {
     loadSection(s);  // none yet on a new card: empty until the list is copied
-    ESP_LOGI(TAG, "%s: %u entries", s.name, (unsigned)s.entries.size());
+    struct stat st;  // the icons' file: far too small for the entries means it was damaged
+    long icons = stat((std::string(SD_ROOT "/launcher/") + s.dir + ".ich").c_str(), &st) == 0 ? (long)st.st_size : 0;
+    ESP_LOGI(TAG, "%s: %u entries, icons %ld KB", s.name, (unsigned)s.entries.size(), icons / 1024);
   }
   sharedBegin();
   lvgl_port_lock(0);

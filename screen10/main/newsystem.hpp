@@ -7,4 +7,5 @@ bool newSystemAsked();          // setup.txt is there
 bool newSystemAsk();            // writes it; then restart
 void newSystemCancel();         // removes it: back to the system it belongs to
 bool newSystemMoved();          // before the new wifi.json is written: moved.txt
-void newSystemPrepare();        // at start, before the lists are read: what belonged to the old system is put away
+void newSystemPrepare();
+void acornPicturesAgain();  // once: titles whose picture is missing are asked for again (the open-file fault, 2026-12-29)        // at start, before the lists are read: what belonged to the old system is put away

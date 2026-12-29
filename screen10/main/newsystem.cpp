@@ -82,3 +82,10 @@ void newSystemPrepare() {
   }
   remove(MOVED);  // last: cut off before, it is done again
 }
+
+void acornPicturesAgain() {
+  const char *mark = SD_ROOT "/launcher/pictures-again.txt";
+  if (there(mark)) return;
+  remove(SD_ROOT "/launcher/acorn/pictures.txt");
+  put(mark);
+}

@@ -15,6 +15,16 @@
 #include <sys/time.h>
 #include <vector>
 typedef int esp_err_t;
+// the card's limit of open files (sd.c's max_files)
+extern int simOpen, simOpenMost;
+inline FILE *simFopen(const char *p, const char *m) {
+  FILE *f = simOpen < 12 ? fopen(p, m) : nullptr;
+  if (f && ++simOpen > simOpenMost) simOpenMost = simOpen;
+  return f;
+}
+inline int simFclose(FILE *f) { simOpen--; return fclose(f); }
+#define fopen simFopen
+#define fclose simFclose
 enum { ESP_OK = 0, ESP_FAIL = -1 };
 extern uint32_t simNow;
 inline int64_t esp_timer_get_time() { return (int64_t)simNow * 1000; }

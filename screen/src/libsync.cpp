@@ -363,10 +363,12 @@ void syncOnce() {
     String remoteText(b.p);
     size_t len;
     if (char *t = slurp(vpath.c_str(), len)) { parseVersions(t, local); free(t); }
+    else if (exists(vpath)) return;             // there but not readable: not the same as no copy yet
     // this screen's copy as an older libsync made it: upgraded once (see the end)
     String fpath = String(LOC) + "/format.txt";
     bool upgrade = true;
     if (char *t = slurp(fpath.c_str(), len)) { upgrade = atoi(t) < FORMAT; free(t); }
+    else if (exists(fpath)) return;
     if (remote.top == local.top && remote.top >= 0 && !upgrade) return;
     Serial.printf("libsync: the list is at version %ld, this screen's copy at %ld%s\n", remote.top, local.top,
                   upgrade ? " (the copy is upgraded too)" : "");

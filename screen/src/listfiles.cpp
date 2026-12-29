@@ -134,12 +134,12 @@ bool writeFile(const String &path, const char *d, size_t n) {
 bool exists(const String &path) { TouchBusGuard g; return SD.exists(path); }
 
 // an icon into its slot in /launcher/<section>.icp (a file of RGB565 icons, entry id * ICON_BYTES; artsize.h)
-void writeIcon(const char *sec, uint16_t id, const char *d, size_t n) {
+bool writeIcon(const char *sec, uint16_t id, const char *d, size_t n) {
     String p = String("/launcher/") + sec + ART_ICONS;
     TouchBusGuard g;
     File f = SD.open(p, "r+");
-    if (!f) f = SD.open(p, FILE_WRITE);
-    if (!f) return;
+    if (!f && !SD.exists(p)) f = SD.open(p, FILE_WRITE);    // only a new one: this mode empties a file
+    if (!f) return false;
     size_t at = (size_t)id * ICON_BYTES, sz = f.size();
     if (sz < at) {                      // a new number past the end: blank slots up to it
         static const uint8_t zero[512] = {0};
@@ -147,9 +147,10 @@ void writeIcon(const char *sec, uint16_t id, const char *d, size_t n) {
         while (sz < at) { size_t k = std::min((size_t)512, at - sz); f.write(zero, k); sz += k; }
     }
     f.seek(at);
-    f.write((const uint8_t *)d, n);
+    bool ok = f.write((const uint8_t *)d, n) == n;
     f.close();
     vTaskDelay(1);                      // CPU 0's idle task runs (task watchdog), see writeFile
+    return ok;
 }
 
 // UTF-8 to the board font's ASCII, as build_esp32_card.py's ascii_text(): quotes, dashes and Latin-1 letters folded,

@@ -35,7 +35,7 @@ bool sd_mount(bool shared) {
 static bool mount(bool shared, char *info, size_t info_len) {
   esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
       .format_if_mount_failed = false,  // never: the card holds the catalog and art
-      .max_files = 5,
+      .max_files = 12,  // the icon task keeps up to 6 open (ui.cpp); with 5 nothing else could open one (2026-12-29)
       .allocation_unit_size = 0,
   };
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();

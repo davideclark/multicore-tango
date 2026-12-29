@@ -127,6 +127,13 @@ void iconTask(void *) {
   FILE *packs[SECS] = {};  // one open pack per section; only this task touches them
   FILE *hdPacks[SECS] = {};
   bool hdTried[SECS] = {};
+  int kept[3] = {-1, -1, -1};  // the sections whose packs are open, the latest first: the card allows few open files
+  auto closeSec = [&](int s) {
+    if (packs[s]) fclose(packs[s]);
+    if (hdPacks[s]) fclose(hdPacks[s]);
+    packs[s] = hdPacks[s] = nullptr;
+    hdTried[s] = false;
+  };
   static uint16_t raw[ICON_SRC_W * ICON_SRC_H];  // not on the stack: with FATFS's reads it overflowed 4 KB (2026-11-05)
   for (;;) {
     int i;
@@ -134,10 +141,7 @@ void iconTask(void *) {
     if (i < 0) {  // -1 - sec: that section's files were replaced (uiReloadSection): reopen its packs, forget its icons
       int s = -1 - i;
       if (s >= 0 && s < SECS) {
-        if (packs[s]) fclose(packs[s]);
-        if (hdPacks[s]) fclose(hdPacks[s]);
-        packs[s] = hdPacks[s] = nullptr;
-        hdTried[s] = false;
+        closeSec(s);
         for (IconSlot &o : icons)
           if (o.sec == s && o.state != 1) {
             o.sec = -1;
@@ -160,6 +164,13 @@ void iconTask(void *) {
       sl.dsc.data_size = ICON_W * ICON_H * 2;
     }
     bool ok = false;
+    if (sec >= 0 && sec < SECS && kept[0] != sec) {
+      int k = 0;
+      while (k < 2 && kept[k] != sec) k++;
+      if (kept[k] >= 0 && kept[k] != sec) closeSec(kept[k]);
+      for (; k > 0; k--) kept[k] = kept[k - 1];
+      kept[0] = sec;
+    }
     // the 10" icons (<dir>.ich, 72x96, made from the source art by tools/build_esp32_card.py) when the card has them
     if (sl.px && sec >= 0 && sec < SECS) {
       if (!hdTried[sec]) {

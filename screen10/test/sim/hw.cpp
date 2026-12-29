@@ -94,6 +94,7 @@ void net_get_status(net_status_t *s) { *s = {}; s->state = NET_CONNECTED; strcpy
 void net_follow(const char *) {}
 net_link_t net_link_pref() { return NET_LINK_AUTO; }
 int simRestarts = 0;
+int simOpen, simOpenMost;
 net_setup_t simSaved;
 bool net_has_config() { return true; }
 bool net_knows(const char *s) { return !strcmp(s, "home"); }

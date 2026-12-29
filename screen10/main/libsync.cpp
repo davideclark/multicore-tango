@@ -186,7 +186,7 @@ bool writeFile(const std::string &path, const char *d, size_t n) {
 void writeIcon(const char *sec, uint16_t id, const char *d, size_t n) {
   std::string p = LAUNCH + "/" + sec + ".ich";
   FILE *f = fopen(p.c_str(), "r+b");
-  if (!f) f = fopen(p.c_str(), "w+b");
+  if (!f && !fileExists(p)) f = fopen(p.c_str(), "w+b");  // only a new one: this mode empties a file
   if (!f) return;
   fseek(f, 0, SEEK_END);
   size_t at = (size_t)id * ICON_BYTES, sz = (size_t)ftell(f);
@@ -744,12 +744,14 @@ void syncOnce() {
   if (char *t = slurp(vpath.c_str(), len)) {
     parseVersions(t, local);
     free(t);
-  }
+  } else if (fileExists(vpath))
+    return;  // there but not readable: not the same as no copy yet, which copies everything again
   bool upgrade = true;  // a copy an older port made (or none yet): upgraded once
   if (char *t = slurp(fpath.c_str(), len)) {
     upgrade = atoi(t) < FORMAT;
     free(t);
-  }
+  } else if (fileExists(fpath))
+    return;
   if (remote.top == local.top && remote.top >= 0 && !upgrade) return;
   printf("libsync: the list is at version %ld, this screen's copy at %ld%s\n", remote.top, local.top,
          upgrade ? " (the copy is upgraded too)" : "");
@@ -775,7 +777,8 @@ void syncOnce() {
   if (char *t = slurp(opath.c_str(), len)) {
     deserializeJson(ov, t, len);
     free(t);
-  }
+  } else if (fileExists(opath))
+    return;  // written back below: never from an unread one
   Ctx c{sys, ov, false, 0, 0};
   // the sections whose index a cut-off sync still owes (pending.mask, written by the slow way below)
   std::string mpath = LOC + "/pending.mask";

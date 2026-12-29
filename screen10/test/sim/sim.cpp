@@ -372,6 +372,11 @@ int main(int argc, char **argv) {
    
     CHECK(slurpFile(simCard + "/launcher/acorn/beeb/S.txt") == slurpFile(simBoard.card + "/Launcher/acorn/beeb/S.txt"), "the same list over Bluetooth");
 
+    // every section's icons looked at: only the latest three keep their files open
+    for (int s = 0; s < SECS; s++)
+        for (size_t k = 0; k < secs[s].entries.size() && k < 3; k++) { iconFor(s, secs[s].entries[k].id); turn(2); }
+    CHECK(simOpen <= 6 && simOpenMost <= 9, "open files: " << simOpen << " now, " << simOpenMost << " at most");
+    std::cout << "open files: " << simOpen << " now, " << simOpenMost << " at most\n";
     CHECK(simProblems.empty(), simProblems.size() << " problems");
     std::cout << checks << " checks, " << bad << " failed\n";
     return bad != 0;
