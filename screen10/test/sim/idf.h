@@ -25,7 +25,8 @@ inline size_t heap_caps_get_free_size(int) { return 100000; }
 inline size_t heap_caps_get_largest_free_block(int) { return 50000; }
 uint32_t esp_random();
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *d, uint32_t n);
-inline void esp_restart() { abort(); }
+extern int simRestarts;
+inline void esp_restart() { simRestarts++; }
 #define ESP_LOGI(...) (void)TAG_OK
 #define ESP_LOGW(...) (void)TAG_OK
 #define ESP_LOGE(...) (void)TAG_OK

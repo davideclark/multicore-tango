@@ -6,7 +6,7 @@ set(acorn "${CMAKE_CURRENT_LIST_DIR}/../logos/acorn.565")
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../logos/own/acorn.565")
   set(acorn "${CMAKE_CURRENT_LIST_DIR}/../logos/own/acorn.565")
 endif()
-idf_component_register(SRCS "main.cpp" "board.c" "lvgl_port.c" "net.cpp" "pico.c" "sd.c" "ble.c" "shared.cpp"
+idf_component_register(SRCS "main.cpp" "board.c" "lvgl_port.c" "net.cpp" "pico.c" "sd.c" "ble.c" "shared.cpp" "newsystem.cpp"
                             "catalog.cpp" "picocmd.cpp" "images.cpp" "ui.cpp" "picofetch.cpp" "picofavs.cpp" "diag.c" "upload.cpp" "akeys.cpp" "libsync.cpp" "ftpget.cpp"
                             ${shared} ${webp}
                        INCLUDE_DIRS "."

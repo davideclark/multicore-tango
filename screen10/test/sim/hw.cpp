@@ -7,6 +7,7 @@
 #include "../../../screen/src/ftpget.h"
 #include "../../main/ble.h"
 #include "../../main/net.h"
+#include "../../main/newsystem.hpp"
 namespace fs = std::filesystem;
 
 uint32_t simNow = 1000;
@@ -92,8 +93,12 @@ void net_start() {}
 void net_get_status(net_status_t *s) { *s = {}; s->state = NET_CONNECTED; strcpy(s->ssid, "home"); }
 void net_follow(const char *) {}
 net_link_t net_link_pref() { return NET_LINK_AUTO; }
+int simRestarts = 0;
+net_setup_t simSaved;
 bool net_has_config() { return true; }
-bool net_save_setup(const net_setup_t *, char *, size_t) { return true; }
+bool net_knows(const char *s) { return !strcmp(s, "home"); }
+const char *net_former_name() { return "Amiga-9"; }
+bool net_save_setup(const net_setup_t *s, char *, size_t) { simSaved = *s; newSystemMoved(); newSystemCancel(); return true; }
 void net_note_identity(const char *, const char *, const char *) {}
 std::string netSystemName() { return "Multicore-1"; }
 std::string netSystemHost() { return "multicore-1"; }
@@ -112,7 +117,12 @@ size_t ble_take(char *buf, size_t len, size_t cap) {
   arrived.erase(0, n);
   return len + n;
 }
-int ble_scan_picos(ble_pico_ad_t *, int, int) { return 0; }
+int ble_scan_picos(ble_pico_ad_t *o, int, int) {
+  o[0] = {"88:00:00:00:00:09", "Amiga-9", true, -40};
+  o[1] = {"2C:CF:67:00:00:01", "Multicore-1", true, -50};
+  o[2] = {"2C:CF:67:00:00:02", "Amiga Tango Pico", false, -60};
+  return 3;
+}
 void ble_set_target(const char *) {}
 const char *ble_address() { return "2C:CF:67:00:00:01"; }
 ble_timing_t ble_last_timing() { return {}; }

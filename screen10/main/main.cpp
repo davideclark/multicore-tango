@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "lvgl_port.h"
 #include "net.h"
+#include "newsystem.hpp"
 #include "pico.h"
 #include "picocmd.hpp"
 #include "picofetch.hpp"
@@ -92,6 +93,7 @@ extern "C" void app_main(void) {
     message("No SD card\nInsert the launcher card and reset.");
     return;
   }
+  newSystemPrepare();
   for (Section &s : sections) {
     loadSection(s);  // none yet on a new card: empty until the list is copied
     ESP_LOGI(TAG, "%s: %u entries", s.name, (unsigned)s.entries.size());
@@ -101,7 +103,7 @@ extern "C" void app_main(void) {
   message_label = nullptr;
   uiStart(sections, sizeof(sections) / sizeof(sections[0]));
   lvgl_port_unlock();
-  libsyncBegin();  // the title list on the Pico, copied here (libsync.cpp)
+  libsyncBegin(!uiFirstRun());  // the title list on the Pico, copied here (libsync.cpp)
 
   // the Pico's network, for the footer and for the screen's WiFi to follow (net_follow): asked a few seconds after
   // start, every 30 s until it answers, then every 5 minutes in case the Pico moved by itself (e.g. the hotspot went

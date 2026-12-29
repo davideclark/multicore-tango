@@ -10,7 +10,7 @@
 
 #include <string>
 
-void libsyncBegin();
+void libsyncBegin(bool run = true);  // run false (the set-up pages are up): nothing is read or sent
 void libsyncRequest();                   // check the list's version (start, a section opened, every minute)
 // titles whose page file the last reads wrote (section index 0-3: workbench games demos utils, << 16 | entry), once
 std::vector<uint32_t> libsyncTakeTitles();

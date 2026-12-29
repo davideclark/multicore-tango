@@ -37,7 +37,7 @@ def compile_one(src):
 
 def main():
     os.makedirs(OBJ, exist_ok=True)
-    own = [os.path.join(SCREEN, "main", n) for n in ("shared.cpp", "catalog.cpp", "picocmd.cpp", "images.cpp", "picofetch.cpp", "picofavs.cpp",
+    own = [os.path.join(SCREEN, "main", n) for n in ("shared.cpp", "newsystem.cpp", "catalog.cpp", "picocmd.cpp", "images.cpp", "picofetch.cpp", "picofavs.cpp",
                                                      "akeys.cpp", "libsync.cpp", "pico.c")]
     own += [os.path.join(SMALL, "src", n) for n in ("machines.cpp", "listfiles.cpp", "multisync.cpp", "play.cpp")]
     src = glob.glob(os.path.join(SIM, "*.cpp")) + own + glob.glob(os.path.join(SMALL, "lib", "webp", "src", "*", "*.c"))
@@ -54,7 +54,7 @@ def main():
     if r.returncode:
         sys.exit(r.stderr[:6000])
     shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(OUT)
+    os.makedirs(OUT, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run([exe, ROOT, tmp], env=env, capture_output=True, text=True, errors="replace")
         quiet = ("libsync:", "play[", "acorn:")

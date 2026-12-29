@@ -29,6 +29,7 @@
 #include "ble.h"
 #include "esp_system.h"
 #include "net.h"
+#include "newsystem.hpp"
 #include "picocmd.hpp"
 #include "picofavs.hpp"
 #include "libsync.hpp"
@@ -1538,8 +1539,12 @@ int64_t frRestartAt = 0;     // written: restart shortly, once "Ready" has been 
 
 Rect frNewBtn() { return {80, H / 2 - 150, W - 160, 130}; }
 Rect frOldBtn() { return {80, H / 2 + 20, W - 160, 130}; }
+Rect frKeepBtn() { return {80, H / 2 + 190, W - 160, 90}; }  // when moving to another system: stay
 Rect frBarA() { return {12, H - BAR + 12, (W - 36) / 2, BAR - 24}; }
 Rect frBarB() { return {24 + (W - 36) / 2, H - BAR + 12, (W - 36) / 2, BAR - 24}; }
+
+bool frMoved = false;  // read at start
+bool frMoving() { return frMoved; }
 
 bool frNameOk(const std::string &s) {  // the Pico's rule: 1-20 letters, digits, spaces and -, one letter or digit
   bool any = false;
@@ -1610,7 +1615,7 @@ void frUse() {
     if (frSel == a.address) frPico = a, found = true;
   if (!found) return;
   ble_set_target(frPico.address);  // this Pico and no other from now on
-  pico_set_link(PICO_LINK_AUTO, frPico.address);
+  pico_set_link(PICO_LINK_BLE, frPico.address);  // not over the network: that could be another board
   ESP_LOGI(TAG, "setup: %s system, Pico %s '%s'", frNew ? "new" : "existing", frPico.address, frPico.name);
   if (frNew) {
     kbOpen("", FSCAN);
@@ -1704,9 +1709,15 @@ void frTick(PlayState ps) {
 
 void drawFirst() {
   fill(0, 0, W, H, C_BG);
-  text(30, 30, "SET UP THIS SCREEN", F3, C_ACCENT);
-  wrapText(30, 110, "This screen is not set up yet. Is it for a new system (its Pico has no name yet), "
-                    "or for one that is already set up?", FB, C_TEXT, W - 60);
+  text(30, 30, frMoving() ? "ANOTHER SYSTEM FOR THIS SCREEN" : "SET UP THIS SCREEN", F3, C_ACCENT);
+  if (frMoving()) {
+    std::string was = net_former_name();
+    wrapText(30, 110, "This screen belongs to " + (was.empty() ? std::string("a system") : was) + ". Which one shall it use from now on? "
+                      "Its WiFi passwords stay, and the title lists are compared with the new system's.", FB, C_TEXT, W - 60);
+    button(frKeepBtn(), "Stay with " + (was.empty() ? std::string("the old one") : was), F2);
+  } else
+    wrapText(30, 110, "This screen is not set up yet. Is it for a new system (its Pico has no name yet), "
+                      "or for one that is already set up?", FB, C_TEXT, W - 60);
   button(frNewBtn(), "Set up a new system", F3, true);
   button(frOldBtn(), "Connect to an existing system", F3);
   text(30, H - 50, "The Pico must be on, and near the screen (Bluetooth).", F1, C_DIM);
@@ -1754,7 +1765,12 @@ void drawFexist() {
     button(frBarA(), "Try again", F2, true);
     return;
   }
-  if (!frInfoSsid.empty()) {
+  if (net_knows(frInfoSsid.c_str())) {
+    text(30, HEADER + 40, "The Pico is on the WiFi network", FB, C_DIM);
+    textFit(30, HEADER + 84, frInfoSsid, F3, C_ACCENT, W - 60);
+    text(30, HEADER + 170, "This screen knows its password already.", FB, C_TEXT);
+    button(frBarA(), "Use " + (frInfoName.empty() ? std::string(frPico.name) : frInfoName), F2, true);
+  } else if (!frInfoSsid.empty()) {
     text(30, HEADER + 40, "The Pico is on the WiFi network", FB, C_DIM);
     textFit(30, HEADER + 84, frInfoSsid, F3, C_ACCENT, W - 60);
     wrapText(30, HEADER + 170, "This screen needs its password too, so new games added on the PC can reach it. "
@@ -1784,6 +1800,7 @@ bool frTap(int x, int y, bool release) {
     case FIRST:
       if (frNewBtn().hit(x, y)) return frNew = true, page = FSCAN, frStartScan(), true;
       if (frOldBtn().hit(x, y)) return frNew = false, page = FSCAN, frStartScan(), true;
+      if (!release && frKeepBtn().hit(x, y) && frMoving()) return newSystemCancel(), frRestartAt = nowMs() + 300, true;
       return false;
     case FSCAN:
       if (backHit().hit(x, y)) {
@@ -1811,7 +1828,7 @@ bool frTap(int x, int y, bool release) {
       if (frInfo == FETCH_FAILED && frBarA().hit(x, y)) return frStartInfo(), true;
       if (frInfo != FETCH_DONE) return false;
       if (frBarA().hit(x, y)) {
-        if (!frInfoSsid.empty()) {
+        if (!frInfoSsid.empty() && !net_knows(frInfoSsid.c_str())) {
           kbOpen(frInfoSsid, FEXIST);
           kbAskSsid = false;
           kbFirstPass = true;
@@ -1834,8 +1851,10 @@ bool frTap(int x, int y, bool release) {
 }
 
 // ---------- the System page: this screen's system, and Rename ----------
+bool sysOtherAsked = false;
 bool sysOpActive = false;  // the rename ('name') is running or its overlay is showing
 Rect sysRenameBtn() { return frBarA(); }
+Rect sysOtherBtn() { return frBarB(); }
 
 void sysRenameSubmit(const std::string &name) {
   if (!frNameOk(name)) return showToast("Letters, digits, spaces, -");
@@ -1884,14 +1903,22 @@ void drawSystem() {
   const char *link = pico_link_used();
   row("Link to the Pico", *link ? std::string(link) : std::string("none yet"));
   wrapText(30, y + 20, "Rename changes the name on the Pico; every screen of this system takes it the next time it reads "
-                       "the Pico.", FB, C_DIM, W - 60);
+                       "the Pico. Other system: connects this screen to another board (it restarts, and asks which one).", FB, C_DIM, W - 60);
   fill(0, H - BAR, W, BAR, C_HEAD);
   button(sysRenameBtn(), "Rename", F2, true);
+  button(sysOtherBtn(), "Other system", F2);
 }
 
 bool sysTap(int x, int y, bool release) {
   (void)release;
   if (backHit().hit(x, y)) return page = MACHINE, dirty = true, true;
+  if (sysOtherBtn().hit(x, y)) {
+    if (acornPending() && !sysOtherAsked) return sysOtherAsked = true, showToast("Changes not saved yet would be lost. Again: go on"), true;
+    if (!newSystemAsk()) return showToast("Cannot write to the card"), true;
+    showToast("Restarting...");
+    frRestartAt = nowMs() + 500;
+    return true;
+  }
   if (sysRenameBtn().hit(x, y)) {
     if (!picoAvailable()) return showToast("No link to the Pico"), true;
     kbOpen("", SYSTEM);
@@ -3562,6 +3589,7 @@ void uiStart(Section *sections, int count) {
   xTaskCreate(iconTask, "icons", 8192, nullptr, 1, nullptr);
   akeysStart();  // the Amiga keyboard's sender
   firstRun = !net_has_config();
+  frMoved = newSystemAsked();
   if (firstRun) {
     page = FIRST;
     ESP_LOGI(TAG, "setup: no wifi.json on the card: first-run setup");

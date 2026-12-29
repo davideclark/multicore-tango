@@ -11,6 +11,8 @@ void simText(int x, int y, int w, const std::string &s, const lv_font_t *f);
 #include <sstream>
 #include "../../../screen/test/sim/sim.h"
 #include <mbedtls/base64.h>
+extern int simRestarts;
+extern net_setup_t simSaved;
 #include <esp_rom_crc.h>
 namespace fs = std::filesystem;
 
@@ -329,10 +331,45 @@ int main(int argc, char **argv) {
         settle();
     }
 
+    // moving to another system: asked for on the System page, picked, and at the next start the lists are compared
+    page = MACHINE; dirty = true; turn();
+    tap(systemBtn()); snap("33-system"); tap(sysOtherBtn()); simNow += 1000; turn();
+    CHECK(simRestarts && newSystemAsked(), "Other system restarts into the set-up"); frRestartAt = simRestarts = 0;
+    firstRun = frMoved = true; page = FIRST; snap("34-other-system");
+    tap(frKeepBtn()); simNow += 1000; turn(); CHECK(simRestarts && !newSystemAsked(), "Stay"); frRestartAt = simRestarts = 0;
+    newSystemAsk(); simBoard.log.clear(); page = FIRST; turn();
+    tap(frOldBtn()); frScanning = true; turn(1); frScanning = false; turn(1); snap("35-pick");    // here the scan takes no time
+    CHECK(page == FSCAN && frList.size() == 2, "named Picos: " << frList.size());
+    tap({200, wTop() + WROW + 10, 300, WROW - 20}); CHECK(frSel == "2C:CF:67:00:00:01", "picked " << frSel);
+    tap(frBarB()); snap("36-join"); CHECK(page == FEXIST && frInfo == FETCH_DONE && frInfoName == "Multicore-1", "the Pico's answer");
+    CHECK(simBoard.log.size() == 2 && simBoard.said("name") && simBoard.said("wifi status"), "nothing else was asked");
+    tap(frBarA()); frInfo = FETCH_BUSY; turn(1); frInfo = FETCH_DONE; turn(1); simNow += 3000; turn();     // nor does the Pico's answer
+    CHECK(!strcmp(simSaved.name, "Multicore-1") && !strcmp(simSaved.ble, "2C:CF:67:00:00:01") && !strcmp(simSaved.pico, "192.168.1.2") && !simSaved.ssid[0], "saved");
+    CHECK(simRestarts && !newSystemAsked(), "and restarts"); frRestartAt = 0; firstRun = frMoved = false; page = MACHINE;
+    {
+        const std::string L = simCard + "/launcher/", b = simBoard.card + "/Launcher/";
+        const std::string z = slurpFile(b + "acorn/beeb/Z.txt"), j = slurpFile(b + "library/demos/J.txt"), shown = slurpFile(L + "demos/10/1052.json");
+        std::string other = z; other.replace(other.find("Zalaga"), 6, "Zalogo");         // the same versions, other contents
+        spit(L + "acorn/beeb/Z.txt", other);
+        spit(L + "demos/10/1052.json", "{}");
+        spit(L + "lib/demos/Q.txt", "77\t3\t{\"title\":\"Only there\",\"key\":\"Q/x\",\"folder\":\"Q\"}\n");
+        spit(L + "overrides.json", "{\"J/Jesus on E's\":\"A500\"}");
+        spit(L + "acorn-changes.json", "[[\"beeb/1\",\"notes\",\"x\",\"\"]]");
+        newSystemPrepare();
+        CHECK(!fs::exists(L + "acorn-changes.json") && fs::exists(L + "acorn-changes.json.old") && !fs::exists(L + "overrides.json") && !fs::exists(L + "moved.txt"), "the old system's changes are put away");
+        simBoard.log.clear(); simNow += 20000; libsyncRequest(); work(6); turn(6);
+        CHECK(slurpFile(L + "acorn/beeb/Z.txt") == z, "Acorn titles as the new board has them");
+        CHECK(slurpFile(L + "lib/demos/J.txt") == j && slurpFile(L + "demos/10/1052.json") == shown && shown.size() > 10, "Amiga titles too");
+        CHECK(!fs::exists(L + "lib/demos/Q.txt") && secs[2].entries.size() == 1, "titles the new board lacks are gone: " << secs[2].entries.size());
+        CHECK(simBoard.position("lib acorn put") < 0 && simBoard.position("lib put") < 0 && simBoard.position("fav acorn ") < 0, "nothing was sent to the new board");
+        CHECK(secs[4].entries.size() == 1217, "Beeb titles");
+    }
+
     // without WiFi: the list over Bluetooth
     simFtp = false;
     fs::remove_all(simCard + "/launcher/acorn");
-    simNow += 20000; turn(); work(1);
+    simNow += 20000; turn(); libsyncRequest(); work(1);     // main.cpp asks every 15 s
+   
     CHECK(slurpFile(simCard + "/launcher/acorn/beeb/S.txt") == slurpFile(simBoard.card + "/Launcher/acorn/beeb/S.txt"), "the same list over Bluetooth");
 
     CHECK(simProblems.empty(), simProblems.size() << " problems");

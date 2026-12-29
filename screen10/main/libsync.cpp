@@ -796,6 +796,13 @@ void syncOnce() {
       if (kv.first != "system" &&
           (!local.keys.count(kv.first) || local.keys[kv.first] != kv.second || remote.top < local.top))
         todo.push_back(kv.first);
+    if (local.keys.empty())  // a first copy, or another system's before: letters the list doesn't have
+      for (int i = 0; i < 4; i++)
+        for (const char *l = LETTERS; *l; l++)
+          if (!remote.keys.count(std::string(DIRS[i]) + "/" + *l) && fileExists(letterPath(DIRS[i], *l))) {
+            remove(letterPath(DIRS[i], *l).c_str());
+            c.mask |= 1 << i;
+          }
     for (const std::string &key : todo) {
       setProgress("Updating titles " + std::to_string(++letters) + " of " + std::to_string(todo.size()));
       if (remoteRead(key + ".txt", b) != RD_OK) {
@@ -1133,8 +1140,9 @@ void task(void *) {
 }
 }  // namespace
 
-void libsyncBegin() {
+void libsyncBegin(bool run) {
   mu_ = xSemaphoreCreateMutex();
+  if (!run) return;
   q_ = xQueueCreate(8, sizeof(Op));
   xTaskCreatePinnedToCore(task, "libsync", 16384, nullptr, 1, nullptr, 1);
 }

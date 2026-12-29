@@ -11,6 +11,7 @@
 // telnet fall-back can reach the Pico (e.g. the Pico moved to the phone hotspot while the screen was on home WiFi).
 // Without a wifi.json it falls back to the network in the git-ignored secrets.h, if that file exists.
 #include "net.h"
+#include "newsystem.hpp"
 
 #include <ArduinoJson.h>
 #include <stdio.h>
@@ -54,6 +55,7 @@ std::string sys_ble;             // wifi.json "ble": the Pico this screen belong
 SemaphoreHandle_t sys_mu;        // the three above: read by the footer, /info and the System page, written by the
                                  // status fetch (net_note_identity)
 bool have_config;                // wifi.json was read at start
+std::string former;              // see net_former_name()
 net_link_t link_pref = NET_LINK_AUTO;
 
 volatile net_state_t state = NET_STARTING;
@@ -112,6 +114,15 @@ void load() {
     DeserializationError e = deserializeJson(d, text);
     if (e) {
       problem = std::string("wifi.json: ") + e.c_str();
+      return;
+    }
+    if (newSystemAsked()) {  // only the networks: nothing may reach the old system's Pico, so no address, and Bluetooth only
+      former = d["name"] | "";
+      link_pref = NET_LINK_BLE;
+      for (JsonObject o : d["networks"].as<JsonArray>()) {
+        KnownNet k{o["ssid"] | "", o["password"] | "", ""};
+        if (!k.ssid.empty()) nets.push_back(k);
+      }
       return;
     }
     const char *p = d["pico"] | "";
@@ -371,8 +382,16 @@ void net_get_status(net_status_t *s) {
 bool net_has_config(void) {
   FILE *f = fopen(SD_ROOT "/launcher/wifi.json", "rb");
   if (f) fclose(f);
-  return f != nullptr;
+  return f != nullptr && !newSystemAsked();
 }
+
+bool net_knows(const char *ssid) {  // nets is only written before the WiFi starts
+  for (const KnownNet &k : nets)
+    if (k.ssid == ssid) return true;
+  return false;
+}
+
+const char *net_former_name(void) { return former.c_str(); }
 
 std::string netSystemName() {
   xSemaphoreTake(sys_mu, portMAX_DELAY);
@@ -474,6 +493,8 @@ bool net_save_setup(const net_setup_t *s, char *err, size_t err_len) {
     fclose(f);
     JsonDocument old;
     if (!deserializeJson(old, text)) d["networks"] = old["networks"];
+    for (JsonObject o : d["networks"].as<JsonArray>()) o.remove("pico");  // the old system's address in that network
+    if (!newSystemMoved()) return snprintf(err, err_len, "cannot write to the card"), false;
   }
   d["link"] = "auto";
   d["ble"] = s->ble;
@@ -493,6 +514,7 @@ bool net_save_setup(const net_setup_t *s, char *err, size_t err_len) {
     }
   }
   if (!write_config(d, err, err_len)) return false;
+  newSystemCancel();  // done: the next start is with the new system
   ESP_LOGI(TAG, "wrote wifi.json for '%s' (%s), %u network(s)", s->name, s->ble, (unsigned)list.size());
   return true;
 }

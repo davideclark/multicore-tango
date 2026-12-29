@@ -21,14 +21,15 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 
 ## The 10" screen (`screen10/`, user's choice to do first, 2026-12-29)
 
-Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as amiga-tango's `esp32p4/` (37862d8). **State: builds, tests pass on the PC, not yet flashed.** Same pages and rules as the 3.5" one.
+Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as amiga-tango's `esp32p4/` (37862d8). **State: builds, tests pass on the PC, on the user's screen since 2026-12-29 (starts; still set to Amiga-1).** Same pages and rules as the 3.5" one.
 - **Shared:** it compiles `screen/src/{rules.h,machines,listfiles,multisync,play}` and `lib/webp`; `main/arduino/` pretends to be Arduino for them, `main/shared.*` ties them to this screen's own link. A change in
   those files needs both screens built and tested. New pages: `main/ui_multi.inl`.
-- **Build:** `screen10\idf.ps1 build` (PowerShell). **Flash:** the same with `-p <port> flash`: first read back the whole old flash; check the USB serial (`80:F1:B2:D5:C9:A7`).
+- **Build:** `screen10\idf.ps1 build` (PowerShell). **Flash:** the same with `-p <port> flash`: the old flash is in git-ignored `backups/screen10-80F1B2D5C9A7-before-multicore-2026-12-29-16MB.bin`; check the USB serial (`80:F1:B2:D5:C9:A7`).
 - **Test:** `python screen10/test/run.py` (15 s, after one build): the real pages drawn by LVGL on the PC, against the 3.5" screen's pretended board (`screen/test/sim/board.inl`); pages in `screen10/build/sim/*.png`. JPEGs are a
   coloured box there. Not tested by it: panel, touch, radio, JPEG engine, memory, tasks at the same time.
 - **Never flash its ESP32-C6** (WiFi and Bluetooth chip) before that chip's flash is backed up. Don't change the display timing without trying it on the panel.
-- Its card's `/launcher/wifi.json` says which system it belongs to: one from an Amiga system must be set up again.
+- **Moving it to another system:** first page, tap the name, **Other system**; it restarts and asks which (`main/newsystem.*`). WiFi passwords stay; until the new one is picked it talks to no board, and only over Bluetooth. At
+  the next start the old system's stars, machine choices and unsaved Acorn changes are put away (`*.old`) and every title is compared. The 3.5" screen doesn't have this button yet.
 
 ## How it fits together
 
