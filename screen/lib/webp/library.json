@@ -1,0 +1,6 @@
+{
+  "name": "webp",
+  "version": "1.4.0",
+  "description": "The decoder of Google's libwebp 1.4.0 (github.com/webmproject/libwebp, licence in COPYING), files unchanged: for the C64 games' pictures",
+  "build": { "srcDir": "src", "includeDir": ".", "flags": ["-I.", "-DWEBP_SWAP_16BIT_CSP=1", "-w"] }
+}

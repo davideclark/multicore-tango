@@ -1,0 +1,4 @@
+.pio/
+secrets.h
+backup/
+upload_key.h

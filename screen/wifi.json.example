@@ -1,0 +1,7 @@
+{
+  "pico": "192.168.1.126",
+  "networks": [
+    { "ssid": "home-network", "password": "its-password" },
+    { "ssid": "other-place",  "password": "its-password", "pico": "10.0.0.42" }
+  ]
+}
