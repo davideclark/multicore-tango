@@ -25,6 +25,13 @@ HAND = {"AntediluvianSloppySpectacle": 44, "BreathOfTheMuse": 311, "DerrynHinchD
         "SteveVizard": 1900, "StopFacism": 1903, "VectorBallsDemo": 2097, "VirtualWorld": 2130, "WeWillSmashYou": 2162,
         "WickedSensation": 2181, "WithVectorsToHeaven": 2192, "Excess": 2224}
 
+# The user's answers (Google Sheet "WHDLoad demos to match", 2026-12-29): package -> entry, None = no title for it
+ANSWERS = {"3DDemo2": 20, "BIGDemo": 240, "RinkADink": 1724, "Roots2": 1733, "WorldOfCommodore_v1.4_Sanity": 2200, "Ilyad": 970, "VectorBallsDemo": 2098}
+# Older versions of a demo that is in the list: to leave the list (their disk files stay on the card)
+REMOVE = [19, 62, 349, 555, 654, 669, 969, 1067, 1139, 1356, 1636, 1763, 2097, 2201]
+# whdload.de writes these groups short
+SHORT = {"tristarredsectorinc": "trsi", "tristar": "trsi", "silents": "tsl", "cryptoburners": "crb"}
+
 
 def words(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().replace("'", "").replace("&", " and ")
@@ -129,7 +136,14 @@ def main():
         name = p["file"].split("_v")[0]
         if name in HAND and not tsure and any(x[2]["entry"] == HAND[name] for x in t):
             t, tsure = [x for x in t if x[2]["entry"] == HAND[name]], True
+        want = ANSWERS.get(p["file"][:-4], ANSWERS.get(name))
+        if want:
+            t, tsure = [x for x in trows if x[2]["entry"] == want], True
         s, ssure = pick(p, group, srows)
+        if not ssure:
+            s1, ssure1 = pick(p, {SHORT.get(g, g) for g in group}, srows)
+            if ssure1:
+                s, ssure = s1, True
         if not ssure:
             s2, ssure2 = pick(p, group, srows2)
             if ssure2 or not s:
@@ -141,6 +155,20 @@ def main():
         if not tsure or not ssure:
             unclear.append([p["file"], "" if tsure else " | ".join(f"{x[2]['entry']} {x[0]} ({x[2].get('developer', '')})" for x in t) or "none",
                             "" if ssure else " | ".join(x[2][0] for x in s) or "none"])
+    # one package per title: the one for the title's machine (AGA or not)
+    aga = {t["entry"]: bool(t.get("aga")) for t in titles}
+    by = {}
+    for p in out:
+        if p["entry"]:
+            by.setdefault(p["entry"], []).append(p)
+    for e, ps in by.items():
+        keep = min(ps, key=lambda p: p["aga"] != aga[e])
+        for p in ps:
+            if p is not keep:
+                print(f"entry {e}: {keep['file']} taken, not {p['file']}")
+                p["entry"] = None
+        if e in REMOVE:
+            print(f"entry {e} is to be removed, but has {keep['file']}")
     os.makedirs(OUT, exist_ok=True)
     json.dump(out, open(os.path.join(OUT, "whd-demos.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     with open(os.path.join(OUT, "whd-demos-unclear.tsv"), "w", encoding="utf-8-sig", newline="") as f:
@@ -153,4 +181,5 @@ def main():
         print("  " + x)
 
 
-main()
+if __name__ == "__main__":
+    main()

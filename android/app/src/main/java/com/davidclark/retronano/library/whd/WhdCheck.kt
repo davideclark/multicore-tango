@@ -12,21 +12,23 @@ import java.security.MessageDigest
  */
 object WhdCheck {
     const val CHANGES = "https://whdload.de/new500.html"
-    fun installUrl(pkg: String) = "https://whdload.de/games/$pkg.lha"
+    /** [folder]: "games" or "demos", whdload.de's two folders. */
+    fun installUrl(pkg: String, folder: String = "games") = "https://whdload.de/$folder/$pkg.lha"
     const val VOLUME = "WHDLAUNCH"
     const val DONE_FILE = "done"
     const val REPORTS_FILE = "reports"
 
     // ------------------------------------------------------------------ the change list
-    private val LINE = Regex("""(\d{4}-\d\d-\d\d) [^<]*<a href="games/([^"/]+)\.lha"""", RegexOption.IGNORE_CASE)
+    private val LINE = Regex("""(\d{4}-\d\d-\d\d) [^<]*<a href="(games|demos)/([^"/]+)\.lha"""", RegexOption.IGNORE_CASE)
     private val DATE = Regex("""<LI>(\d{4}-\d\d-\d\d) """, RegexOption.IGNORE_CASE)
 
     data class Changes(val lines: List<Pair<String, String>>, val oldest: String?)
 
-    /** The games/ lines (date, package), newest first, and the oldest date on the page (any line). */
-    fun changes(page: ByteArray): Changes {
+    /** The lines of one folder (date, package), newest first, and the oldest date on the page (any line). */
+    fun changes(page: ByteArray, folder: String = "games"): Changes {
         val text = String(page, Charsets.UTF_8)
-        return Changes(LINE.findAll(text).map { it.groupValues[1] to it.groupValues[2] }.toList(),
+        return Changes(LINE.findAll(text).filter { it.groupValues[2].equals(folder, ignoreCase = true) }
+            .map { it.groupValues[1] to it.groupValues[3] }.toList(),
             DATE.findAll(text).map { it.groupValues[1] }.minOrNull())
     }
 
@@ -205,7 +207,9 @@ object WhdCheck {
      *  Returns the new checked date and the offers. */
     suspend fun plan(records: List<Rec>, checked: String, page: ByteArray, get: suspend (String) -> ByteArray,
                      say: (String) -> Unit = {}): Pair<String, List<Offer>> {
-        val (lines, oldest) = changes(page)
+        val (games, oldest) = changes(page)
+        val lines = games.map { Triple(it.first, "games", it.second) } +
+            changes(page, "demos").lines.map { Triple(it.first, "demos", it.second) }
         if (oldest != null && oldest > checked) {
             throw TooOld("whdload.de's list of changes only goes back to $oldest, the last check was $checked: " +
                 "use the full check (tools/refresh_whdload_installs.py on the PC)")
@@ -213,20 +217,22 @@ object WhdCheck {
         val byPkg = LinkedHashMap<String, MutableList<Rec>>()
         for (r in records) {
             val w = r.record["whd"] as? JsonObject ?: continue
-            val title = w.s("title") ?: continue
+            // a demo's record names whdload.de's package ("site": LSD_JesusOnEs); without it there is nothing to compare
+            val name = (if (r.section == "demos") w.s("site") else w.s("title")) ?: continue
             if ((w["slaves"] as? JsonObject).isNullOrEmpty() || (w["launch"] as? JsonArray).isNullOrEmpty()) continue
-            byPkg.getOrPut(title.lowercase()) { ArrayList() } += r
+            byPkg.getOrPut((if (r.section == "demos") "demos/" else "games/") + name.lowercase()) { ArrayList() } += r
         }
-        val wanted = ArrayList<String>()
-        for ((date, pkg) in lines) {
-            if (date >= checked && pkg.lowercase() in byPkg && wanted.none { it.equals(pkg, ignoreCase = true) }) wanted += pkg
+        val wanted = ArrayList<Pair<String, String>>()           // folder, package
+        for ((date, folder, pkg) in lines) {
+            if (date >= checked && "$folder/${pkg.lowercase()}" in byPkg &&
+                wanted.none { it.first == folder && it.second.equals(pkg, ignoreCase = true) }) wanted += folder to pkg
         }
-        say("${lines.size} changes on whdload.de's list; ${wanted.size} since $checked for games in the list" +
-            if (wanted.isNotEmpty()) ": " + wanted.joinToString(", ") else "")
+        say("${lines.size} changes on whdload.de's list; ${wanted.size} since $checked for titles in the list" +
+            if (wanted.isNotEmpty()) ": " + wanted.joinToString(", ") { it.second } else "")
         val out = ArrayList<Offer>()
-        for (pkg in wanted) {
-            val files = Lha.unpack(get(installUrl(pkg)))
-            for (r in byPkg.getValue(pkg.lowercase())) {
+        for ((folder, pkg) in wanted) {
+            val files = Lha.unpack(get(installUrl(pkg, folder)))
+            for (r in byPkg.getValue("$folder/${pkg.lowercase()}")) {
                 val all = offer(r.record, files)
                 for (u in all) if (!u.ok) say("  $pkg: ${u.slave} ${u.to} not offered: ${u.why}")
                 val ups = all.filter { it.ok }
@@ -244,7 +250,7 @@ object WhdCheck {
                 out += Offer(r, JsonObject(r.record + ("whd" to nw)), adf, text)
             }
         }
-        val newest = lines.firstOrNull()?.first ?: checked
+        val newest = lines.maxOfOrNull { it.first } ?: checked
         return maxOf(newest, checked) to out
     }
 }

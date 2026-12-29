@@ -881,5 +881,31 @@ class Tests(unittest.TestCase):
             self.assertIn(b"not found", self.get(path, raw=True))
 
 
+class WhdDemos(unittest.TestCase):
+    def test_a_demo_brings_its_own_disk(self):
+        from .amiga import server
+        hd = {"title": "Workbench 3.1 HD", "hdd": ["HDD/system.hdf", "HDD/games.hdf"], "options": {"I": 1, "Q": 2}}
+        demo = server.whd_machine(hd, {"hdd": ["HDD/system.hdf", "HDD/demos.hdf"], "options": {"Q": 3}})
+        self.assertEqual((demo["hdd"][1], demo["options"]), ("HDD/demos.hdf", {"I": 1, "Q": 3}))
+        game = server.whd_machine(hd, {"dir": "M/Menace"})
+        self.assertEqual((game["hdd"][1], game["options"]), ("HDD/games.hdf", {"I": 1, "Q": 2}))
+        self.assertEqual(hd["options"], {"I": 1, "Q": 2})
+
+    def test_the_check_finds_demos_by_their_site_name(self):
+        from .amiga import whdcheck
+        page = (b'<LI>2026-12-23 fixed: <a href="demos/Group_Menace.lha">Menace</a>\n<LI>2026-12-20 fixed: <a href="demos/Menace.lha">'
+                b'Menace</a>\n<LI>2026-12-10 new: <a href="games/Menace.lha">Menace</a>\n<LI>2026-11-01 new: older\n')
+        whd = {"title": "Menace", "dir": "M/Menace", "slaves": {"M.slave": {}}, "launch": [{"slave": "M.slave", "args": []}]}
+        recs = [("demos", "M", 77, 1, {"title": "Menace", "whd": {**whd, "site": "Group_Menace"}}),
+                ("games", "M", 1339, 1, {"title": "Menace", "whd": whd}), ("demos", "M", 78, 1, {"title": "No site", "whd": whd})]
+        up = {"slave": "M.slave", "from": "1.0", "to": "1.1", "ok": True, "why": "", "data": b"new"}
+        got = []
+        with mock.patch.object(whdcheck.lha, "unpack", lambda d: {}), mock.patch.object(whdcheck, "offer", lambda r, f: [up]):
+            checked, out = whdcheck.plan(recs, "2026-12-01", page, get=got.append, say=lambda *a: None)
+        self.assertEqual(got, ["https://whdload.de/demos/Group_Menace.lha", "https://whdload.de/games/Menace.lha"])
+        self.assertEqual((checked, [(o[0], o[2]) for o in out]), ("2026-12-23", [("demos", 77), ("games", 1339)]))
+        self.assertEqual(out[0][4]["whd"]["update"]["adf"], "Launcher/whdupdate/demos-0077.adf")
+
+
 if __name__ == "__main__":
     unittest.main(warnings="ignore")

@@ -312,7 +312,7 @@ const PAGES = {
     header(lib.system ? lib.system.toUpperCase() : "AMIGA LAUNCHER", `<input id="search" type="search" placeholder="Search all titles" value="${esc(view.q || "")}"><span class="sp"></span>
       <button class="btn" data-a="go" data-p="mydisks">Disks</button><button class="btn" data-a="go" data-p="pads">Pads</button>
       <button class="btn" data-a="go" data-p="machines" title="The machines titles play on (CPU, memory, chipset, Kickstart...) and the number of floppy drives">Machines</button>
-      <button class="btn" data-a="go" data-p="wifi">WiFi</button><button class="btn" data-a="whdcheck" title="Looks at whdload.de for newer WHDLoad slaves for the games on games.hdf">WHDLoad updates</button><button class="btn" data-a="whdnew" title="A game that is not in the list yet, from a ready-made WHDLoad pack">New WHDLoad game</button>
+      <button class="btn" data-a="go" data-p="wifi">WiFi</button><button class="btn" data-a="whdcheck" title="Looks at whdload.de for newer WHDLoad slaves for the games and demos on the hard disks">WHDLoad updates</button><button class="btn" data-a="whdnew" title="A game that is not in the list yet, from a ready-made WHDLoad pack">New WHDLoad game</button>
       <button class="btn primary" data-a="add">Add title</button>`);
     $("#main").innerHTML = `<div class="tiles">${lib.sections.map(s => `<div class="tile" data-a="section" data-s="${s.id}">
       <b>${esc(s.name)}</b><span>${s.titles.length ? s.titles.length + (s.titles.length === 1 ? " entry" : " entries") : "nothing here yet"}</span></div>`).join("")}</div>`;

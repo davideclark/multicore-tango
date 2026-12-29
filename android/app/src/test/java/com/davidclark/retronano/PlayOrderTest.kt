@@ -261,6 +261,21 @@ class PlayOrderTest {
         assertNull(CatalogTitle.parseFile(json.replace(Regex(""","update":\{[^}]*\}"""), ""))[0].whdUpdatePlayTitle(m))
     }
 
+    /** A demo names its own disk and memory: demos.hdf goes in, not the games disk, for Play and for Update slave. */
+    @Test fun whdDemoStartsFromItsOwnDisk() = runBlocking {
+        val json = """{"titles":[{"key":"J/Jesus on E's","title":"Jesus on E's","section":"demos","entry":1052,"whd":{"title":"JesusOnEs","site":"LSD_JesusOnEs","dir":"J/JesusOnEs","hdd":["HDD/system.hdf","HDD/demos.hdf"],"options":{"Q":3},"launch":[{"label":"JesusOnEs","slave":"JesusOnEs.slave","args":["PRELOAD"]}],"update":{"adf":"Launcher/whdupdate/demos-1052.adf","text":"x"}}}]}"""
+        val t = CatalogTitle.parseFile(json)[0]
+        val m = CatalogIndex.WhdMachine("Workbench 3.1 HD", "A1200", mapOf("I" to 1, "Q" to 2),
+            listOf("HDD/system.hdf", "HDD/games.hdf"), "Launcher/whdlaunch.adf")
+        for (p in listOf(t.whdPlayTitle(t.whd!!.launch!![0], m)!!, t.whdUpdatePlayTitle(m)!!)) {
+            val fake = FakeShell()
+            val r = Steps.play(p, fake, MACHINES, settleMs = 0)
+            assertTrue(r.lines.joinToString("\n"), r.ok)
+            assertTrue("mount 5 HDD/demos.hdf" in fake.changes && fake.changes.none { "games.hdf" in it })
+            assertTrue("set Q 3" in fake.changes && "set I 1" in fake.changes && "set Q 2" !in fake.changes)
+        }
+    }
+
     /** A Pico without the whd command: stopped there, nothing mounted, released. */
     @Test fun playWhdLoadOnOlderPico() = runBlocking {
         val p = PlayTitle(title = "X (WHDLoad)", section = "games", entry = 5, profile = "A1200",

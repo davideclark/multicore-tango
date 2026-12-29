@@ -28,9 +28,11 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 
 ## WHDLoad demos (started 2026-12-29; user: capacitive screens first, then Android)
 
-- **Now:** 791 WHDLoad demos are on `HDD/demos.hdf`; no demo in the list has a `whd` block, so none has Play WHDLoad or slave updates.
-- **Record format:** a demo's `whd` is as a game's, plus `site` (`whdload.de/demos/<site>.lha`), `hdd` (its own disks) and `options` (`Q` 3: 5.5 MB). The screen reads these since 2026-12-29.
-  **Other launchers ignore `hdd` and would start `games.hdf`: don't put these blocks on a card before Android, the iPhone and the web launchers know them.**
-- **Matching:** `tools/match_whd_demos.py` -> `launcher/data/amiga/whd-demos.json` (blocks ready) and `whd-demos-unclear.tsv`. 235 packages surely match a listed demo, 66 are doubtful (mostly megademos that aren't in the list), 490 aren't listed.
-- **Updates:** against whdload.de's weekly `WHDIDemos.lzh` of 2026-12-28: 662 the same, 45 differ (19 of them listed; 3 want another data folder, so can't just be replaced), 5 with no slave of that name, 79 not matched to the site.
-- **To do:** the user's answers on the doubtful and unlisted ones; update floppies; the check itself (`demos/` lines of `new500.html`); Android; then the records on the card.
+- **Now:** 791 WHDLoad demos are on `HDD/demos.hdf`; no demo in the card's list has a `whd` block yet, so none has Play WHDLoad or slave updates.
+- **Record format:** a demo's `whd` is as a game's, plus `site` (`whdload.de/demos/<site>.lha`; without it no update check), `hdd` (its own disks) and `options` (`Q` 3: 5.5 MB).
+  The screen, Android 0.7 and this repo's web launcher read these and check whdload.de's `demos/` lines (PC tests only). **The iPhone app, older Android versions, the old screens and
+  amiga-tango's web launcher ignore `hdd` and would start `games.hdf`, where the demo isn't found.**
+- **Matching:** `tools/match_whd_demos.py launcher/data/amiga/whdload-demos-all.html`, with the user's answers in it (`ANSWERS`, `REMOVE`): 239 titles get a WHDLoad version, 550 packages aren't in the list.
+- **Ready for the card:** `tools/prepare_whd_demos.py` -> `launcher/data/amiga/demo-records.json` (239 blocks), 16 update floppies in `card/Launcher/whdupdate/`, `demo-remove.json` (14 older versions to take
+  out of the list; their disk files stay). Not offered: 5 newer slaves (another data folder, or versions that can't be compared). Two demos have no `site`.
+- **To do:** try it on Multicore-1, starting with one demo (Jesus on E's, entry 1052); then all records and the removals; the iPhone app. The 550 unlisted ones as new titles: the user hasn't decided.

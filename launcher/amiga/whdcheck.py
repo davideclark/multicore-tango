@@ -19,9 +19,9 @@ from . import whdslave
 from . import whdupdate
 
 CHANGES = "https://whdload.de/new500.html"
-INSTALL = "https://whdload.de/games/{}.lha"
+INSTALL = "https://whdload.de/{}/{}.lha"          # "games" or "demos", package
 UA = {"User-Agent": "nanomig-launcher (WHDLoad update check)"}
-LINE = re.compile(r'(\d{4}-\d\d-\d\d) [^<]*<a href="games/([^"/]+)\.lha"', re.I)
+LINE = re.compile(r'(\d{4}-\d\d-\d\d) [^<]*<a href="(games|demos)/([^"/]+)\.lha"', re.I)
 KEYS = ("slave", "from", "to")
 
 
@@ -31,11 +31,11 @@ def fetch(url):
 
 
 def changes(page):
-    """[(date "YYYY-MM-DD", package)] of the games/ lines, newest first; and the oldest date on the page (also
-    counting lines that are not games, so the page's reach is known)."""
+    """[(date "YYYY-MM-DD", "games" or "demos", package)], newest first; and the oldest date on the page (also
+    counting lines that are neither, so the page's reach is known)."""
     text = page.decode("utf-8", "replace")
     dates = re.findall(r"<LI>(\d{4}-\d\d-\d\d) ", text, re.I)
-    return LINE.findall(text), (min(dates) if dates else None)
+    return [(d, f.lower(), p) for d, f, p in LINE.findall(text)], (min(dates) if dates else None)
 
 
 def slaves_of(files):
@@ -95,18 +95,22 @@ def plan(records, checked, page, get=fetch, say=print):
     by_pkg = {}
     for sec, letter, entry, rev, rec in records:
         w = rec.get("whd")
-        if isinstance(w, dict) and w.get("title") and w.get("slaves") and w.get("launch"):
-            by_pkg.setdefault(w["title"].lower(), []).append((sec, letter, entry, rev, rec))
+        if not isinstance(w, dict) or not w.get("slaves") or not w.get("launch"):
+            continue
+        # a demo's record names whdload.de's package ("site": LSD_JesusOnEs); without it there is nothing to compare
+        folder, name = ("demos", w.get("site")) if sec == "demos" else ("games", w.get("title"))
+        if name:
+            by_pkg.setdefault((folder, name.lower()), []).append((sec, letter, entry, rev, rec))
     wanted = []
-    for date, pkg in lines:
-        if date >= checked and pkg.lower() in by_pkg and pkg.lower() not in [p.lower() for p in wanted]:
-            wanted.append(pkg)
-    say(f"{len(lines)} changes on whdload.de's list; {len(wanted)} since {checked} for games in the list"
-        + (": " + ", ".join(wanted) if wanted else ""))
+    for date, folder, pkg in lines:
+        if date >= checked and (folder, pkg.lower()) in by_pkg and (folder, pkg.lower()) not in [(f, p.lower()) for f, p in wanted]:
+            wanted.append((folder, pkg))
+    say(f"{len(lines)} changes on whdload.de's list; {len(wanted)} since {checked} for titles in the list"
+        + (": " + ", ".join(p for _, p in wanted) if wanted else ""))
     out = []
-    for pkg in wanted:
-        files = lha.unpack(get(INSTALL.format(pkg)))
-        for sec, letter, entry, rev, rec in by_pkg[pkg.lower()]:
+    for folder, pkg in wanted:
+        files = lha.unpack(get(INSTALL.format(folder, pkg)))
+        for sec, letter, entry, rev, rec in by_pkg[folder, pkg.lower()]:
             ups = offer(rec, files)
             for u in ups:
                 if not u["ok"]:
@@ -121,7 +125,7 @@ def plan(records, checked, page, get=fetch, say=print):
                                   "slaves": [{k: u[k] for k in KEYS} for u in ups]}}
             text = f"{w['dir']} ({rec['title']}): " + ", ".join(f"{u['slave']} {u['from']} -> {u['to']}" for u in ups)
             out.append((sec, letter, entry, rev, {**rec, "whd": nw}, adf, text))
-    newest = lines[0][0] if lines else checked
+    newest = max((x[0] for x in lines), default=checked)
     return max(newest, checked), out
 
 

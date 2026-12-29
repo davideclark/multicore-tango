@@ -55,6 +55,12 @@ def quote(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def whd_machine(hd, w):
+    """The WHDLoad Workbench for one title: the title's own disks and machine letters go first (the demos are on
+    demos.hdf, not games.hdf)."""
+    return {**hd, "hdd": w.get("hdd") or hd.get("hdd"), "options": {**hd.get("options", {}), **w.get("options", {})}}
+
+
 class Launcher:
     def __init__(self, pico, card, settle_ms=1500):
         self.pico = pico
@@ -249,7 +255,7 @@ class Launcher:
         x = w["launch"][launch]
         block = whdlaunch.data_block(whdlaunch.script(f"DH1:{w['dir']}", x["slave"], x["args"]))
         # the Workbench's machine, the game's pad mapping (entry, section)
-        game = {**hd, "disks": [{"label": "launch", "path": WHD_LAUNCH_ADF}], "section": section}
+        game = {**whd_machine(hd, w), "disks": [{"label": "launch", "path": WHD_LAUNCH_ADF}], "section": section}
         game.pop("entry", None)
         if "entry" in t:
             game["entry"] = t["entry"]
@@ -289,8 +295,8 @@ class Launcher:
         x = w["launch"][launch]
         path = self.whd_update_path(t)
         # writable (P 0): the Amiga writes "done" on the floppy when the copy worked (docs/whdupdate-done-2026-12-03.md)
-        game = {**hd, "disks": [{"label": "update", "path": path}], "section": section,
-                "options": {**hd.get("options", {}), "P": 0}}
+        game = {**whd_machine(hd, w), "disks": [{"label": "update", "path": path}], "section": section}
+        game["options"]["P"] = 0
         game.pop("entry", None)
         if "entry" in t:
             game["entry"] = t["entry"]

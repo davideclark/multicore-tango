@@ -6,6 +6,7 @@ import com.davidclark.retronano.library.whd.WhdCheck
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -111,6 +112,27 @@ class WhdCheckTest {
             val upd = (offers[0].newRecord["whd"] as JsonObject)["update"]!!.jsonObject
             assertEquals("Launcher/whdupdate/games-1339.adf", upd["adf"]!!.jsonPrimitive.content)
         }
+    }
+
+    /** A demo is found by whdload.de's own name for it, in the demos folder, and never by a game of the same name. */
+    @Test fun planFindsADemoByItsSiteName() = runBlocking {
+        val o = exp["offer"]!!.jsonObject
+        val game = o["record"]!!.jsonObject
+        val whd = JsonObject(game["whd"]!!.jsonObject + ("site" to JsonPrimitive("Group_Menace")))
+        val demo = JsonObject(game + ("whd" to whd))
+        val page = """<LI>2026-12-23 fixed: <a href="demos/Group_Menace.lha">Menace</a> (Group)</LI>
+            <LI>2026-12-20 fixed: <a href="demos/Menace.lha">Menace</a> (Other)</LI>
+            <LI>2026-11-01 new: something older</LI>""".toByteArray()
+        val got = ArrayList<String>()
+        val (checked, offers) = WhdCheck.plan(listOf(WhdCheck.Rec("demos", "M", 77, 1, demo),
+            WhdCheck.Rec("games", "M", 1339, 1, game)), "2026-12-01", page, { url ->
+            got += url; File(dir, o["install"]!!.jsonPrimitive.content).readBytes() })
+        assertEquals("2026-12-23", checked)
+        assertEquals(listOf("https://whdload.de/demos/Group_Menace.lha"), got)
+        assertEquals(listOf(77), offers.map { it.rec.entry })
+        val upd = (offers[0].newRecord["whd"] as JsonObject)["update"]!!.jsonObject
+        assertEquals("Launcher/whdupdate/demos-0077.adf", upd["adf"]!!.jsonPrimitive.content)
+        assertTrue(WhdCheck.changes(page).lines.isEmpty())
     }
 
     @Test fun releaseOrder() {

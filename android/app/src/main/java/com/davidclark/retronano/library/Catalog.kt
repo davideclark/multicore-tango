@@ -97,7 +97,12 @@ data class CatalogTitle(
 
     data class Whd(val title: String?, val dir: String?, val launch: List<Launch>?,
                    /** A newer slave: its update floppy on the card and "slave: old -> new" (phone data `update`). */
-                   val update: Update? = null) {
+                   val update: Update? = null,
+                   /** The title's own disks and machine letters, for one that isn't on the games disk (the demos). */
+                   val hdd: List<String>? = null, val options: Map<String, Int>? = null) {
+        fun disks(m: CatalogIndex.WhdMachine) = hdd?.takeIf { it.isNotEmpty() } ?: m.hdd
+        fun letters(m: CatalogIndex.WhdMachine) = (m.options ?: emptyMap()) + (options ?: emptyMap())
+
         data class Update(val adf: String, val text: String)
 
         data class Launch(val label: String?, val slave: String?, val args: List<String>?,
@@ -120,7 +125,8 @@ data class CatalogTitle(
             fun parse(w: JsonObject) = Whd(w.str("title"), w.str("dir"), (w["launch"] as? JsonArray)?.map { e ->
                 val x = e.jsonObject
                 Launch(x.str("label"), x.str("slave"), x.strings("args"), x.str("command"))
-            }, (w["update"] as? JsonObject)?.let { u -> u.str("adf")?.let { Update(it, u.str("text") ?: "") } })
+            }, (w["update"] as? JsonObject)?.let { u -> u.str("adf")?.let { Update(it, u.str("text") ?: "") } },
+                w.strings("hdd"), w.intMap("options"))
         }
     }
 
@@ -144,17 +150,19 @@ data class CatalogTitle(
     /** Update slave: the WHDLoad machine with the update floppy in DF0. At boot it keeps the old slave as .old, copies
      *  the new one into the game's drawer on DH1 and starts the game (tools/whdupdate.py), as the screens do. */
     fun whdUpdatePlayTitle(m: CatalogIndex.WhdMachine): PlayTitle? {
-        val u = whd?.update ?: return null
+        val w = whd ?: return null
+        val u = w.update ?: return null
         // writable (P 0): the Amiga writes "done" on the floppy when the copy worked (UpdateFloppy)
         return PlayTitle(title = "$title (slave update)", section = section, entry = entry, profile = m.profile, aga = true,
-            options = (m.options ?: emptyMap()) + ("P" to 0), disks = listOf(u.adf), hdd = m.hdd, save = false)
+            options = w.letters(m) + ("P" to 0), disks = listOf(u.adf), hdd = w.disks(m), save = false)
     }
 
     fun whdPlayTitle(launch: Whd.Launch, m: CatalogIndex.WhdMachine): PlayTitle? {
-        val cmd = whd?.command(launch) ?: return null
+        val w = whd ?: return null
+        val cmd = w.command(launch) ?: return null
         if (!cmd.startsWith("whd ")) return null
         return PlayTitle(title = "$title (WHDLoad)", section = section, entry = entry, profile = m.profile, aga = true,
-            options = m.options ?: emptyMap(), disks = listOf(m.adf), hdd = m.hdd, prep = listOf("eject 0", cmd))
+            options = w.letters(m), disks = listOf(m.adf), hdd = w.disks(m), prep = listOf("eject 0", cmd))
     }
 
     val subtitle: String
