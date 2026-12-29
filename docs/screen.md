@@ -21,7 +21,7 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 
 ## The 10" screen (`screen10/`, user's choice to do first, 2026-12-29)
 
-Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as amiga-tango's `esp32p4/` (37862d8). **State: builds, tests pass on the PC, on the user's screen since 2026-12-29 (starts; still set to Amiga-1).** Same pages and rules as the 3.5" one.
+Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as amiga-tango's `esp32p4/` (37862d8). **State: builds, tests pass on the PC, on the user's screen since 2026-12-29: moved from Amiga-1 to Multicore-1 with Other system, lists copied, Zalaga plays from it (user). C64, Amiga Play and WHDLoad demos not tried from it yet.** Same pages and rules as the 3.5" one.
 - **Shared:** it compiles `screen/src/{rules.h,machines,listfiles,multisync,play}` and `lib/webp`; `main/arduino/` pretends to be Arduino for them, `main/shared.*` ties them to this screen's own link. A change in
   those files needs both screens built and tested. New pages: `main/ui_multi.inl`.
 - **Build:** `screen10\idf.ps1 build` (PowerShell). **Flash:** the same with `-p <port> flash`: the old flash is in git-ignored `backups/screen10-80F1B2D5C9A7-before-multicore-2026-12-29-16MB.bin`; check the USB serial (`80:F1:B2:D5:C9:A7`).
