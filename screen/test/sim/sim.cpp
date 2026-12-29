@@ -62,7 +62,7 @@ std::string Board::one(const std::string &cmd) {
     if (cmd == "set") { if (!acorn(machine) && machine != "amiga") problem("set"); return std::string(machine == "beeb" || machine == "master" ? "C=1 M=0" : "T=0 K=0 D=1 P=1") + "\r\nOK\r\n"; }
     if (is("set ") || cmd == "reset" || is("padmap clear") || is("padmap set")) return ok;
     if (is("mount ") || is("eject ")) { if (acorn(machine)) problem(cmd + " while the " + machine + " runs"); return ok; }
-    if (is("reset ") || is("padmap load") || is("save")) { if (machine != "amiga") problem(cmd + " while the " + machine + " runs"); return ok; }
+    if (is("reset ") || is("whd ") || is("padmap load") || is("save")) { if (machine != "amiga") problem(cmd + " while the " + machine + " runs"); return ok; }
     if (cmd == "drives" || is("ls ") || is("whddone")) return machine == "amiga" || cmd == "ls C64" ? "OK 0\r\n" : "ERROR: wrong machine\r\n";
     if (cmd == "bt list") return "pad b0 bt aa:bb:cc:dd:ee:ff 80 1 connected Wireless Controller\r\nOK\r\n";
     if (cmd == "fav" || cmd == "fav acorn") {
@@ -122,7 +122,7 @@ std::string Board::one(const std::string &cmd) {
         spit(dir + key + ".txt", out);
         return "OK 2\r\n";
     }
-    if (is("lib")) return "ERROR: no title list\r\n";
+    if (is("lib")) if (cmd == "lib version") return "OK 7\r\n"; return "ERROR: no title list\r\n";
     problem("the pretended board doesn't know: " + cmd);
     return "ERROR: unknown command (try 'help')\r\n";
 }
@@ -353,6 +353,27 @@ int main(int argc, char **argv) {
     tap(padsBtn()); turn(); shot("29-pads"); tap(backHit()); tap(systemBtn()); shot("30-system"); tap(backHit());
     simBoard.log.clear();
     tap(updBtn()); CHECK(!simBoard.said("update start 29"), "one tap isn't enough"); tap(updBtn()); CHECK(simBoard.said("update start 29"), "update"); shot("31-update"); settle();
+
+    // a demo's WHDLoad version (Jesus on E's): copied from the board's Amiga list, started from demos.hdf, updated
+    spit(simBoard.card + "/Launcher/library/version.txt", "7\nsystem 1\ndemos/J 7\n");
+    spit(simBoard.card + "/Launcher/library/system.json", "{\"whd\":{\"profile\":\"A500\",\"options\":{\"I\":1,\"Q\":2,\"N\":1},\"hdd\":[\"HDD/system.hdf\",\"HDD/games.hdf\"],\"adf\":\"Launcher/whdlaunch.adf\"},\"machines\":{\"A500\":{\"T\":0,\"K\":1}}}");
+    spit(simBoard.card + "/Launcher/library/demos/J.txt", slurpFile(root + "/screen/test/demo_whd.txt"));
+    simNow += 20000; work(3); turn(6);
+    CHECK(secs[2].entries.size() == 1, "the demo is on the screen's list: " << secs[2].entries.size());
+    tap(machTile(0));
+    if (secs[2].entries.size()) {
+        open(2, "Jesus on E's");
+        CHECK(page == DETAIL && det.whdCmds.size() == 1, "its page has Play WHDLoad"); shot("32-demo-whdload");
+        simBoard.log.clear();
+        startPlayWhd(); turn();
+        CHECK(started() && simBoard.said("whd \"DH1:J/JesusOnEs\" \"JesusOnEs.slave\" PRELOAD") && simBoard.said("mount 5 HDD/demos.hdf") && !simBoard.said("mount 5 HDD/games.hdf") &&
+              simBoard.said("mount 0 Launcher/whdlaunch.adf") && simBoard.said("set Q 3"), "started from demos.hdf: " << playStatus().c_str());
+        settle();
+        simBoard.log.clear();
+        startWhdUpdate(); turn();
+        CHECK(started() && simBoard.said("mount 0 Launcher/whdupdate/demos-1052.adf") && simBoard.said("mount 5 HDD/demos.hdf"), "its slave update starts");
+        settle();
+    }
 
     // without WiFi: the list over Bluetooth
     simFtp = false;

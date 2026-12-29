@@ -25,3 +25,12 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 - `multisync.*`: the Acorn and C64 lists, pictures and changes waiting to be saved. `play.*`: every start and change of machine. `ui_multi.inl`: the new pages.
 - `lib/webp`: libwebp 1.4.0's decoder, unchanged, plus an empty `config.h` (the C64 pictures are WebP).
 - The Acorn owl is private: `make_logos.py` puts it in on this PC only; the repo has the public logo.
+
+## WHDLoad demos (started 2026-12-29; user: capacitive screens first, then Android)
+
+- **Now:** 791 WHDLoad demos are on `HDD/demos.hdf`; no demo in the list has a `whd` block, so none has Play WHDLoad or slave updates.
+- **Record format:** a demo's `whd` is as a game's, plus `site` (`whdload.de/demos/<site>.lha`), `hdd` (its own disks) and `options` (`Q` 3: 5.5 MB). The screen reads these since 2026-12-29.
+  **Other launchers ignore `hdd` and would start `games.hdf`: don't put these blocks on a card before Android, the iPhone and the web launchers know them.**
+- **Matching:** `tools/match_whd_demos.py` -> `launcher/data/amiga/whd-demos.json` (blocks ready) and `whd-demos-unclear.tsv`. 235 packages surely match a listed demo, 66 are doubtful (mostly megademos that aren't in the list), 490 aren't listed.
+- **Updates:** against whdload.de's weekly `WHDIDemos.lzh` of 2026-12-28: 662 the same, 45 differ (19 of them listed; 3 want another data folder, so can't just be replaced), 5 with no slave of that name, 79 not matched to the site.
+- **To do:** the user's answers on the doubtful and unlisted ones; update floppies; the check itself (`demos/` lines of `new500.html`); Android; then the records on the card.

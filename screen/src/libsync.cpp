@@ -102,12 +102,14 @@ void detailJson(const char *sec, JsonObjectConst r, JsonDocument &sys, String &o
         if (games && !r["links"].isNull()) d["links"] = r["links"];
         JsonObjectConst w = r["whd"];
         JsonObject sw = sys["whd"];
-        if (games && !w.isNull() && !sw.isNull()) {     // Play WHDLoad: the hard-disk Workbench's machine and disks
+        if (!w.isNull() && !sw.isNull()) {              // Play WHDLoad: the hard-disk Workbench's machine and disks
             JsonObject o = d["whd"].to<JsonObject>();
             o["profile"] = sw["profile"];
-            o["options"] = sw["options"];
+            o["options"] = sw["options"];                       // a demo's own on top: its disk (demos.hdf), its memory
+            for (JsonPairConst kv : w["options"].as<JsonObjectConst>()) o["options"][kv.key()] = kv.value();
             JsonArray hh = o["hdd"].to<JsonArray>();
-            for (JsonVariant x : sw["hdd"].as<JsonArray>()) hh.add(x);
+            if (w["hdd"].size()) for (JsonVariantConst x : w["hdd"].as<JsonArrayConst>()) hh.add(x);
+            else for (JsonVariant x : sw["hdd"].as<JsonArray>()) hh.add(x);
             o["adf"] = sw["adf"];
             JsonArray l = o["l"].to<JsonArray>();
             for (JsonVariantConst x : w["launch"].as<JsonArrayConst>()) {
