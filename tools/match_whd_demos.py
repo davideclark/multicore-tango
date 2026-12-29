@@ -124,7 +124,7 @@ def main():
         if not p:
             continue
         parts = p["file"][:-4].split("_")
-        group = groups(parts[2] if len(parts) > 2 else "")
+        group = groups([x for x in parts[2:] if x != "AGA"][-1] if len(parts) > 2 else "")      # Waterproof_v1.02_Fixed_Rebels
         t, tsure = pick(p, group, trows)
         name = p["file"].split("_v")[0]
         if name in HAND and not tsure and any(x[2]["entry"] == HAND[name] for x in t):
