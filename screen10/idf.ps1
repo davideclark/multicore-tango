@@ -5,5 +5,7 @@
 # LVGL 9.4.0; unset it so components come from the online registry at the versions pinned in main/idf_component.yml.
 . C:\Espressif\tools\Microsoft.v6.0.2.PowerShell_profile.ps1 *> $null
 Remove-Item env:IDF_COMPONENT_LOCAL_STORAGE_URL -ErrorAction SilentlyContinue
+# from Git Bash idf.py refuses to run, and the exit code still says 0
+Remove-Item env:MSYSTEM -ErrorAction SilentlyContinue
 Push-Location $PSScriptRoot
 try { idf.py @args; exit $LASTEXITCODE } finally { Pop-Location }
