@@ -128,7 +128,7 @@ bool rebuildIndex(int si) {
     return true;
 }
 
-String shotPath(const char *sec, uint16_t entry) { return entryPath(Section(sec, sec), entry, ".scr"); }
+String shotPath(const char *sec, uint16_t entry) { return entryPath(Section(sec, sec), entry, ART_SHOT); }
 
 // A letter file as the card has it now. A title whose picture changed loses this screen's copy: it is fetched again.
 void processLetter(const String &key, Buf &now, uint8_t &mask) {
@@ -229,10 +229,10 @@ bool fetchPicture(int si, uint16_t entry, bool &stop) {
     char base[48];
     snprintf(base, sizeof base, "media/%s/%02u/%u/", sec, entry / 100, entry);
     Buf b;
-    ReadResult r = remoteReadFtp(String(base) + "icon-s.565", b);
+    ReadResult r = remoteReadFtp(String(base) + ART_ICON_FILE, b);
     if (r == RD_FAIL) { stop = true; return false; }
     if (r == RD_OK && b.n == ICON_BYTES) writeIcon(sec, entry, b.p, b.n);
-    r = remoteReadFtp(String(base) + "shot-s.jpg", b);
+    r = remoteReadFtp(String(base) + ART_SHOT_FILE, b);
     if (r == RD_FAIL) { stop = true; return false; }
     return r == RD_OK && writeFile(path, b.p, b.n);         // last: with it the title counts as done
 }
@@ -340,7 +340,7 @@ bool c64Picture(uint16_t id, const String &name) {
                           [&](const void *d, size_t k) { return b.add(d, k); }, nullptr);
     if (r != FTP_OK) return false;
     int w, h;
-    if (uint16_t *px = decodeWebp(b, 240, 190, w, h)) {
+    if (uint16_t *px = decodeWebp(b, ART_C64_W, ART_C64_H, w, h)) {
         Buf o;
         uint16_t head[2] = {(uint16_t)w, (uint16_t)h};
         o.add(head, 4);
@@ -348,10 +348,10 @@ bool c64Picture(uint16_t id, const String &name) {
         writeFile(entryPath(Section("c64", "c64"), id, ".565"), o.p, o.n);
         free(px);
     } else return true;                                     // not a picture this decoder reads: don't ask again
-    if (uint16_t *px = decodeWebp(b, 36, 48, w, h)) {
-        static uint16_t icon[36 * 48];
+    if (uint16_t *px = decodeWebp(b, ART_ICON_W, ART_ICON_H, w, h)) {
+        static uint16_t icon[ART_ICON_W * ART_ICON_H];
         for (uint16_t &x : icon) x = 0x0843;
-        for (int y = 0; y < h; y++) memcpy(icon + ((48 - h) / 2 + y) * 36 + (36 - w) / 2, px + y * w, w * 2);
+        for (int y = 0; y < h; y++) memcpy(icon + ((ART_ICON_H - h) / 2 + y) * ART_ICON_W + (ART_ICON_W - w) / 2, px + y * w, w * 2);
         writeIcon("c64", id, (const char *)icon, sizeof icon);
         free(px);
     }

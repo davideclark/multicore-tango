@@ -5,10 +5,10 @@
 #include <Arduino.h>
 #include <vector>
 
+#include "fetchstate.h"
 #include "pico.h"
 #include "wifiparse.h"
 
-enum FetchState { FETCH_IDLE, FETCH_BUSY, FETCH_DONE, FETCH_FAILED };
 
 struct PicoWifi {
     bool haveStatus = false, haveSaved = false, haveScan = false;

@@ -9,9 +9,10 @@
 #include <map>
 #include <vector>
 
+#include "artsize.h"
 #include "pico.h"
 
-const size_t ICON_BYTES = 36 * 48 * 2;
+const size_t ICON_BYTES = ART_ICON_W * ART_ICON_H * 2;
 
 struct Buf {
     char *p = nullptr;

@@ -1,5 +1,8 @@
 #pragma once
-#include "Arduino.h"
+#include <Arduino.h>
+#include <map>
+#include <string>
+#include <vector>
 
 // The Pico's shell and its card, as much as the screen uses. It notes what a real board would suffer from.
 struct Board {

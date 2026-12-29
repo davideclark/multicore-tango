@@ -1,0 +1,19 @@
+dependencies:
+  idf: ">=6.0.2"
+  # Exactly 9.6.0: 9.6.0~1 adds a deprecation #warning that -Werror turns into a build failure (2026-11-05).
+  lvgl/lvgl: "==9.6.0"
+  # WiFi through the ESP32-C6. 2.11.7 is the version the vendor's own P4 v3.x / IDF 6.0.2 demos pin and pairs with the
+  # C6's shipped slave firmware 2.3.2 (other versions fail on IDF 6.0.2, see wled-control-panel docs/memory).
+  # Delete sdkconfig after changing it: the ESP_HOSTED_* option names differ between versions.
+  espressif/esp_wifi_remote:
+    version: "1.3.2"   # 1.2.x + esp_hosted 2.11: a packet arriving while the link is down was freed twice (crash 2026-11-06)
+    rules:
+      - if: "target in [esp32p4]"
+  espressif/esp_hosted:
+    version: "2.11.7"
+    rules:
+      - if: "target in [esp32p4]"
+  # amiga-pico.local
+  espressif/mdns: "^1.8"
+  # /launcher/wifi.json and later the catalog (same library as the S3 screens)
+  bblanchon/arduinojson: "^7.4"

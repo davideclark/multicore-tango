@@ -1,0 +1,9 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+dependencies.lock
+backup/
+main/secrets.h
+# the private Acorn logo (logos/make_logos.py)
+logos/own/

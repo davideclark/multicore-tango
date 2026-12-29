@@ -1,4 +1,4 @@
-# The touchscreen for a multicore board
+# The touchscreens for a multicore board: 3.5" (`screen/`) and 10" (`screen10/`, below)
 
 `screen/`: firmware for the capacitive screen (Guition JC3248W535, 3.5", 480x320, ESP32-S3). It began as amiga-tango's `esp32/` (37862d8), which stays as it is
 for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-29): builds, and its tests pass on the PC; not yet run on a screen or against a board.**
@@ -19,6 +19,17 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 - `python -m platformio run -t upload --upload-port <port>`: the port of the screen meant; a screen belongs to one system (`/launcher/wifi.json` on its card). Not `-t nobuild`.
 - A card without `wifi.json` starts the set-up pages; then the lists fill from the board's card (WiFi is quickest).
 
+## The 10" screen (`screen10/`, user's choice to do first, 2026-12-29)
+
+Guition JC8012P4A1C, 1280x800, ESP32-P4, ESP-IDF 6.0.2 and LVGL. It began as amiga-tango's `esp32p4/` (37862d8). **State: builds, tests pass on the PC, not yet flashed.** Same pages and rules as the 3.5" one.
+- **Shared:** it compiles `screen/src/{rules.h,machines,listfiles,multisync,play}` and `lib/webp`; `main/arduino/` pretends to be Arduino for them, `main/shared.*` ties them to this screen's own link. A change in
+  those files needs both screens built and tested. New pages: `main/ui_multi.inl`.
+- **Build:** `screen10\idf.ps1 build` (PowerShell). **Flash:** the same with `-p <port> flash`: first read back the whole old flash; check the USB serial (`80:F1:B2:D5:C9:A7`).
+- **Test:** `python screen10/test/run.py` (15 s, after one build): the real pages drawn by LVGL on the PC, against the 3.5" screen's pretended board (`screen/test/sim/board.inl`); pages in `screen10/build/sim/*.png`. JPEGs are a
+  coloured box there. Not tested by it: panel, touch, radio, JPEG engine, memory, tasks at the same time.
+- **Never flash its ESP32-C6** (WiFi and Bluetooth chip) before that chip's flash is backed up. Don't change the display timing without trying it on the panel.
+- Its card's `/launcher/wifi.json` says which system it belongs to: one from an Amiga system must be set up again.
+
 ## How it fits together
 
 - `rules.h`: what the Android app decides, as plain C++. `machines.*`: which machine runs, and a guard on every command, so that none restarts an Acorn or reaches the wrong machine.
@@ -28,11 +39,13 @@ for the Amiga boards. Pages and rules follow the Android app. **State (2026-12-2
 
 ## WHDLoad demos (started 2026-12-29; user: capacitive screens first, then Android)
 
-- **Now:** 791 WHDLoad demos are on `HDD/demos.hdf`; no demo in the card's list has a `whd` block yet, so none has Play WHDLoad or slave updates.
+- **On Multicore-1's card since 2026-12-29** (read back and compared): 239 demos with a `whd` block, 16 update floppies, 14 older versions out of the list (disk files stay), by `tools/send_whd_demos.py`; backup of the
+  list before: git-ignored `backups/multicore1-card-list-2026-12-29`. **Jesus on E's plays (user).** It crashed once (red screen) while the PC copied files to the same card, and not again without the copying: likely, not proven.
+  So the tool holds the Amiga in reset while it writes. The other demos and the slave updates haven't been tried on the board.
 - **Record format:** a demo's `whd` is as a game's, plus `site` (`whdload.de/demos/<site>.lha`; without it no update check), `hdd` (its own disks) and `options` (`Q` 3: 5.5 MB).
   The screen, Android 0.7 and this repo's web launcher read these and check whdload.de's `demos/` lines (PC tests only). **The iPhone app, older Android versions, the old screens and
   amiga-tango's web launcher ignore `hdd` and would start `games.hdf`, where the demo isn't found.**
 - **Matching:** `tools/match_whd_demos.py launcher/data/amiga/whdload-demos-all.html`, with the user's answers in it (`ANSWERS`, `REMOVE`): 239 titles get a WHDLoad version, 550 packages aren't in the list.
-- **Ready for the card:** `tools/prepare_whd_demos.py` -> `launcher/data/amiga/demo-records.json` (239 blocks), 16 update floppies in `card/Launcher/whdupdate/`, `demo-remove.json` (14 older versions to take
+- **Prepared by** `tools/prepare_whd_demos.py` -> `launcher/data/amiga/demo-records.json` (239 blocks), 16 update floppies in `card/Launcher/whdupdate/`, `demo-remove.json` (14 older versions to take
   out of the list; their disk files stay). Not offered: 5 newer slaves (another data folder, or versions that can't be compared). Two demos have no `site`.
-- **To do:** try it on Multicore-1, starting with one demo (Jesus on E's, entry 1052); then all records and the removals; the iPhone app. The 550 unlisted ones as new titles: the user hasn't decided.
+- **To do:** try a slave update; the iPhone app. The 550 unlisted ones as new titles: the user hasn't decided.

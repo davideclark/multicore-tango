@@ -4,8 +4,8 @@
 #pragma once
 #include <Arduino.h>
 
+#include "fetchstate.h"
 #include "pico.h"
-#include "picowifi.h"       // FetchState
 #include "rules.h"
 
 void machinesBegin(Pico &pico);

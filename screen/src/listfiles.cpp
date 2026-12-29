@@ -133,9 +133,9 @@ bool writeFile(const String &path, const char *d, size_t n) {
 
 bool exists(const String &path) { TouchBusGuard g; return SD.exists(path); }
 
-// an icon into its slot in /launcher/<section>.icp (a file of 36x48 RGB565 icons, entry id * 3456)
+// an icon into its slot in /launcher/<section>.icp (a file of RGB565 icons, entry id * ICON_BYTES; artsize.h)
 void writeIcon(const char *sec, uint16_t id, const char *d, size_t n) {
-    String p = String("/launcher/") + sec + ".icp";
+    String p = String("/launcher/") + sec + ART_ICONS;
     TouchBusGuard g;
     File f = SD.open(p, "r+");
     if (!f) f = SD.open(p, FILE_WRITE);

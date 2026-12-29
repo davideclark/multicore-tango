@@ -67,7 +67,11 @@ public:
     void close();
 
     // After a change of machine: Bluetooth at once again, not telnet for the rest of the minute.
+#ifdef SCREEN10
+    void retryBle();                // screen10/main/shared.cpp
+#else
     void retryBle() { bleFailedAt_ = 0; }
+#endif
 
 private:
     enum Sent { NOT_SENT, SENT };           // did the command leave the screen?

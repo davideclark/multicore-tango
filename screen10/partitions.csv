@@ -1,0 +1,6 @@
+# Same layout as the factory firmware (partition table at 0x9000 because the v6 bootloader outgrows 0x8000).
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0xb000,   0x6000
+phy_init, data, phy,     0x11000,  0x1000
+factory,  app,  factory, 0x20000,  0x700000
+storage,  data, spiffs,  0x720000, 0x800000
