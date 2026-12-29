@@ -36,6 +36,12 @@ class PicoSetupTest {
         assertEquals(PicoSetup.Pad("b0", true, "aa:bb:cc:dd:ee:ff", 80, 1, true, "Wireless Controller"), p[1])
     }
 
+    @Test fun names() {
+        for (n in listOf("Multicore-1", "a", "Lounge Amiga 2", "12345678901234567890")) assertTrue(n, PicoSetup.goodName(n))
+        for (n in listOf("", " ", "- -", "123456789012345678901", "Dave's", "Café", "a_b")) assertFalse(n, PicoSetup.goodName(n))
+        assertEquals(listOf(null, "charging", "full, on the cable"), listOf(0, 1, 2).map { PicoSetup.power(it) })
+    }
+
     @Test fun quoting() {
         assertEquals("\"Dave's \\\"5G\\\"\"", PicoSetup.quote("Dave's \"5G\""))
     }

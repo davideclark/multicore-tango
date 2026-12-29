@@ -13,7 +13,7 @@ import java.io.File
 /** The shared title-search cases (tools/search_cases.json), the same ones the web page, screens and iPhone pass. */
 class TitleSearchTest {
     private val cases = Json.parseToJsonElement(
-        listOf("../../tools/search_cases.json", "../tools/search_cases.json", "tools/search_cases.json")
+        listOf("../../../amiga-tango/tools/search_cases.json", "../../tools/search_cases.json", "../tools/search_cases.json", "tools/search_cases.json")
             .map(::File).first { it.exists() }.readText()).jsonObject
 
     @Test fun keys() {

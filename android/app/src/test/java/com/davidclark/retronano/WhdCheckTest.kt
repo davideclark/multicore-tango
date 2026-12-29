@@ -20,7 +20,7 @@ import java.util.zip.GZIPInputStream
 /** The quick check's pieces against tests/whdcheck (made by tools/make_whdcheck_tests.py from the Python reference). */
 class WhdCheckTest {
     private val dir = generateSequence(File("").absoluteFile) { it.parentFile }
-        .map { File(it, "tests/whdcheck") }.first { it.isDirectory }
+        .flatMap { sequenceOf(File(it, "tests/whdcheck"), File(it, "amiga-tango/tests/whdcheck")) }.first { it.isDirectory }
     private val exp = Json.parseToJsonElement(File(dir, "expected.json").readText()).jsonObject
 
     @Test fun lhaInstallsUnpackAsThePythonReader() {

@@ -64,6 +64,13 @@ object PicoSetup {
         return pads to scanning
     }
 
+    /** The system's name as the Pico takes it: 1-20 letters, digits, spaces and -, at least one letter or digit. */
+    fun goodName(n: String) = n.length in 1..20 && n.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == ' ' || it == '-' } &&
+        n.any { it != ' ' && it != '-' }
+
+    /** What a pad's <power> means (as the screens say it), null: running on its battery. */
+    fun power(p: Int) = when (p) { 0 -> null; 1 -> "charging"; else -> "full, on the cable" }
+
     /** A WiFi password the Pico takes (WPA2: 8 to 63 characters). */
     fun goodPassword(p: String) = p.length in 8..63
 }

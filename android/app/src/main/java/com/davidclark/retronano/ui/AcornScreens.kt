@@ -230,13 +230,6 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     placeholder = { Text("Search all titles") }, colors = searchColors())
             }
             if (session.acornChanges.pending.isNotEmpty()) item { UnsavedLine(app, session) }
-            // while something is being copied its progress stands above the tiles, not below the fold
-            if (sync.isActive) item(key = "progress") {
-                Panel("Title list") {
-                    SyncStatus(sync)
-                    AmigaButton("Stop", { sync.stop() }, compact = true)
-                }
-            }
             if (query.isNotBlank()) {
                 val hits = library.search(query)
                 item { Text("${hits.size} found", color = Theme.dim, fontWeight = FontWeight.SemiBold) }
@@ -258,6 +251,20 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     }
                 }
             }
+            item(key = "list") {                    // the button and the progress in one place, so the tiles never move
+                Panel("Title list") {
+                    SyncStatus(sync)
+                    val host = system?.telnetHosts?.firstOrNull()
+                    if (sync.isActive) AmigaButton("Stop", { sync.stop() }, compact = true)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } }, compact = true, enabled = host != null)
+                        AmigaButton("Details", { nav.push(Route.AcornList(systemId)) }, compact = true)
+                        AmigaButton("Add disk", { nav.push(Route.AcornAddDisk(systemId)) }, compact = true)
+                    }
+                    if (library.acornAdding.isNotEmpty()) Caption("Adding a disk was cut off, or another launcher is adding one: see Add disk.", Theme.star)
+                    library.error?.let { Caption(it, Theme.warn) }
+                }
+            }
             item {
                 Panel("Machine") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,19 +280,6 @@ fun AcornHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () ->
                     }
                     Caption("Test joystick shows on the BBC Micro's or Master's screen what it sees: fire, left/right (255 to 0) and up/down (255 to 0), about 128 in the middle.")
                     JobView(session, jobs, app)
-                }
-            }
-            if (!sync.isActive) item {
-                Panel("Title list") {
-                    SyncStatus(sync)
-                    val host = system?.telnetHosts?.firstOrNull()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } }, compact = true, enabled = host != null)
-                        AmigaButton("Details", { nav.push(Route.AcornList(systemId)) }, compact = true)
-                        AmigaButton("Add disk", { nav.push(Route.AcornAddDisk(systemId)) }, compact = true)
-                    }
-                    if (library.acornAdding.isNotEmpty()) Caption("Adding a disk was cut off, or another launcher is adding one: see Add disk.", Theme.star)
-                    library.error?.let { Caption(it, Theme.warn) }
                 }
             }
         }

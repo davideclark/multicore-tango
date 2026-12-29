@@ -35,7 +35,7 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **Android has it too:** `FtpCard.list` in `library/C64Games.kt` does `f.cwd("/$folder")`, then `f.list()`, every 15 s while a C64 page is open.
 - **iPhone:** lists the folder by name, `LIST /C64`, without `CWD` (`FTPCard.list` in `Library/C64Games.swift`, `list(path)` in `Sync/FTPClient.swift`), so it works with the firmware boards have now. A missing folder answers 550 after the listing instead of before it.
 
-## 1. Title list: the button and the progress in one place (user's request, 2026-12-24) - to do
+## 1. Title list: the button and the progress in one place (user's request, 2026-12-24) - done in Android 0.7
 - **Wanted:** "Check for changes" and the download progress (with Stop) share one "Title list" panel, right under the tiles (Workbench, Games, Demos ...). The panel never moves, so neither do the tiles.
 - **Android now (0.6):** the progress panel is above the tiles while copying, the button's panel is below them: `ui/SystemHomeScreen.kt` (`if (sync.isActive) item(key = "progress")` and `if (!sync.isActive) item`),
   and the same pair in `ui/AcornScreens.kt`.

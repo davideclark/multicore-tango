@@ -167,10 +167,13 @@ fun PadsScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
     suspend fun read() {
         val (r, why) = app.shellLines(systemId, listOf("bt list"))
         if (r == null) { message = "Could not read the controllers: $why" to true; return }
+        if (message?.first?.startsWith("Could not read") == true) message = null
         val (p, s) = PicoSetup.pads(r[0]); pads = p; scanning = s
     }
-    LaunchedEffect(Unit) { busy = "Reading the controllers..."; read(); busy = null }
-    LaunchedEffect(scanning) { while (scanning) { delay(3000); read() } }          // watch a scan until it ends
+    LaunchedEffect(Unit) {
+        busy = "Reading the controllers..."; read(); busy = null
+        while (true) { delay(if (scanning) 3000 else 5000); if (busy == null) read() }     // a pad comes, goes or charges, as on the screens
+    }
 
     AmigaPage("Controllers", onBack) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -185,7 +188,7 @@ fun PadsScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name.ifEmpty { p.id }, color = Theme.text, fontWeight = FontWeight.SemiBold)
                             Caption(listOfNotNull(if (p.bluetooth) "Bluetooth" else "USB", p.address,
-                                p.battery?.let { "battery $it%" }, if (p.connected) "connected" else "not connected").joinToString("  ·  "))
+                                p.battery?.let { "battery $it%" }, p.battery?.let { PicoSetup.power(p.power) }, if (p.connected) "connected" else "not connected").joinToString("  ·  "))
                         }
                         if (p.bluetooth) AmigaButton(if (armed == p.id) "Sure?" else "Disconnect", {
                             if (armed != p.id) armed = p.id

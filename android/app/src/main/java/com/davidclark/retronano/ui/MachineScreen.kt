@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,8 @@ import com.davidclark.retronano.R
 import com.davidclark.retronano.RetroNanoApp
 import com.davidclark.retronano.Route
 import com.davidclark.retronano.play.Cores
+import com.davidclark.retronano.play.PicoSetup
+import com.davidclark.retronano.play.Steps
 import kotlinx.coroutines.launch
 
 /** A board's first page (the web launcher's): which machine to use, what runs now, and updates from the stick in the board. */
@@ -68,6 +71,11 @@ fun MachineScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -> U
                 MachineTile(Color(0xFF1F8F50), acornLogo(), "Acorn", "BBC Micro, Master, Electron, Atom") { nav.push(Route.Acorn(systemId)) }
                 MachineTile(Color(0xFF6A45C0), R.drawable.logo_c64, "Commodore 64", "Cartridges and disks") { nav.push(Route.C64(systemId)) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AmigaButton("WiFi", { nav.push(Route.PicoWifi(systemId)) }, Modifier.weight(1f))
+                AmigaButton("Controllers", { nav.push(Route.Pads(systemId)) }, Modifier.weight(1f))
+            }
+            NamePanel(app, systemId, now?.running)
             update?.let { u ->
                 Panel("Updates") {
                     Caption(u.text)
@@ -87,6 +95,46 @@ fun MachineScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -> U
                 }
             }
         }
+    }
+}
+
+/** The system's name, kept on the board (the screens' Rename): also its address on the network and its Bluetooth name. */
+@Composable
+private fun NamePanel(app: RetroNanoApp, systemId: String, running: String?) {
+    var editing by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<Pair<String, Boolean>?>(null) }          // text, is a problem
+    Panel("Name") {
+        if (!editing) AmigaButton("Name this system", {
+            name = app.store.system(systemId)?.name?.takeIf { PicoSetup.goodName(it) && it != "Unnamed system" } ?: ""
+            said = null; editing = true
+        }, compact = true, enabled = !busy)
+        else {
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Letters, digits, spaces and -, up to 20") },
+                singleLine = true, colors = searchColors())
+            if (running == "atom") Caption("Saving it restarts the Atom.", Theme.star)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AmigaButton("Save", {
+                    val n = name.trim()
+                    busy = true; editing = false
+                    app.scope.launch {
+                        // `name` again: the store learns the new name and host from its answer
+                        val r = app.connector.run(systemId, listOf("name ${PicoSetup.quote(n)}", "name")).result
+                        val first = r.replies.firstOrNull()
+                        said = when {
+                            first == null -> "Could not name it: ${r.failure?.description ?: "no answer"}" to true
+                            Steps.failed(first) -> "Could not name it: ${first.lines.joinToString(" ").removePrefix("ERROR: ")}" to true
+                            else -> "It is called $n now." to false
+                        }
+                        busy = false
+                    }
+                }, primary = true, compact = true, enabled = PicoSetup.goodName(name.trim()))
+                AmigaButton("Cancel", { editing = false }, compact = true)
+            }
+        }
+        if (busy) Busy("Saving the name...")
+        said?.let { (t, bad) -> Caption(t, if (bad) Theme.warn else Theme.text) }
     }
 }
 

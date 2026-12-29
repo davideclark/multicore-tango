@@ -94,13 +94,6 @@ fun SystemHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("Search all titles") }, colors = searchColors())
             }
-            // while something is being copied its progress stands above the tiles, not below the fold
-            if (sync.isActive) item(key = "progress") {
-                Panel("Title list") {
-                    SyncStatus(sync)
-                    AmigaButton("Stop", { sync.stop() }, compact = true)
-                }
-            }
             if (query.isNotBlank()) {
                 val hits = library.search(query)
                 item { Text("${hits.size} found", color = Theme.dim, fontWeight = FontWeight.SemiBold) }
@@ -118,10 +111,11 @@ fun SystemHomeScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -
                     }
                 }
             }
-            if (!sync.isActive) item {
+            item(key = "list") {                    // the button and the progress in one place, so the tiles never move
                 Panel("Title list") {
                     SyncStatus(sync)
-                    run {
+                    if (sync.isActive) AmigaButton("Stop", { sync.stop() }, compact = true)
+                    else {
                         val host = system?.telnetHosts?.firstOrNull()
                         if (host == null) Caption("The title list comes over WiFi. Connect once over Bluetooth so the phone learns the system's WiFi address.")
                         AmigaButton(sync.actionLabel, { host?.let { h -> app.scope.launch { sync.sync(h) } } },
