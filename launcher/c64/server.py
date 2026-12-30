@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = "C64"
 KINDS = {"crt": ("cartridge", 1), "d64": ("disk", 0), "g64": ("disk", 0), "prg": ("program", 2)}     # what Play takes first; the core's drive
 ORDER = list(KINDS)
-CARD_OK = ("c64", "amiga")       # the machines that don't mind the card being used
+CARD_OK = ("c64", "amiga", "a500")       # the machines that don't mind the card being used
 BOOT_S = 4                      # from a reset until it takes keys
 
 

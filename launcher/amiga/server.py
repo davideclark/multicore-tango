@@ -22,11 +22,12 @@ from . import whdlaunch         # tools/whdlaunch.py: the WHDLoad launch floppy
 from . import whdupdate         # tools/whdupdate.py: the slave update floppy
 from . import whdpack           # tools/whdpack.py: adding a WHDLoad game from a ready-made pack
 
-from ..board import MACHINES
+from ..board import AMIGAS, MACHINES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STARTS_AMIGA = ("/api/play", "/api/playwhd", "/api/whdupdate", "/api/whdpack/install")
 HDD_SETTLE_MS = 500      # between mounting DH0 and DH1, see play()
+EXACT, EXACT_NAME = "a500", "A500 exact 68000"  # the exact-68000 core ("cores" in system.json) and the machine the Machines page offers for it
 WHD_WORKBENCH = whdlaunch.WORKBENCH        # the machine and hard disks Play WHDLoad uses (workbench.json)
 WHD_LAUNCH_ADF = whdlaunch.CARD_PATH        # the launch floppy on the card
 SAVED_DIR = "Saved"      # My disks on the Pico's card (src/FPGA-Companion/src/disks.c)
@@ -83,6 +84,7 @@ class Launcher:
         defs = sysj.get("machines") if isinstance(sysj.get("machines"), dict) else {}
         order = [n for n in sysj.get("profiles", []) if n in defs] + [n for n in defs if n not in sysj.get("profiles", [])]
         self.machines = {n: {k: int(v) for k, v in defs[n].items()} for n in order}
+        self.cores = {n: c for n, c in (sysj.get("cores") or {}).items() if n in defs}      # machines on another core than the normal Amiga's
         if not self.machines:
             print("title list: NO MACHINES DEFINED (system.json has no \"machines\"): Play will refuse; tools/machines.py --init")
         for t in lib["sections"][0]["titles"]:
@@ -109,6 +111,19 @@ class Launcher:
         if t.get("system"):
             return t["profile"]                 # a Workbench defines its own machine
         return self.overrides.get(t["key"]) or t.get("profile") or ("A1200" if t.get("aga") else "A500")
+
+    def not_exact(self, d):
+        """Why settings d can't run on the exact-68000 core, or None (docs/core-68000.md): it has no 68020 and no AGA, and
+        Kickstart 3.1 is the A1200's, which needs a 68020."""
+        ks = str(self.kickstarts.get(str(d.get("K", 0)), ""))
+        return ("it has no 68020" if d.get("T", 0) else "it has no AGA" if d.get("C", 0) == 3 else
+                f"Kickstart {ks} needs a 68020 here" if ks.startswith("3") else None)
+
+    def core_of(self, t):
+        """The core a title plays on: "a500" when its machine is on it and can run there, else the normal one."""
+        p = self.profile_of(t)
+        ok = self.cores.get(p) == EXACT and not self.not_exact({**self.machines.get(p, {}), **t.get("options", {})})
+        return EXACT if ok else "amiga"
 
     def drives_why(self, t):
         """The floppy drives a title plays with, and why (2026-12-14): its own "drives" (1-4, in its record), else its
@@ -736,7 +751,7 @@ class Launcher:
         if self.menu_cache and self.menu_cache[0] == version:
             return self.menu_cache[1]
         menu, ended = {}, False
-        for l in self.pico.command("menu"):
+        for l in self.pico.command("menu", on=("amiga",)):      # the exact-68000 core's has fewer choices
             if l == "end":
                 ended = True
                 continue
@@ -768,15 +783,18 @@ class Launcher:
                         m["values"] = [[-1, "Auto (one per disk)"]] + m["values"]
                     opts.append(m)
         return {"ok": True, "menu": opts,
-                "machines": [{"name": n, "values": d, "used": used.get(n, 0)} for n, d in self.machines.items()],
+                "machines": [{"name": n, "values": d, "used": used.get(n, 0),
+                              "core": self.cores.get(n, "amiga"), "exact": not self.not_exact(d)} for n, d in self.machines.items()],
+                "exact_name": EXACT_NAME,
                 "now": self.pico.options()}
 
-    def machine_edit(self, action, name, values=None, copy_of=None):
-        """set / add / remove a machine in system.json on the card (every launcher takes them from there)."""
+    def machine_edit(self, action, name, values=None, copy_of=None, core=None):
+        """set / add / remove a machine in system.json on the card (every launcher takes them from there).
+        core: "a500", "amiga", or None = as it was (a copy: as its original)."""
         name = " ".join(str(name or "").split())
         menu = self.core_menu()
         sysj = self.card.system()
-        defs = dict(sysj.get("machines") or {})
+        defs, cores = dict(sysj.get("machines") or {}), dict(sysj.get("cores") or {})
         names = [n for n in (sysj.get("profiles") or list(defs)) if n in defs]
         if action == "remove":
             if name not in defs:
@@ -785,6 +803,7 @@ class Launcher:
             if n:
                 raise ValueError(f"{n} title(s) use {name}: give them another machine first")
             defs.pop(name)
+            cores.pop(name, None)
             names.remove(name)
         else:
             if action == "add":
@@ -813,8 +832,18 @@ class Launcher:
                 if menu and k in menu and k != "K" and v not in [x[0] for x in menu[k]["values"]]:
                     raise ValueError(f"{menu[k]['label']}: no such value {v}")
                 d[k] = v
+            if (core or cores.get(copy_of if action == "add" else name)) == EXACT:
+                why = self.not_exact(d)
+                if why:
+                    raise ValueError(f"{name} can't run on the {MACHINES[EXACT]} core: {why}")
+                cores[name] = EXACT
+            else:
+                cores.pop(name, None)
             defs[name] = d
-        self.card.put_system(dict(sysj, profiles=names, machines={n: defs[n] for n in names}), say=lambda *a: None)
+        new = dict(sysj, profiles=names, machines={n: defs[n] for n in names}, cores=cores)
+        if not cores:
+            del new["cores"]
+        self.card.put_system(new, say=lambda *a: None)
         self.reload_catalog()
         return {"ok": True, "log": [f"{action} {name}: done (on the card; every launcher takes it from there)"]}
 
@@ -970,7 +999,7 @@ class Handler(BaseHTTPRequestHandler):
                 l.reload_catalog()
             def state():
                 m = l.pico.running()
-                if m != "amiga":                    # nothing else to ask: its settings are another machine's
+                if m not in AMIGAS:                 # nothing else to ask: its settings are another machine's
                     return {"connected": True, "machine": MACHINES[m], "lib_gen": l.lib_gen}
                 return {"connected": True, "version": l.pico.command("version"), "options": l.pico.options(),
                         "lib_gen": l.lib_gen}
@@ -1012,7 +1041,7 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": False, "log": ["the board is still busy with the last request"]}
         try:
             log = []
-            l.pico.switch("amiga", log.append)
+            l.pico.switch(l.core_of(t) if p == "/api/play" else "amiga", log.append)
             if p == "/api/play":
                 r = l.play(section, key)
             elif p == "/api/playwhd":
@@ -1079,7 +1108,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = l.padmap_edit(req.get("section"), req.get("key"), req.get("port"), req.get("input"),
                                        req.get("target"))
             elif p == "/api/machines":
-                result = l.machine_edit(req.get("action"), req.get("name"), req.get("values"), req.get("copy_of"))
+                result = l.machine_edit(req.get("action"), req.get("name"), req.get("values"), req.get("copy_of"), req.get("core"))
             elif p == "/api/pads/scan":
                 result = l.run(["bt scan"])
             elif p == "/api/pads/disconnect":

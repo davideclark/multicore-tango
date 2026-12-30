@@ -480,12 +480,16 @@ const PAGES = {
     };
     $("#main").innerHTML = `<h3>Machines</h3>
       <div class="cap">Each title plays on one of these. A change here reaches every launcher (it is kept on the card) and takes effect the next time a title using it is played.</div>
+      ${m.machines.some(x => x.core !== "amiga" || x.name === m.exact_name) || !m.machines.some(x => x.name === "A500") ? "" :
+        `<div class="bar" style="margin:10px 0"><button class="btn" data-a="mexact">Add ${esc(m.exact_name)}</button>
+        <span class="note">A machine on the Amiga 500 core, which has an exact 68000: for demos and games that fail on the normal one. A copy of A500; then choose it on a title's page.</span></div>`}
       ${m.machines.map(mc => `<div class="detail" style="margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px">
         <div class="bar"><b style="font-size:17px">${esc(mc.name)}</b><span class="note">${mc.used} title(s)</span><span class="sp"></span>
           <button class="btn primary" data-a="msave" data-m="${esc(mc.name)}">Save</button>
           <button class="btn" data-a="mcopy" data-m="${esc(mc.name)}">Copy as new…</button>
           <button class="btn danger" data-a="mremove" data-m="${esc(mc.name)}"${mc.used ? ` disabled title="Titles use it: give them another machine first"` : ""}>Remove</button></div>
-        <form class="add" onsubmit="return false">${m.menu.map(o => sel(mc, o)).join("")}</form></div>`).join("")}
+        <form class="add" onsubmit="return false">${mc.core === "amiga" && !mc.exact ? "" : `<label class="k">Core</label><select data-core="${esc(mc.name)}">
+          <option value="amiga">Amiga (normal)</option><option value="a500"${mc.core === "a500" ? " selected" : ""}>Amiga 500 (exact 68000)</option></select>`}${m.menu.map(o => sel(mc, o)).join("")}</form></div>`).join("")}
       <div class="note">Floppy drives "Auto": one per disk, up to 4 (a 3-disk game has all three in DF0–DF2; a hard-disk title gets 2); a title's own choice, on its page, overrides its machine's. IDE "Automatic": off for floppy titles (it takes chip RAM), on for hard-disk ones. Options marked by the core as needing a reset take effect at Play, which restarts the Amiga anyway.</div>`;
   },
 
@@ -822,7 +826,11 @@ document.addEventListener("click", async (e) => {
   if (a === "msave") {
     const name = b.dataset.m, values = {};
     document.querySelectorAll(`select[data-m="${CSS.escape(name)}"]`).forEach(s => { if (s.value !== "") values[s.dataset.o] = Number(s.value); });
-    return run(`Save ${name}`, "/api/machines", { action: "set", name, values }, async () => { await loadLib(); render(); });
+    return run(`Save ${name}`, "/api/machines", { action: "set", name, values, core: document.querySelector(`select[data-core="${CSS.escape(name)}"]`)?.value ?? null }, async () => { await loadLib(); render(); });
+  }
+  if (a === "mexact") {
+    const name = view.m.exact_name;
+    return run(`New machine ${name}`, "/api/machines", { action: "add", name, copy_of: "A500", core: "a500" }, async () => { await loadLib(); render(); });
   }
   if (a === "mcopy") {
     const from = b.dataset.m, name = (prompt(`Name of the new machine (a copy of ${from}):`, `${from} copy`) || "").trim();

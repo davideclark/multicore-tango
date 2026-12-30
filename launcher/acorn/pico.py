@@ -31,7 +31,7 @@ ELECTRON = {**COMMON, "@": (0x27, SHIFT), "[": (0x4D, SHIFT), "^": (0x50, SHIFT)
             "`": (0x52, SHIFT), "]": (0x4D, CTRL), "~": (0x50, CTRL), "\\": (0x4F, CTRL), "}": (0x51, CTRL), "{": (0x52, CTRL)}
 KEYS = {"beeb": BBC, "master": BBC, "electron": ELECTRON, "atom": COMMON}
 MACHINES = ("beeb", "master", "electron", "atom")
-OTHERS = {"amiga": "Amiga", "c64": "Commodore 64"}
+OTHERS = {"amiga": "Amiga", "a500": "Amiga 500", "c64": "Commodore 64"}
 
 
 class PicoError(Exception):

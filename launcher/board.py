@@ -19,7 +19,8 @@ UPDATE_AWAY_S = 5           # until it has surely left the machine
 UPDATE_S = 300              # all cores and ROMs take a minute or two
 SWITCH_S = 75               # the Pico restarts, the machine starts, the WiFi joins again
 KEEP_S = 2.0                # require() and running() believe an answer this long
-MACHINES = {"amiga": "Amiga", "beeb": "BBC Micro", "master": "BBC Master", "electron": "Electron", "atom": "Atom", "c64": "Commodore 64"}
+MACHINES = {"amiga": "Amiga", "a500": "Amiga 500", "beeb": "BBC Micro", "master": "BBC Master", "electron": "Electron", "atom": "Atom", "c64": "Commodore 64"}
+AMIGAS = ("amiga", "a500")     # both Amiga cores: disks, settings and resets work on either (a500: the exact 68000, docs/core-68000.md)
 HARMLESS = re.compile(r"(machine( [a-z0-9]+)?|name|version|quiet|wifi status|update( start [0-9]+)?)$")  # none touches the card, or the machine without being asked to
 
 
@@ -177,7 +178,7 @@ class Pico:
     def _refuse(self, m, need="amiga"):
         raise AcornRuns(f"the {MACHINES[m]} is running; this needs the {MACHINES[need]}")
 
-    def command(self, line, timeout=8, on=("amiga",)):
+    def command(self, line, timeout=8, on=AMIGAS):
         """Send one command; the reply's lines. Sent again only when the session was already dead before anything went
         out: a repeated mount or reset is not harmless."""
         if self.switcher and self.switcher != threading.get_ident():
@@ -247,7 +248,7 @@ class Pico:
         """Before the card is used for the Acorn list. The Amiga and the C64 always allow it, and an Acorn whose core shares the card;
         the Atom only reading, because a write restarts it. force: the user knows and wants it."""
         m = self.running()
-        if m in ("amiga", "c64") or force:
+        if m in (*AMIGAS, "c64") or force:
             return
         if not self.shares or (m == "atom" and write):
             raise AcornRuns(f"the {MACHINES[m]} is running, and would restart")
@@ -257,7 +258,7 @@ class Pico:
         return self.command(line, timeout, on=tuple(MACHINES))
 
     def require_amiga(self):
-        self.require(("amiga",))
+        self.require(AMIGAS)
 
     # ---- changing the machine
     @contextlib.contextmanager

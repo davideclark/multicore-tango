@@ -129,7 +129,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 0. **Now (2026-12-30):** (a) (done: switching test) compare the whole flash with `tools/flash_check.py`;
-   (b) the launchers learn the machine "Amiga 500" ("cores" in system.json, `docs/core-68000.md`): Android 0.9 is built and tested on the PC, to put on the phone and try; then web, 10" screen, later 3.5"; until then don't use their PLAY for it. A1200 titles go to the normal core; (c) exchange slot: cores on the SD card, the Electron's slot as cache; the rescue core
+   (b) the launchers learn the machine "Amiga 500" ("cores" in system.json, `docs/core-68000.md`): Android 0.9 works with it (user); web launcher done, to try on the board; then the 10" and 3.5" screens: until then their PLAY uses the normal core. A1200 titles go to the normal core; (c) exchange slot: cores on the SD card, the Electron's slot as cache; the rescue core
    must learn to read the card, and goes on each board once by cable (updates refuse its area), Multicore-1 first; no wiring changes (user); (d) later Spectrum Next and PET. New core builds need the user's yes.
    From the 10" screen still to try (user): a C64 game, "Update slave" on Desert Dream, "Other system" to Amiga-1 and back; then push to GitHub (many commits not pushed).
 

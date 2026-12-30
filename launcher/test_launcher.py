@@ -126,7 +126,7 @@ class Session(socketserver.StreamRequestHandler):
             self.wfile.write(b"hello\r\n> ")
             for raw in self.rfile:
                 line = raw.decode().strip()
-                out, then = p.answer(line, p.machine != "amiga")
+                out, then = p.answer(line, p.machine not in board.AMIGAS)
                 self.wfile.write(f"{line}\r\n{out}\r\n> ".encode())
                 if then:
                     return p.restart(then)
@@ -758,6 +758,42 @@ class Tests(unittest.TestCase):
         self.assertEqual(sent[0], "set")
         self.assertEqual((sent[1], sent[-1]), ("reset hold", "reset release"))
         self.assertIn(f"mount 0 {t['disks'][0]['path']}", sent)
+
+    def test_exact_68000(self):
+        """A machine on the Amiga 500 core: made, kept, refused for what needs a 68020, and Play goes to that core."""
+        l = launcher.amiga.Handler.launcher
+        saved, before = [], l.card.system()
+        def put(s, say=None):
+            saved.append(s)
+        t = self.game(lambda t: t.get("disks") and "unsupported" not in t and not t.get("options"))
+        x = "A500 exact 68000"
+        with mock.patch.object(l.card, "put_system", put), mock.patch.object(l, "reload_catalog"), mock.patch.object(l, "core_menu", lambda: None):
+            self.assertTrue(l.machine_edit("add", x, copy_of="A500", core="a500")["ok"])
+            new = saved[-1]
+            self.assertEqual((new["cores"], new["machines"][x]), ({x: "a500"}, before["machines"]["A500"]))
+            self.assertEqual({k: v for k, v in new.items() if k not in ("cores", "machines", "profiles")},
+                             {k: v for k, v in before.items() if k not in ("cores", "machines", "profiles")})
+            with self.assertRaisesRegex(ValueError, "68020"):
+                l.machine_edit("set", "A1200", core="a500")
+            with mock.patch.object(l.card, "system", lambda: new):
+                l.machine_edit("set", x, {"D": 1})
+                self.assertEqual(saved[-1]["cores"], {x: "a500"})
+                l.machine_edit("set", x, core="amiga")
+                self.assertNotIn("cores", saved[-1])
+                l.machine_edit("remove", x)
+                self.assertNotIn("cores", saved[-1])
+        with mock.patch.dict(l.machines, new["machines"]), mock.patch.object(l, "cores", {x: "a500", "A1200": "a500"}):
+            with mock.patch.dict(l.overrides, {t["key"]: x}):
+                r = self.post("/amiga/api/play", section="games", key=t["key"])
+                self.assertTrue(r["ok"], r)
+                self.assertEqual(self.fake.machine, "a500")
+                self.assertIn(f"mount 0 {t['disks'][0]['path']}", [c for m, c in self.fake.log if m == "a500"])
+                self.assertIn("options", self.get("/amiga/api/state"))        # not "another machine runs"
+                self.assertIn("this needs the Amiga", self.get("/amiga/api/machines")["error"])
+                self.assertTrue(self.post("/amiga/api/reset")["ok"])
+            with mock.patch.dict(l.overrides, {t["key"]: "A1200"}):       # named there by mistake: still the normal core
+                self.assertTrue(self.post("/amiga/api/play", section="games", key=t["key"])["ok"])
+                self.assertEqual(self.fake.machine, "amiga")
 
     def test_play_on_the_amiga_doesnt_switch(self):
         self.be("amiga")
