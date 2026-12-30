@@ -8,6 +8,9 @@
 #include "config.h"
 #include "debug.h"
 #include "xml.h"
+#ifdef ACORN_TANGO
+#include "acorn.h"
+#endif
 
 #ifdef ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
@@ -52,6 +55,15 @@ void config_init(void) {
   cfg->version = -1;  
   cfg->menu = NULL;  
   cfg->actions = NULL;
+}
+
+// multicore-tango: the Amiga 500 core has NanoMig's menu, which names amiga.ini. That file holds the settings of the last title on the
+// A1200 core (AGA, hard disk: a Guru here), so it gets its own.
+static char *ini_name(const char *name) {
+#ifdef ACORN_TANGO
+  if(!strcasecmp(name, "amiga.ini") && acorn_a500()) return (char *)"a500.ini";
+#endif
+  return (char *)name;
 }
 
 // a FreeRTOS'd version of strdup
@@ -194,13 +206,13 @@ static void config_xml_command_attribute(int config_element, char *name, char *v
   config_action_command_t *command =  config_xml_get_last_action_command(config_xml_get_last_action(cfg));
   if(command) {
     if(config_element == CONFIG_XML_ELEMENT_COMMAND_LOAD && strcasecmp(name, "file") == 0 && !command->filename) {
-      command->filename = StrDup(value);
+      command->filename = StrDup(ini_name(value));
     } else if(config_element == CONFIG_XML_ELEMENT_COMMAND_SET && strcasecmp(name, "id") == 0)
       command->set.id = value[0];
     else if(config_element == CONFIG_XML_ELEMENT_COMMAND_SET && strcasecmp(name, "value") == 0)
       command->set.value = atoi(value);
     else if(config_element == CONFIG_XML_ELEMENT_COMMAND_SAVE && strcasecmp(name, "file") == 0 && !command->filename)
-      command->filename = StrDup(value);
+      command->filename = StrDup(ini_name(value));
     else if(config_element == CONFIG_XML_ELEMENT_COMMAND_DELAY && strcasecmp(name, "ms") == 0)
       command->delay.ms = atoi(value);
     else if(config_element == CONFIG_XML_ELEMENT_COMMAND_LINK && strcasecmp(name, "action") == 0 && !command->action)
@@ -810,9 +822,9 @@ static void config_xml_cfgselector_attribute(char *name, char *value) {
     if(strcasecmp(name, "label") == 0 && !cs->label)
       cs->label = StrDup(value);
     else if(strcasecmp(name, "ext") == 0 && !cs->ext)
-      cs->ext = config_parse_strlist(value, ';');
+      cs->ext = config_parse_strlist(ini_name(value), ';');
     else if(strcasecmp(name, "default") == 0 && !cs->def)
-      cs->def = StrDup(value);
+      cs->def = StrDup(ini_name(value));
     else
       debugf("WARNING: Unused cfgselector attribute '%s'", name);
   }

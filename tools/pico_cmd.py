@@ -1,7 +1,7 @@
 """Send commands to Multicore-1's Pico over Bluetooth, with the time each took (needs bleak). Only this board's address is used,
 or with "--board <name>" first the one board of that name (a new board, e.g. Nigel-1).
 
-  python tools/pico_cmd.py version machine "ls /Games/P" """
+  python tools/pico_cmd.py version machine "ls /Games/P"          "pause 1500" waits that many ms, in the same connection"""
 import asyncio, sys, time
 from bleak import BleakClient, BleakScanner
 
@@ -40,6 +40,9 @@ async def main(commands):
             return s
         await answer(5)
         for q in commands:
+            if q.startswith("pause "):
+                await asyncio.sleep(int(q[6:]) / 1000)
+                continue
             t = time.time()
             await c.write_gatt_char(RX, (q + "\r\n").encode(), response=False)
             s = await answer(180 if q.startswith(("usb read", "usb write")) else 20)
