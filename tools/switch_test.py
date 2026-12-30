@@ -1,5 +1,5 @@
-"""Change away from the C64 again and again (Multicore-1, over Bluetooth), to each other machine in turn and at random moments:
-  python tools/switch_test.py [rounds]          20 by default, about half a minute each
+"""Change away from the C64 (or another machine) again and again (Multicore-1, over Bluetooth), to each other machine in turn and at random moments:
+  python tools/switch_test.py [rounds] [c64|a500|...] [others, e.g. amiga,beeb,c64]          20 by default, about half a minute each
 Stops at the first change that doesn't arrive: the board then needs its power off and on. The hand-over fault: docs/c64.md."""
 import os
 import random
@@ -41,9 +41,12 @@ def change(to):
 
 
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 20
+FROM = sys.argv[2] if len(sys.argv) > 2 else "c64"
+if len(sys.argv) > 3:
+    OTHERS = sys.argv[3].split(",")
 for i in range(rounds):
     to = OTHERS[i % len(OTHERS)]
-    back = change("c64") if running() != "c64" else 0
+    back = change(FROM) if running() != FROM else 0
     time.sleep(2 + 3 * random.random())
-    print(f"{i + 1}: to the c64 {back} s, c64 -> {to} {change(to)} s", flush=True)
-print(f"{rounds} changes away from the C64, none hung")
+    print(f"{i + 1}: to {FROM} {back} s, {FROM} -> {to} {change(to)} s", flush=True)
+print(f"{rounds} changes away from {FROM}, none hung")

@@ -394,8 +394,8 @@ static void pico_execute_command(int fd, uint8_t *command, size_t *length)
             tn_puts(fd, "\r\n");
         } else if (m == 1) {
             tn_puts(fd, "usage: set [<option> <value>]\r\n");
-        } else if (id == 'T' && value == 0 && cfg && !option_value_valid(cfg->menu, 'T', 0) && acorn_a500()) {
-            /* multicore-tango: the Amiga 500 core is always a 68000 and has no such option; the launchers' Play sends it */
+        } else if ((id == 'T' || id == 'Z') && value == 0 && cfg && !option_value_valid(cfg->menu, (unsigned char)id, 0) && acorn_a500()) {
+            /* multicore-tango: the Amiga 500 core is always a 68000 without turbo and has no such options; the launchers' Play sends them */
             tn_puts(fd, "OK\r\n");
         } else if (!cfg || !option_value_valid(cfg->menu, (unsigned char)id, value)) {
             tn_puts(fd, "ERROR: no such option or value\r\n");
