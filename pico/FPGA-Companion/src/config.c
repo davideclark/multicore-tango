@@ -66,6 +66,14 @@ static char *ini_name(const char *name) {
   return (char *)name;
 }
 
+// ... and starts as an ordinary A500 with two drives: NanoMig's default is Kickstart 3.1, ours is the A1200's, which crashes on a 68000
+static int list_default(char id, int def) {
+#ifdef ACORN_TANGO
+  if((id == 'K' || id == 'C' || id == 'D') && acorn_a500()) return id == 'D' ? 1 : 0;
+#endif
+  return def;
+}
+
 // a FreeRTOS'd version of strdup
 static inline char *StrDup(const char *s) {
   char *res = pvPortMalloc(strlen(s)+1);
@@ -584,7 +592,7 @@ static void config_xml_list_attribute(char *name, char *value) {
     else if(me->list && strcasecmp(name, "id") == 0)
       me->list->id = value[0];
     else if(me->list && strcasecmp(name, "default") == 0)
-      me->list->def = atoi(value);
+      me->list->def = list_default(me->list->id, atoi(value));
     else if(me->list && strcasecmp(name, "action") == 0)
       me->list->action = config_get_action(value);
     
