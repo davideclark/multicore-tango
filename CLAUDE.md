@@ -129,9 +129,9 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 ## To do
 
 0. **Now (2026-12-30):** (a) (done: switching test) compare the whole flash with `tools/flash_check.py`;
-   (b) the launchers learn the machine "Amiga 500" ("cores" in system.json, `docs/core-68000.md`): Android 0.9 works with it (user); web launcher and both screens done and tested on the PC, to try on the board; the 10" screen must be flashed first: until then its PLAY uses the normal core. A1200 titles go to the normal core; (c) exchange slot: cores on the SD card, the Electron's slot as cache; the rescue core
+   (b) the launchers learn the machine "Amiga 500" ("cores" in system.json, `docs/core-68000.md`): Android 0.9 works with it (user); web launcher and both screens done and tested on the PC, to try on the board; the 10" screen has it since 2026-12-30. A1200 titles go to the normal core; (c) exchange slot: cores on the SD card, the Electron's slot as cache; the rescue core
    must learn to read the card, and goes on each board once by cable (updates refuse its area), Multicore-1 first; no wiring changes (user); (d) later Spectrum Next and PET. New core builds need the user's yes.
-   From the 10" screen still to try (user): a C64 game, "Update slave" on Desert Dream, "Other system" to Amiga-1 and back; then push to GitHub (many commits not pushed).
+   From the 10" screen still to try (user): a C64 game, "Update slave" on Desert Dream, "Other system" to Amiga-1 and back. Pushed to GitHub 2026-12-30 (user).
 
 1. At each milestone: `python tools/backup_nas.py` copies what isn't in git, and the repo as a bundle, to `\\DS1621plus\Development\multicore-tango` and compares every file (user's choice of place;
    last run 2026-12-22: 625 files). The Acorn collection `multi_disk_image.img` is there too, copied by hand (`acorn-collection`).
