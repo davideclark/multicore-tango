@@ -46,6 +46,29 @@ class MachinesTest {
         assertEquals(listOf("A500", "A1200"), Machines.order(s3))
     }
 
+    /** The exact-68000 core: kept in "cores", never for what needs a 68020, and gone with its machine. */
+    @Test fun exactCore() {
+        val x = Machines.EXACT_NAME
+        val s1 = Machines.edit(sys, "add", x, emptyMap(), "A500", menu, 0, Machines.EXACT)
+        assertEquals(mapOf(x to "a500"), Machines.cores(s1))
+        assertEquals(defs(s1)["A500"], defs(s1)[x])
+        val info = com.davidclark.retronano.library.SystemInfo.parse(s1.toString())
+        fun core(m: String, o: Map<String, Int> = emptyMap()) = Machines.coreFor(m, o, info.machines, info.cores, info.kickstarts)
+        assertEquals("a500", core(x)); assertEquals("amiga", core("A500")); assertEquals("amiga", core("A1200"))
+        assertEquals("a500", core(x, mapOf("K" to 2)))          // 2.04
+        assertEquals("amiga", core(x, mapOf("K" to 1)))         // 3.1 is the A1200's
+        assertEquals("amiga", core(x, mapOf("T" to 1)))
+        assertEquals("amiga", Machines.coreFor("A1200", emptyMap(), info.machines, mapOf("A1200" to "a500"), info.kickstarts))
+        val s2 = Machines.edit(s1, "set", x, mapOf("D" to 1), null, menu, 0)
+        assertEquals("a500", Machines.cores(s2)[x])             // another setting leaves the core
+        assertEquals(setOf(x, "two"), Machines.cores(Machines.edit(s1, "add", "two", emptyMap(), x, menu, 0)).keys)
+        assertEquals(emptyMap<String, String>(), Machines.cores(Machines.edit(s1, "set", x, emptyMap(), null, menu, 0, "amiga")))
+        assertNull(Machines.edit(s1, "remove", x, emptyMap(), null, menu, 0)["cores"])
+        assertThrows(Machines.Refused::class.java) { Machines.edit(sys, "set", "A1200", emptyMap(), null, menu, 0, "a500") }
+        assertThrows(Machines.Refused::class.java) { Machines.edit(s1, "set", x, mapOf("K" to 1), null, menu, 0) }
+        assertEquals("a500", com.davidclark.retronano.play.Cores.parse(listOf("running: a500", "saved: a500", "3 steps")).running)
+    }
+
     @Test fun refusals() {
         assertThrows(Machines.Refused::class.java) { Machines.edit(sys, "remove", "A500", emptyMap(), null, menu, 2) }   // in use
         assertThrows(Machines.Refused::class.java) { Machines.edit(sys, "add", "A500", emptyMap(), "A1200", menu, 0) }   // exists

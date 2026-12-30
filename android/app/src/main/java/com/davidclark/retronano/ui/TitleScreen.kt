@@ -40,6 +40,8 @@ import com.davidclark.retronano.Route
 import com.davidclark.retronano.library.CatalogIndex
 import com.davidclark.retronano.library.CatalogTitle
 import com.davidclark.retronano.play.ConnectorShell
+import com.davidclark.retronano.play.Cores
+import com.davidclark.retronano.play.Machines
 import com.davidclark.retronano.play.DrivePlan
 import com.davidclark.retronano.play.Slot
 import androidx.compose.foundation.layout.FlowRow
@@ -148,14 +150,17 @@ fun TitleScreen(app: RetroNanoApp, nav: Nav, systemId: String, opened: CatalogTi
         }
     }
 
-    /** Play on the Amiga; a board that runs another machine changes to it first. */
+    /** Play on the Amiga; a board that runs another machine changes to it first. A machine on the exact-68000 core goes to
+     *  that one, except on a board that has only its Amiga. */
     suspend fun playHere(t: com.davidclark.retronano.play.PlayTitle): StepLog {
         val board = session.board
+        var core = Machines.coreFor(t.profileName(null), t.options, machines, library.system.cores, library.system.kickstarts)
         val up = com.davidclark.retronano.play.AcornPlay.act(board) { log ->
-            if (board.switchTo("amiga") { board.step = it; log.lines += it }) log.lines += "running: Amiga"
+            if (core != "amiga" && board.refresh().onlyAmiga) core = "amiga"
+            if (board.switchTo(core) { board.step = it; log.lines += it }) log.lines += "running: ${Cores.name(core)}"
         }
         if (!up.ok) return up
-        val log = Steps.play(t, shell, machines)
+        val log = Steps.play(t, ConnectorShell(app.connector, systemId, on = setOf(core)), machines)
         log.lines.addAll(0, up.lines)
         return log
     }

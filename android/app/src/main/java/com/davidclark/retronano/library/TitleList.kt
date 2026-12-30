@@ -118,6 +118,9 @@ data class SystemInfo(
     /** Each machine's `set` letters (T cpu, Z turbo, C chipset, K kickstart, Y chip, X slow, Q fast). */
     val machines: Map<String, Map<String, Int>>,
     val whd: CatalogIndex.WhdMachine?,
+    /** The machines that run on another core than the normal Amiga's ("a500"), and the card's Kickstarts by slot. */
+    val cores: Map<String, String> = emptyMap(),
+    val kickstarts: Map<String, String> = emptyMap(),
 ) {
     companion object {
         val NONE = SystemInfo(null, null, emptyList(), emptyMap(), null)
@@ -133,7 +136,8 @@ data class SystemInfo(
                 CatalogIndex.WhdMachine(w.str("workbench") ?: "", w.str("profile") ?: "A1200", w.intMap("options"),
                     w.strings("hdd") ?: emptyList(), w.str("adf") ?: "Launcher/whdlaunch.adf")
             }
-            return SystemInfo(o.str("system"), o.str("host"), order, order.associateWith { defs.getValue(it) }, whd)
+            return SystemInfo(o.str("system"), o.str("host"), order, order.associateWith { defs.getValue(it) }, whd,
+                com.davidclark.retronano.play.Machines.cores(o), com.davidclark.retronano.play.Machines.kickstarts(o))
         }
     }
 }

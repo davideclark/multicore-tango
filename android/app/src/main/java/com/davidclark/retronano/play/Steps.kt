@@ -316,7 +316,9 @@ object Steps {
  * may run another machine: `machine` is asked first in the same session, and disks, resets and settings then don't go out.
  * Only [ACORN_TOO] pass, and changes to the lists on the card unless the Atom runs, which they would restart.
  */
-class ConnectorShell(val connector: PicoConnector, val systemId: String, val mode: LinkMode = LinkMode.AUTO) : ShellRunner {
+class ConnectorShell(val connector: PicoConnector, val systemId: String, val mode: LinkMode = LinkMode.AUTO,
+                     /** The cores the commands are for: one of them must run. */
+                     val on: Set<String> = Cores.AMIGAS) : ShellRunner {
     override suspend fun run(commands: List<String>, stopWhen: ((CommandReply) -> Boolean)?): BatchResult {
         if (commands.all { pauseMillis(it) != null || ACORN_TOO.matches(it) }) return connector.run(systemId, commands, mode, stopWhen = stopWhen).result
         val lists = commands.all { pauseMillis(it) != null || ACORN_TOO.matches(it) || LISTS.containsMatchIn(it) }
@@ -324,7 +326,8 @@ class ConnectorShell(val connector: PicoConnector, val systemId: String, val mod
         val r = connector.run(systemId, listOf("machine") + commands, mode) { reply ->
             if (reply.command == "machine") {
                 val now = Cores.parse(reply.lines)
-                why = if (lists) blocked(now) else if (now.running != "amiga") "The ${Cores.name(now.running)} is running, not the Amiga. Play changes the machine." else null
+                why = if (lists) blocked(now) else if (now.running !in on)
+                    "The ${Cores.name(now.running)} is running, not the ${Cores.name(on.first())}. Play changes the machine." else null
                 why != null
             } else stopWhen?.invoke(reply) == true
         }.result

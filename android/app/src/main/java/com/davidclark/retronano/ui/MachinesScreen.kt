@@ -32,6 +32,7 @@ import com.davidclark.retronano.RetroNanoApp
 import com.davidclark.retronano.library.TitleListWriter
 import com.davidclark.retronano.link.LinkMode
 import com.davidclark.retronano.play.ConnectorShell
+import com.davidclark.retronano.play.Cores
 import com.davidclark.retronano.play.Machines
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +50,7 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
     val session = app.session(systemId)
     val library = session.library
     val host = app.store.system(systemId)?.telnetHosts?.firstOrNull()
-    val shell = remember { ConnectorShell(app.connector, systemId) }
+    val shell = remember { ConnectorShell(app.connector, systemId, on = setOf("amiga")) }
     val writer = remember(host) {
         TitleListWriter(ConnectorShell(app.connector, systemId, if (host == null) LinkMode.AUTO else LinkMode.WIFI), host, session.sync)
     }
@@ -58,6 +59,7 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
     var sys by remember { mutableStateOf(readSys()) }
     var menu by remember { mutableStateOf<Map<String, Machines.Option>?>(null) }
     var menuError by remember { mutableStateOf<String?>(null) }
+    val coreEdits = remember { mutableStateMapOf<String, String>() }            // machine -> core chosen, not saved
     val edits = remember { mutableStateMapOf<String, Map<String, Int>>() }      // machine -> settings changed, not saved
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -66,6 +68,7 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         busy = "Reading the core's options..."
+        session.board.refresh()
         val r = shell.run(listOf("menu"))
         val lines = r.replies.firstOrNull()?.lines
         menu = lines?.let { Machines.parseMenu(it) }
@@ -78,9 +81,9 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
         library.index?.sections.orEmpty().flatMap { library.titles(it.id) }.groupingBy { it.machineName }.eachCount()
     }
 
-    fun save(action: String, name: String, values: Map<String, Int>, copyOf: String? = null) {
+    fun save(action: String, name: String, values: Map<String, Int>, copyOf: String? = null, core: String? = null) {
         val s = sys ?: return
-        val new = try { Machines.edit(s, action, name, values, copyOf, menu, used[name.trim()] ?: 0) }
+        val new = try { Machines.edit(s, action, name, values, copyOf, menu, used[name.trim()] ?: 0, core) }
             catch (e: Machines.Refused) { message = (e.message ?: "refused") to true; return }
         busy = "Saving on the card..."; message = null; armed = null
         app.scope.launch {
@@ -89,7 +92,7 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
                 host?.let { session.sync.sync(it) }       // this phone's copy of system.json, as the card has it now
                 library.reloadIfChanged()
                 sys = withContext(Dispatchers.IO) { readSys() } ?: new
-                if (action == "set") edits.remove(name)
+                if (action == "set") { edits.remove(name); coreEdits.remove(name) }
                 message = "${action.replaceFirstChar { it.uppercase() }} ${name.trim()}: done (on the card; every launcher takes it from there)" to false
             } catch (e: TitleListWriter.Changed) {
                 sys = readSys(); message = "Not saved: the machines were changed on another device. Look again and redo it." to true
@@ -114,6 +117,15 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
             val m = menu ?: return@Column
             val opts = Machines.options(m, Machines.kickstarts(s))
             val defs = Machines.machines(s)
+            val cores = Machines.cores(s)
+            val exactHere = session.board.now?.onlyAmiga == false       // an Amiga-only board has no second core
+            if (exactHere && cores.isEmpty() && "A500" in defs && Machines.EXACT_NAME !in defs) Panel("Exact 68000") {
+                Caption("The ${Cores.name(Machines.EXACT)} core has an exact 68000, for demos and games that fail on the normal one. " +
+                    "This adds a machine for it, a copy of A500; then choose it on a title's page.")
+                AmigaButton("Add ${Machines.EXACT_NAME}", {
+                    save("add", Machines.EXACT_NAME, emptyMap(), copyOf = "A500", core = Machines.EXACT)
+                }, compact = true, enabled = busy == null)
+            }
             for (name in Machines.order(s)) {
                 val saved = defs.getValue(name)
                 val changed = edits[name] ?: emptyMap()
@@ -122,6 +134,17 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Caption("$n title(s)")
+                    }
+                    val coreSaved = cores[name] ?: "amiga"
+                    val core = coreEdits[name] ?: coreSaved
+                    if (coreSaved != "amiga" || core != "amiga" || exactHere && Machines.notExact(saved + changed, Machines.kickstarts(s)) == null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Core", color = Theme.dim, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+                            AmigaButton(if (core == Machines.EXACT) "${Cores.name(core)} (exact 68000)" else "Amiga (normal)", {
+                                val to = if (core == Machines.EXACT) "amiga" else Machines.EXACT
+                                if (to == coreSaved) coreEdits.remove(name) else coreEdits[name] = to
+                            }, compact = true, on = name in coreEdits, enabled = busy == null)
+                        }
                     }
                     for (o in opts) {
                         val cur = changed[o.id] ?: saved[o.id] ?: if (o.id in "ID") -1 else null
@@ -142,14 +165,15 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AmigaButton("Save", { save("set", name, changed) }, compact = true, primary = changed.isNotEmpty(),
-                            enabled = busy == null && changed.isNotEmpty())
+                        AmigaButton("Save", { save("set", name, changed, core = coreEdits[name]) }, compact = true,
+                            primary = changed.isNotEmpty() || name in coreEdits,
+                            enabled = busy == null && (changed.isNotEmpty() || name in coreEdits))
                         AmigaButton("Copy as new...", { copyFrom = name }, compact = true, enabled = busy == null)
                         AmigaButton(if (armed == name) "Sure? Remove" else "Remove", {
                             if (armed != name) armed = name else save("remove", name, emptyMap())
                         }, compact = true, enabled = busy == null && n == 0)
                     }
-                    if (changed.isNotEmpty()) Caption("Changed here (green): Save puts it on the card.")
+                    if (changed.isNotEmpty() || name in coreEdits) Caption("Changed here (green): Save puts it on the card.")
                 }
             }
             Caption("Floppy drives \"Auto\": one per disk, up to 4 (a hard-disk title gets 2); a title's own choice, on its " +
@@ -165,7 +189,7 @@ fun MachinesScreen(app: RetroNanoApp, systemId: String, onBack: () -> Unit) {
             title = { Text("New machine (a copy of $from)") },
             text = { OutlinedTextField(newName, { newName = it.take(20) }, singleLine = true, label = { Text("Name (1-20 characters)") },
                 colors = searchColors()) },
-            confirmButton = { TextButton({ copyFrom = null; save("add", newName, edits[from] ?: emptyMap(), copyOf = from) }) { Text("Make it") } },
+            confirmButton = { TextButton({ copyFrom = null; save("add", newName, edits[from] ?: emptyMap(), copyOf = from, core = coreEdits[from]) }) { Text("Make it") } },
             dismissButton = { TextButton({ copyFrom = null }) { Text("Cancel") } },
             containerColor = Theme.rowA,
         )

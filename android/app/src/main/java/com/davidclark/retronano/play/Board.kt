@@ -12,8 +12,10 @@ import kotlinx.coroutines.sync.Mutex
 
 /** The machines a multicore board can run, by the Pico's names (`machine`), as the web launcher shows them. */
 object Cores {
-    val names = linkedMapOf("amiga" to "Amiga", "beeb" to "BBC Micro", "master" to "BBC Master", "electron" to "Electron",
+    val names = linkedMapOf("amiga" to "Amiga", "a500" to "Amiga 500", "beeb" to "BBC Micro", "master" to "BBC Master", "electron" to "Electron",
         "atom" to "Atom", "c64" to "Commodore 64", "rescue" to "rescue core")
+    /** The Amiga cores: disks, settings and resets work on both ("a500": the exact 68000, docs/core-68000.md). */
+    val AMIGAS = setOf("amiga", "a500")
     val ACORN = listOf("beeb", "master", "electron", "atom")
     fun name(id: String?) = names[id] ?: id ?: "?"
 

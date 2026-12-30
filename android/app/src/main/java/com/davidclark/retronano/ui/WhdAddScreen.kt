@@ -52,7 +52,7 @@ fun WhdAddScreen(app: RetroNanoApp, nav: Nav, systemId: String, opened: CatalogT
     val library = session.library
     val job = session.whdPack
     val host = app.store.system(systemId)?.telnetHosts?.firstOrNull()
-    val shell = remember { ConnectorShell(app.connector, systemId) }
+    val shell = remember { ConnectorShell(app.connector, systemId, on = setOf("amiga")) }
     val writer = remember(host) {
         TitleListWriter(ConnectorShell(app.connector, systemId, if (host == null) LinkMode.AUTO else LinkMode.WIFI), host, session.sync)
     }

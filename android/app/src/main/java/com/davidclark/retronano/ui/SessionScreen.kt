@@ -98,7 +98,7 @@ fun SessionScreen(app: RetroNanoApp, nav: Nav, systemId: String, onBack: () -> U
                     running = true; playLog = null
                     app.scope.launch {
                         val t = System.currentTimeMillis()
-                        playLog = Steps.play(testTitle, ConnectorShell(app.connector, systemId, mode), app.session(systemId).library.system.machines)
+                        playLog = Steps.play(testTitle, ConnectorShell(app.connector, systemId, mode, setOf("amiga")), app.session(systemId).library.system.machines)
                         playMs = System.currentTimeMillis() - t
                         running = false
                     }
