@@ -40,10 +40,13 @@
 #define NO_MACHINE   0xff
 #define AMIGA        4
 #define C64          5          // C64Nano built with the same hand-over (fpga/c64)
-#define MACHINES     6
-#define RESCUE       6          // not a machine: the rescue core, in the chain between the Atom and the Amiga
+#define A500         6          // NanoMig with the exact 68000 (docs/core-68000.md)
+#define MACHINES     7
+#define RESCUE       7          // not a machine: the rescue core, in the chain between the Atom and the Amiga
 #define AMIGA_ID     0xb0       // its byte behind the status reply
 #define C64_ID       0xb1
+#define A500_ID      0xb2
+#define HANDS_OVER(r) ((r) == AMIGA || (r) == C64 || (r) == A500)   // by 'G'; so does the rescue core
 #define AMIGA_LEAVE  0xa5       // the only value of 'G' that makes it (and the C64) load the next core
 
 #define HOP_TIMEOUT_MS 3000
@@ -55,7 +58,7 @@
 // the co-processor is kept per machine, the video mode belongs to the monitor
 typedef struct {
   uint32_t magic;
-  uint8_t machine;    // 0-5 or NO_MACHINE
+  uint8_t machine;    // 0-6 or NO_MACHINE
   uint8_t dvi;        // the menu's 'H'
   uint8_t copro;      // the menu's 'C', bit n = machine n
   uint8_t keys;       // acorn_keys.c's settings
@@ -66,7 +69,7 @@ typedef struct {
   uint32_t check;
 } record_t;
 
-static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom", "amiga", "c64" };
+static const char *const names[MACHINES] = { "beeb", "master", "electron", "atom", "amiga", "c64", "a500" };
 
 extern char __flash_binary_end;
 
@@ -207,13 +210,14 @@ static int running_any(void) {
   int id = status_id();
   if(id == AMIGA_ID) return AMIGA;
   if(id == C64_ID) return C64;
+  if(id == A500_ID) return A500;
   if(id == RESCUE_ID) return RESCUE;
   return id >= 0 && (id & 0xf0) == 0xa0 ? (id & 15) : -1;
 }
 
 // make core r load the next one in the flash
 static void leave(int r, int want) {
-  if(r == AMIGA || r == C64 || r == RESCUE) {
+  if(HANDS_OVER(r) || r == RESCUE) {
     sys_set_val('G', AMIGA_LEAVE);
     return;
   }
@@ -258,6 +262,10 @@ int acorn_machine(void) {
 
 bool acorn_c64(void) {
   return status_id() == C64_ID;
+}
+
+bool acorn_a500(void) {
+  return status_id() == A500_ID;
 }
 
 int acorn_present(void) {
@@ -541,13 +549,13 @@ void acorn_machine_cmd(const char *arg, char *out, int size) {
     return;
   }
   int r = running_any();
-  if(!acorn_core() && r != AMIGA && r != C64 && r != RESCUE) {
+  if(!acorn_core() && !HANDS_OVER(r) && r != RESCUE) {
     snprintf(out, size, "ERROR: no acorn-tango core is running\r\n%s", trace_buf);
     return;
   }
   if(!arg[0]) {
     int m = load_machine();
-    if(r == AMIGA || r == C64 || r == RESCUE) {
+    if(HANDS_OVER(r) || r == RESCUE) {
       snprintf(out, size, "running: %s\r\nsaved: %s\r\n%d steps\r\n", r == RESCUE ? "rescue" : names[r], m < 0 ? "none" : names[m], hops);
       return;
     }
@@ -612,7 +620,7 @@ void acorn_machine_switch(void) {
     leave_rescue();
     return;
   }
-  if(r == AMIGA || r == C64) {
+  if(HANDS_OVER(r)) {
     leave_amiga(r);
     return;
   }
@@ -673,10 +681,11 @@ static void to_electron(void) { menu_switch(2); }
 static void to_atom(void)     { menu_switch(3); }
 static void to_amiga(void)    { menu_switch(AMIGA); }
 static void to_c64(void)      { menu_switch(C64); }
+static void to_a500(void)     { menu_switch(A500); }
 
 // in the order shown
 static const struct { const char *label; void (*go)(void); int machine; } choices[MACHINES] = {
-  { "Amiga", to_amiga, AMIGA }, { "BBC Micro", to_beeb, 0 }, { "BBC Master", to_master, 1 },
+  { "Amiga", to_amiga, AMIGA }, { "Amiga 500 (68000)", to_a500, A500 }, { "BBC Micro", to_beeb, 0 }, { "BBC Master", to_master, 1 },
   { "Electron", to_electron, 2 }, { "Atom", to_atom, 3 }, { "C64", to_c64, C64 }
 };
 

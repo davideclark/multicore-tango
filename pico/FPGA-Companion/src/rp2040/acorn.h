@@ -13,6 +13,7 @@ int acorn_present(void);
 
 // it is our C64 (C64Nano with the hand-over)
 bool acorn_c64(void);
+bool acorn_a500(void);         // the Amiga core with the exact 68000
 // once, after acorn_hop(): keep that answer; and the kept answer (for sdc.c, which needs it for every sector)
 void acorn_remember_core(void);
 int acorn_present_cached(void);

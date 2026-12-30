@@ -4,6 +4,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 s = open(os.path.join(HERE, "../FPGA-Companion/src/rp2040/acorn.c"), encoding="utf-8").read()
 def cut(a, b):
     i = s.index(a); return s[i:s.index(b, i)]
+HANDS = cut("#define HANDS_OVER", "\n")
 names = cut("static const char *const names[", "\n")
 hop = cut("int acorn_rescue_flag(void)", "static unsigned start_ms;")
 leave = cut("static void leave(int r", "/* After a power-on")
@@ -14,8 +15,9 @@ C = r'''
 #include <string.h>
 #define AMIGA 4
 #define C64 5
-#define MACHINES 6
-#define RESCUE 6
+#define MACHINES 7
+#define RESCUE 7
+#define A500 6
 #define AMIGA_LEAVE 0xa5
 #define HOP_TIMEOUT_MS 3000
 #define pdMS_TO_TICKS(x) (x)
@@ -36,7 +38,7 @@ static void sys_set_val(char id, int v) {
 static bool rescue_enter(void) { stays = chain[at] == RESCUE; return stays; }
 static void acorn_trace(const char *f, ...) { }
 static int hops;
-''' + names + "\n" + leave + hop + r'''
+''' + HANDS + "\n" + names + "\n" + leave + hop + r'''
 static int bad;
 static void t(const char *what, const int *c, int n, int start, int machine, int rescue, int end, int end_stays, int end_flag) {
   memcpy(chain, c, n * sizeof(int)); len = n; at = start; moving = stays = steps = 0; saved.machine = machine; saved.rescue = rescue | 7 * 4;      // update 7 installed: must stay noted
@@ -46,11 +48,11 @@ static void t(const char *what, const int *c, int n, int start, int machine, int
   printf("%s %-52s ends at %2d after %d steps%s\n", ok ? "ok    " : "FAILED", what, r, steps, stays ? ", stays" : "");
 }
 int main(void) {
-  static const int full[] = { 6, 4, 0, 1, 2, 3, 5 }, five[] = { 6, 4, 0, 1, 2, 3 }, old[] = { 4, 0, 1, 2, 3 }, noatom[] = { 6, 4, 0, 1, 2 }, broken[] = { 6, 4, 0, -1, 2, 3 }, mig[] = { -1 }, test[] = { 8 };
+  static const int full[] = { RESCUE, 4, 0, 1, 2, 3, 5 }, five[] = { RESCUE, 4, 0, 1, 2, 3 }, old[] = { 4, 0, 1, 2, 3 }, noatom[] = { RESCUE, 4, 0, 1, 2 }, broken[] = { RESCUE, 4, 0, -1, 2, 3 }, mig[] = { -1 }, test[] = { 8 };
   for(int m = 0; m < 6; m++) for(int st = 0; st < 7; st++) t("saved machine, from every core", full, 7, st, m, 0, m, 0, 0);
-  for(int st = 0; st < 7; st++) t("rescue wanted, from every core", full, 7, st, 3, 1, 6, 1, 0);
+  for(int st = 0; st < 7; st++) t("rescue wanted, from every core", full, 7, st, 3, 1, RESCUE, 1, 0);
   t("power-on, no machine saved", full, 7, 0, 255, 0, 4, 0, 0);
-  t("rescue wanted, no machine saved", full, 7, 2, 255, 1, 6, 1, 0);
+  t("rescue wanted, no machine saved", full, 7, 2, 255, 1, RESCUE, 1, 0);
   t("rescue wanted, none in the chain", old, 5, 0, 2, 1, 2, 0, 0);
   t("rescue wanted, none, already at the machine", old, 5, 3, 2, 1, 2, 0, 0);
   t("rescue wanted, none, no machine saved", old, 5, 0, 255, 1, 4, 0, 0);
@@ -59,11 +61,15 @@ int main(void) {
   t("a damaged Master, Beeb wanted", broken, 6, 0, 0, 0, 0, 0, 0);
   t("a damaged Master, Atom wanted: stuck there", broken, 6, 0, 3, 0, -1, 0, 0);
   t("original NanoMig, rescue wanted", mig, 1, 0, 3, 1, -1, 0, 1);
-  t("an update is being written: stay, keep the note", full, 7, 0, 2, 3, 6, 1, 3);
-  t("an update is wanted, asked on the Beeb", full, 7, 2, 0, 2, 6, 1, 2);
+  t("an update is being written: stay, keep the note", full, 7, 0, 2, 3, RESCUE, 1, 3);
+  t("an update is wanted, asked on the Beeb", full, 7, 2, 0, 2, RESCUE, 1, 2);
   t("an update is wanted, no rescue core", old, 5, 0, 2, 2, 2, 0, 0);
   for(int m = 0; m < 5; m++) for(int st = 0; st < 6; st++) t("the chain without the C64", five, 6, st, m, 0, m, 0, 0);
   for(int st = 0; st < 6; st++) t("C64 saved, not in the flash: stays on a machine", five, 6, st, 5, 0, st ? five[st] : 4, 0, 0);
+  static const int noel[] = { RESCUE, 4, 0, 1, 6, 3, 5 };            // the Amiga 500 in the Electron's place
+  for(int st = 0; st < 7; st++) for(int k = 1; k < 7; k++) t("the Amiga 500 in the chain", noel, 7, st, noel[k], 0, noel[k], 0, 0);
+  for(int st = 0; st < 7; st++) t("rescue wanted, with the Amiga 500", noel, 7, st, 6, 1, RESCUE, 1, 0);
+  for(int st = 0; st < 7; st++) t("Electron saved, not in the flash", noel, 7, st, 2, 0, st ? noel[st] : 4, 0, 0);
   t("a test build", test, 1, 0, 3, 0, 8, 0, 0);
   printf(bad ? "%d FAILED\n" : "PASS\n", bad); return bad != 0;
 }

@@ -1,9 +1,9 @@
 """Patch a COPY of NanoMig (amiga-tango's v0.22 + RTC, 9c75220) for the multicore flash chain. Run by build_amiga.sh.
 
-  python3 patch_nanomig.py <copy> --next 0x100000 [--kick31 0x480000] [--id-byte] [--kick13-once mask]
+  python3 patch_nanomig.py <copy> --next 0x100000 [--kick31 0x480000] [--id-byte [0xb2]] [--kick13-once mask]
 
 Hand-over (handover.v): the Pico sets value "G" to 0xA5 (only that value) and the FPGA loads the core at --next. ("M", the Acorns' machine
-number, is the stereo mix here.) --id-byte: the status reply's fifth byte becomes 0xB0 = Amiga; the Acorns send 0xA0-0xA3 there, the original
+number, is the stereo mix here.) --id-byte: the status reply's fifth byte becomes 0xB0 = Amiga (0xB1 is the C64, 0xB2 the Amiga 500 core); the Acorns send 0xA0-0xA3 there, the original
 NanoMig 0x00.
 --kick31: flash address of Kickstart 3.1 (0x400000 in the original). --kick13-once: the 256 KB Kickstart 1.3 is read twice from
 0x700000 instead of needing a second copy at 0x740000 (two ways to write it, for the fit)."""
@@ -16,7 +16,7 @@ ap.add_argument("--kick31", type=lambda v: int(v, 0))
 ap.add_argument("--kick-ones", type=lambda v: int(v, 0), default=0,
                 help="bits of the Kickstarts' byte address that are wired to 1 at the flash reader (costs no logic; every Kickstart must have them)")
 ap.add_argument("--kick13-once", choices=("mask", "clear"))
-ap.add_argument("--id-byte", action="store_true")
+ap.add_argument("--id-byte", type=lambda v: int(v, 0), nargs="?", const=0xB0)
 # NanoMig's own switches; UART_FIFO_BSRAM and DENISE_BITPLANE_EBR move buffers made of logic into 2 and 8 of the 10 free memory blocks
 ap.add_argument("--define", action="append", default=[])
 a = ap.parse_args()
@@ -36,7 +36,7 @@ shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "handov
 if a.id_byte:
     patch("misc/sysctrl.v", ("                if(state == 4'd2) data_out <= 8'h00;   // core id 0 = Generic core\n",
                              "                if(state == 4'd2) data_out <= 8'h00;   // core id 0 = Generic core\n"
-                             "                if(state == 4'd4) data_out <= 8'hb0;   // multicore-tango: this is the Amiga\n"))
+                             f"                if(state == 4'd4) data_out <= 8'h{a.id_byte:02x};   // multicore-tango: this is the Amiga\n"))
 top = [("    .resetn    ( rst_85m_n   ),\n    .ready     ( flash_ready ),\n", "    .resetn    ( rst_85m_n && !flash_off ),\n    .ready     ( flash_ready ),\n"),
        ("  output							 ws2812,\n", "  output							 ws2812,\n  output							 reconfig_n,	// multicore-tango\n"),
        ("sysctrl #(\n", "wire flash_off;\nhandover handover (.clk(clk_28m), .reset(rst_28m), .strobe(mcu_sys_strobe), .start(mcu_start), .data(mcu_data_out),\n"
