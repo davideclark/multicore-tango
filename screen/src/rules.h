@@ -32,10 +32,20 @@ inline Str joined(const Lines &l, const char *sep = " ") {
 
 // ---------------------------------------------------------------- the board's machines
 inline const char *coreName(const Str &id) {
-    static const char *const n[][2] = {{"amiga", "Amiga"}, {"beeb", "BBC Micro"}, {"master", "BBC Master"},
+    static const char *const n[][2] = {{"amiga", "Amiga"}, {"a500", "Amiga 500"}, {"beeb", "BBC Micro"}, {"master", "BBC Master"},
         {"electron", "Electron"}, {"atom", "Atom"}, {"c64", "Commodore 64"}, {"rescue", "rescue core"}};
     for (auto &x : n) if (id == x[0]) return x[1];
     return id.empty() ? "?" : id.c_str();
+}
+// Both Amiga cores: disks, settings and resets work on either ("a500": the exact 68000, docs/core-68000.md).
+inline bool isAmiga(const Str &id) { return id == "amiga" || id == "a500"; }
+// The core for a machine that system.json's "cores" puts on the exact one, with settings `o` (the title's own too): that
+// one, unless they need what it hasn't: a 68020, AGA, or Kickstart 3.x (the A1200's, which needs a 68020).
+inline const char *coreFor(bool exact, const std::vector<std::pair<char, int>> &o, const std::map<int, Str> &kickstarts) {
+    int t = 0, c = 0, k = 0;
+    for (auto &x : o) { if (x.first == 'T') t = x.second; if (x.first == 'C') c = x.second; if (x.first == 'K') k = x.second; }
+    auto ks = kickstarts.find(k);
+    return exact && t == 0 && c != 3 && !(ks != kickstarts.end() && starts(ks->second, "3")) ? "a500" : "amiga";
 }
 inline bool isAcorn(const Str &id) { return id == "beeb" || id == "master" || id == "electron" || id == "atom"; }
 
@@ -97,7 +107,7 @@ inline Str refuse(const Str &command, const Now &n, const Str &want) {
         Str b = writeBlock(n);
         return b.empty() ? "" : Str("The ") + coreName(n.running) + " is running, and saving would restart it: change to another machine first";
     }
-    if (n.running == want) return "";
+    if (n.running == want || (want == "amiga" && isAmiga(n.running))) return "";
     return Str("The ") + coreName(n.running) + " is running, not the " + coreName(want) + (want == "amiga" ? ". Play changes the machine" : "");
 }
 

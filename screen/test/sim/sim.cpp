@@ -237,6 +237,15 @@ int main(int argc, char **argv) {
     tap(playRect());
     CHECK(simBoard.machine == "amiga" && simBoard.said("mount 0 Games/A/ab1.adf") && started(), "Amiga Play: " << playStatus().c_str());
     settle();
+    // its machine on the exact-68000 core: Play goes there; with Kickstart 3.1 it doesn't
+    for (int k = 0; k < 2; k++) {
+        std::string js = std::string("{\"kickstarts\":{\"0\":\"1.3\",\"1\":\"3.1\"},\"cores\":{\"A500\":\"a500\"},\"machines\":{\"A500\":{\"T\":0,\"K\":") + (k ? "1" : "0") + "}}}";
+        playSetMachines(js.c_str(), js.size());
+        simBoard.log.clear(); tap(playRect());
+        CHECK(started() && simBoard.machine == (k ? "amiga" : "a500") && simBoard.position(k ? "machine amiga" : "machine a500") < simBoard.position("mount 0 Games/A/ab1.adf") &&
+              simBoard.position("reset hold") < simBoard.position("mount 0 Games/A/ab1.adf") && simBoard.said("reset release"), "the exact core: " << simBoard.machine << ", " << playStatus().c_str());
+        settle();
+    }
     tap(backHit()); tap(backHit()); tap(backHit()); CHECK(page == MACHINE, "home again");
     tap(padsBtn()); turn(); shot("29-pads"); tap(backHit()); tap(systemBtn()); shot("30-system"); tap(backHit());
     simBoard.log.clear();

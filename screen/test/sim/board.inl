@@ -11,6 +11,7 @@ bool Board::up() const {
     return true;
 }
 int Board::position(const std::string &start) const { for (size_t i = 0; i < log.size(); i++) if (!log[i].compare(0, start.size(), start)) return i; return -1; }
+static bool amigaCore(const std::string &m) { return m == "amiga" || m == "a500"; }
 static bool acorn(const std::string &m) { return m == "beeb" || m == "master" || m == "electron" || m == "atom"; }
 void Board::cardUsed(bool write, const std::string &why) {
     up();
@@ -44,11 +45,11 @@ std::string Board::one(const std::string &cmd) {
     if (cmd == "update") return "installed 28\r\nrelease 29\r\ntext a better one\r\nOK\r\n";
     if (is("update start")) return "OK: installing release " + w[2] + "\r\n";
     if (is("key ")) { if (simNow < heldUntil) problem("typed while the Atom is held in reset"); if (!acorn(machine) && machine != "c64") problem(cmd + " while the " + machine + " runs"); return ok; }
-    if (cmd == "set") { if (!acorn(machine) && machine != "amiga") problem("set"); return std::string(machine == "beeb" || machine == "master" ? "C=1 M=0" : "T=0 K=0 D=1 P=1") + "\r\nOK\r\n"; }
+    if (cmd == "set") { if (!acorn(machine) && !amigaCore(machine)) problem("set"); return std::string(machine == "beeb" || machine == "master" ? "C=1 M=0" : "T=0 K=0 D=1 P=1") + "\r\nOK\r\n"; }
     if (is("set ") || cmd == "reset" || is("padmap clear") || is("padmap set")) return ok;
     if (is("mount ") || is("eject ")) { if (acorn(machine)) problem(cmd + " while the " + machine + " runs"); return ok; }
-    if (is("reset ") || is("whd ") || is("padmap load") || is("save")) { if (machine != "amiga") problem(cmd + " while the " + machine + " runs"); return ok; }
-    if (cmd == "drives" || is("ls ") || is("whddone")) return machine == "amiga" || cmd == "ls C64" ? "OK 0\r\n" : "ERROR: wrong machine\r\n";
+    if (is("reset ") || is("whd ") || is("padmap load") || is("save")) { if (!amigaCore(machine)) problem(cmd + " while the " + machine + " runs"); return ok; }
+    if (cmd == "drives" || is("ls ") || is("whddone")) return amigaCore(machine) || cmd == "ls C64" ? "OK 0\r\n" : "ERROR: wrong machine\r\n";
     if (cmd == "bt list") return "pad b0 bt aa:bb:cc:dd:ee:ff 80 1 connected Wireless Controller\r\nOK\r\n";
     if (cmd == "fav" || cmd == "fav acorn") {
         cardUsed(false, cmd);

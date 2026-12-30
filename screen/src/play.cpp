@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <map>
 
 namespace {
 constexpr int DRIVES = 2;               // floppy drives to enable; Play fills them with disks 1..n
@@ -19,9 +20,10 @@ constexpr uint32_t KICKSTART_SETTLE_MS = 1500;
 // none, Play refuses and says so. Letters are the Pico's 'set' options (T CPU, Z turbo, C chipset, K Kickstart, Y chip,
 // X slow, Q fast RAM). names_ points into machines_ (rebuilt only by playSetMachines, on the UI task, which is where
 // the names are used); the play task copies its machine under mlock_.
-struct Machine { String name; std::vector<std::pair<char, int>> opts; };
+struct Machine { String name; std::vector<std::pair<char, int>> opts; bool exact; };   // exact: on the a500 core ("cores")
 std::vector<Machine> machines_;
 std::vector<const char *> names_;
+std::map<int, std::string> kickstarts_;    // the card's, by slot
 SemaphoreHandle_t mlock_;
 
 std::vector<std::pair<char, int>> machineOpts(const String &name) {
@@ -31,6 +33,17 @@ std::vector<std::pair<char, int>> machineOpts(const String &name) {
     for (const Machine &m : machines_) if (m.name == name) o = m.opts;
     xSemaphoreGive(mlock_);
     return o;
+}
+
+// The core for this machine with these settings: "a500" (the exact 68000) or "amiga".
+String coreOf(const String &name, const std::vector<std::pair<char, int>> &opts) {
+    if (!mlock_) mlock_ = xSemaphoreCreateMutex();
+    xSemaphoreTake(mlock_, portMAX_DELAY);
+    bool exact = false;
+    for (const Machine &m : machines_) if (m.name == name) exact = m.exact;
+    String core = rules::coreFor(exact, opts, kickstarts_);
+    xSemaphoreGive(mlock_);
+    return core;
 }
 
 volatile PlayState state_ = PLAY_IDLE;
@@ -126,7 +139,7 @@ bool switchTo(const String &id, bool &fresh) {
     setStatus("asking which machine runs");
     if (!machinesAsk(n, err)) { addLog(err); return false; }
     if (n.onlyAmiga) {
-        if (id == "amiga") return true;
+        if (rules::isAmiga(id.c_str())) return true;    // its one Amiga plays the exact core's titles too
         addLog("ERROR: this board has only the Amiga");
         return false;
     }
@@ -241,27 +254,28 @@ void swapTask(void *) {
 
 void task(void *) {
     const PlayRequest &r = req_;
-    MachineJob *job = new MachineJob("amiga", true);
-    bool fresh;
-    savePending();
-    bool ok = switchTo("amiga", fresh);
-    std::vector<std::pair<char, int>> have;
-    if (ok && !readOptions(have)) ok = false;
-
     // wanted machine: the profile, then the entry's own overrides
     std::vector<std::pair<char, int>> want = machineOpts(r.profile);
-    if (want.empty()) {                              // no guess: the list defines the machines (see machines_)
+    bool defined = !want.empty();
+    for (const auto &o : r.options) {
+        bool found = false;
+        for (auto &w : want) if (w.first == o.first) { w.second = o.second; found = true; }
+        if (!found) want.push_back(o);
+    }
+    String core = coreOf(r.profile, want);
+    MachineJob *job = new MachineJob(core.c_str(), true);
+    bool fresh;
+    savePending();
+    bool ok = switchTo(core, fresh);
+    std::vector<std::pair<char, int>> have;
+    if (ok && !readOptions(have)) ok = false;
+    if (!defined) {                                  // no guess: the list defines the machines (see machines_)
         int n;
         profileNames(n);
         String why = n ? "No machine called " + r.profile + " in the title list" : String("No machines defined in the title list");
         addLog(why);
         setStatus(why);
         ok = false;
-    }
-    for (const auto &o : r.options) {
-        bool found = false;
-        for (auto &w : want) if (w.first == o.first) { w.second = o.second; found = true; }
-        if (!found) want.push_back(o);
     }
     for (size_t i = 0; i < want.size(); i++)        // the drives: r.drives (title, machine, one per disk), below
         if (want[i].first == 'D') { want.erase(want.begin() + i); break; }
@@ -484,7 +498,7 @@ void playSetMachines(const char *json, size_t len) {
         JsonObject o = defs[name].as<JsonObject>();
         if (!name || o.isNull()) return;
         for (const Machine &m : ms) if (m.name == name) return;
-        Machine m{String(name), {}};                         // copies: ArduinoJson's strings die with d
+        Machine m{String(name), {}, d["cores"][name].as<String>() == "a500"};                         // copies: ArduinoJson's strings die with d
         for (JsonPair kv : o)
             if (strlen(kv.key().c_str()) == 1 && kv.value().is<int>()) m.opts.push_back({kv.key().c_str()[0], kv.value().as<int>()});
         ms.push_back(m);
@@ -495,6 +509,8 @@ void playSetMachines(const char *json, size_t len) {
     if (!mlock_) mlock_ = xSemaphoreCreateMutex();
     xSemaphoreTake(mlock_, portMAX_DELAY);
     machines_.swap(ms);
+    kickstarts_.clear();
+    for (JsonPair kv : d["kickstarts"].as<JsonObject>()) kickstarts_[atoi(kv.key().c_str())] = kv.value() | "";
     names_.clear();
     for (const Machine &m : machines_) names_.push_back(m.name.c_str());
     xSemaphoreGive(mlock_);

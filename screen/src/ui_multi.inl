@@ -48,7 +48,7 @@ void drawMachine() {
     for (int i = 0; i < (n.onlyAmiga ? 1 : 3); i++) {
         Rect k = machTile(i);
         cv->fillRoundRect(k.x, k.y, k.w, k.h, 10, cv->color565(T[i].c[0], T[i].c[1], T[i].c[2]));
-        bool on = i == 0 ? n.running == "amiga" : i == 1 ? rules::isAcorn(n.running) : n.running == "c64";
+        bool on = i == 0 ? rules::isAmiga(n.running) : i == 1 ? rules::isAcorn(n.running) : n.running == "c64";
         cv->drawRoundRect(k.x, k.y, k.w, k.h, 10, on ? C_ACCENT : C_TEXT);
         if (on) cv->drawRoundRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2, 9, C_ACCENT);
         cv->draw16bitRGBBitmap(k.x + (k.w - LOGO_W) / 2, k.y + 10, (uint16_t *)T[i].logo, LOGO_W, LOGO_H);

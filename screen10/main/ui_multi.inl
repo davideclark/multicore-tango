@@ -78,7 +78,7 @@ void drawMachine() {
   for (int i = 0; i < (n.onlyAmiga ? 1 : 3); i++) {
     Rect k = machTile(i);
     fill(k.x, k.y, k.w, k.h, lv_color_make(T[i].c[0], T[i].c[1], T[i].c[2]), 20);
-    bool on = i == 0 ? n.running == "amiga" : i == 1 ? rules::isAcorn(n.running) : n.running == "c64";
+    bool on = i == 0 ? rules::isAmiga(n.running) : i == 1 ? rules::isAcorn(n.running) : n.running == "c64";
     frame(k.x, k.y, k.w, k.h, on ? C_ACCENT : C_TEXT, 20, on ? 8 : 3);
     image(logo(i), k.x + (k.w - LOGO_W) / 2, k.y + 40);
     textMid(k, k.y + 220, T[i].name, textW(T[i].name, F3) > k.w - 40 ? F2 : F3, C_TEXT);

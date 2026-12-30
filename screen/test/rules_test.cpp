@@ -60,6 +60,15 @@ int main(int argc, char **argv) {
     CHECK(refuse("padmap set games/1 2 up 04", beeb, "amiga") == "" && refuse("padmap set 2 up 04", beeb, "amiga") != "", "padmap");
     CHECK(refuse("wifi list", old, "amiga") == "" && refuse("bt list", atom, "amiga") == "" && refuse("ls Saved", beeb, "amiga") != "", "any");
 
+    // the exact-68000 core: never for what needs a 68020
+    Now a500 = parseMachine({"running: a500", "saved: a500", "3 steps"});
+    std::map<int, Str> ks{{0, "1.3"}, {1, "3.1"}, {2, "2.04"}};
+    CHECK(Str(coreFor(true, {{'T', 0}, {'C', 0}, {'K', 0}}, ks)) == "a500" && Str(coreFor(true, {{'K', 2}}, ks)) == "a500", "exact core");
+    CHECK(Str(coreFor(false, {{'K', 0}}, ks)) == "amiga" && Str(coreFor(true, {{'T', 1}}, ks)) == "amiga" &&
+          Str(coreFor(true, {{'C', 3}}, ks)) == "amiga" && Str(coreFor(true, {{'K', 1}}, ks)) == "amiga", "normal core");
+    CHECK(refuse("mount 0 x", a500, "amiga") == "" && refuse("mount 0 x", amiga, "a500") != "" && refuse("mount 0 x", only, "a500") == "" &&
+          refuse("key 04 tap", a500, "beeb") != "" && writeBlock(a500) == "" && mayRead(a500), "commands on the exact core");
+
     Update u = parseUpdate({"installed 28", "release 29", "text better"});
     CHECK(u.offered == 29 && has(u.text, "On the stick: update 29, better"), u.text);
     CHECK(parseUpdate({"installed 28", "ERROR: no stick"}).text == "Update 28 is installed.", "no stick");
