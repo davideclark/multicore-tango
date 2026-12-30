@@ -44,7 +44,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 - **AMIGA 500 (exact 68000, FX68K) on Multicore-1 since 2026-12-30, in the Electron's place (0x330000): `docs/core-68000.md`.** Update 29 (core `a5-h` + Pico `multi25`), then update 31 (Pico `multi26`, 1.950 in half B). Whole flash should be
   `fpga/out/a500-trial/flash.bin` (md5 e5e9a489..., not yet checked with `flash_check.py`). Undo: update 30 (Electron back; its titles are still on the card). `machine a500` or the menu's Machine page. Jesus on E's runs through, credits too (user);
   on the normal core it crashes at 18:30. Its settings are in `a500.ini` (saved: OCS, Kickstart 1.3, 512K+512K, 2 drives). Kickstart 3.1 here is the A1200's and needs a 68020: blank screen on this core.
-  `multi27` (`5c1dcee`, built, on no board): those settings as defaults; put it in the next update. Changes a500 <-> amiga worked each time; the long switching test hasn't run.
+  `multi27` (`5c1dcee`, built, on no board): those settings as defaults; put it in the next update. Switching test 2026-12-30: 10 changes away from it (amiga, beeb, master, atom, c64, twice each) and back, none hung, 19-29 s each.
 
 - **Amiga core that can hand over to the next core: builds and fits (2026-12-22); starts on Multicore-1.** `fpga/nanomig/build_amiga.sh` (WSL, Gowin 1.9.12.04), with
   Kickstart 3.1 movable and 1.3 stored once; in use: `u9-one`; details and the fitting tricks in `docs/flash-layout.md`. `multi3` knows its hand-over command (`G` = 0xA5) and identity byte (0xB0).
@@ -128,7 +128,7 @@ Read "Current state" first. Keep "Current state" and "To do" up to date (replace
 
 ## To do
 
-0. **Now (2026-12-30):** (a) with the user's OK: `python -u tools/switch_test.py 10 a500 amiga,beeb,master,atom,c64` (about 10 min; stops at a hang: power off and on);
+0. **Now (2026-12-30):** (a) (done: switching test) compare the whole flash with `tools/flash_check.py`;
    (b) the launchers (Android, web, 10" screen, later 3.5") learn the machine "Amiga 500"; until then don't use their PLAY for it. A1200 titles go to the normal core; (c) exchange slot: cores on the SD card, the Electron's slot as cache; the rescue core
    must learn to read the card, and goes on each board once by cable (updates refuse its area), Multicore-1 first; no wiring changes (user); (d) later Spectrum Next and PET. New core builds need the user's yes.
    From the 10" screen still to try (user): a C64 game, "Update slave" on Desert Dream, "Other system" to Amiga-1 and back; then push to GitHub (many commits not pushed).
