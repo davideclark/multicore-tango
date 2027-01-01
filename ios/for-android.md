@@ -112,6 +112,11 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
   https://github.com/freand76/NanoMig (branch `adapt_for_yosys_nextpnr`, `6406e2b`), `v17`'s timing and line buffer carried over by hand; loaded into the Tang's RAM only. The Pico knows the core, card and disks mount.
   Files on the Mac only, not in git: `fpga/out/a500-tv27-test` (`changes.patch`, `nanomig.fs`). Always Kickstart 1.3, no hand-over, not our `a5-h`. Not tried: games, sound, NTSC, other screens.
   The flicker may come from these tools: their author reports dropouts with the normal core too (NanoMig issue 259). So next: the same change in `a5-h` with Gowin on the PC.
+- **Test 4, same day: steady, the judder is gone (user).** The first three builds kept step with the Amiga by making 17 of 25 frames one clock longer (46 or 47 extra clocks); a clip of the third showed the picture jumping for
+  single frames and back. Moving that clock before vsync (test 2) and sending mode number 17 (test 3) didn't help. Test 4 makes every frame the same (47 extra clocks) and leaves out one blanking line every 2728 frames (55 s).
+  So **never vary the frame length from frame to frame**. Files: `test4.patch`, `test4-same-frames.fs` in the same folder.
+  Open: after replugging HDMI the picture is torn (upper and lower part at different heights) for about 30 s, then right by itself. The core doesn't notice a replug, so this is probably the TV, put right by the next left-out line (not proved).
+  Simulated with the real `video_analyzer`: 626-line PAL is right; 624-line frames lack 2.3 clocks a frame and would drift; uneven line or frame lengths restart the picture in every frame. Interlace, NTSC, games and sound: not tried.
 - **Acorn cores on such a TV: HDMI mode, and replug the HDMI plug once the machine runs.** Not DVI mode. Not tried: Beeb and Atom in HDMI mode with a replug; why it needs the replug isn't known.
 - **The menu's Video (HDMI/DVI, `H`) acts only when the core is loaded:** upstream's `bbc_micro_tang20k.vhd` reads the jumper once, at `config_reset_n`. So `set H 1` on a running machine changes nothing on the screen (the
   Master kept its sound with `H=1`); `save quiet` and a change of machine or power-on do. The menu's `action="reset"` probably isn't enough either (not tried). To do: say so in the menu, or make the core follow it at once.

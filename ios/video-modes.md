@@ -9,7 +9,7 @@ From the public sources and our notes, not measured on a board; our builds may d
 | Amiga, PAL | 720 x 576, 50 Hz | about 28.4 MHz | labelled 576p, 5% too fast, lines of 908 clocks instead of 864 | no signal |
 | Amiga, NTSC | 720 x 480, 60 Hz | about 28.4 MHz | labelled 480p, 908 instead of 858 | no signal |
 | Amiga 500 | should match the Amiga | should match | should match | not tried |
-| **Amiga 500 test core, 27 MHz** (`for-android.md`, F) | 720 x 576, 49.5 Hz, 873 x 625 in all | 27 MHz | close to 576p, sent without a mode number | **Kickstart 1.3 screen, flickering very slightly (user)** |
+| **Amiga 500 test core, 27 MHz** (`for-android.md`, F) | 720 x 576, 49.5 Hz, 873 x 625 in all | 27 MHz | close to 576p, sent without a mode number | **Kickstart 1.3 screen, steady with test 4 (user)**; torn for about 30 s after a replug |
 | C64 | 720 x 576, 50 Hz | 31.5 MHz | labelled 576p, 17% too fast, 1008 clocks a line | no signal |
 | Rescue screen | 720 x 480, 60 Hz, DVI | 27 MHz | close to 480p | not seen |
 
