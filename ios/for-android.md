@@ -108,6 +108,10 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **Why the Amiga 500 core:** `v17` needs 4 memory blocks (reporter's figure, 68000 build); `a5-h` uses 25 of 46 and 81% of the logic. The normal core is 99% full.
 - **To do:** read the patch before using it (made for upstream `eddb11c`; ours is v0.22 + our changes), apply it to a build copy, keep Standard and our hand-over; build as a new variant. `v17` also changes the chipset clock to 28.125 MHz:
   check the speed, sound and SDRAM timing. Try it on Multicore-1 with the usual screen first, then on an older TV. Don't use the bitstreams from the issue: unknown source, other Kickstart addresses, pins not compared.
+- **First trial, 2027-01-01, on that TV: picture!** Kickstart 1.3's screen, flickering very slightly (user); the cause isn't known. Built on the Mac with open tools (OSS CAD Suite 2027-01-01, `tcl-tk`, about 4 min) from
+  https://github.com/freand76/NanoMig (branch `adapt_for_yosys_nextpnr`, `6406e2b`), `v17`'s timing and line buffer carried over by hand; loaded into the Tang's RAM only. The Pico knows the core, card and disks mount.
+  Files on the Mac only, not in git: `fpga/out/a500-tv27-test` (`changes.patch`, `nanomig.fs`). Always Kickstart 1.3, no hand-over, not our `a5-h`. Not tried: games, sound, NTSC, other screens.
+  The flicker may come from these tools: their author reports dropouts with the normal core too (NanoMig issue 259). So next: the same change in `a5-h` with Gowin on the PC.
 - **Acorn cores on such a TV: HDMI mode, and replug the HDMI plug once the machine runs.** Not DVI mode. Not tried: Beeb and Atom in HDMI mode with a replug; why it needs the replug isn't known.
 - **The menu's Video (HDMI/DVI, `H`) acts only when the core is loaded:** upstream's `bbc_micro_tang20k.vhd` reads the jumper once, at `config_reset_n`. So `set H 1` on a running machine changes nothing on the screen (the
   Master kept its sound with `H=1`); `save quiet` and a change of machine or power-on do. The menu's `action="reset"` probably isn't enough either (not tried). To do: say so in the menu, or make the core follow it at once.
