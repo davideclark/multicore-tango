@@ -90,3 +90,22 @@ When Android has it, the PC marks the entry "done in Android <version>". iPhone-
 - **To measure first:** `bt list` and the light bar over a `reboot`, then over each change of machine: how long the Pico's Bluetooth is away, how many restarts, when the pad goes off.
 - **Ideas:** Bluetooth up sooner after a restart, or fewer restarts; the Pico calling the pad itself while it is still on. A pad that is off can't be woken from the board, so at the least the launchers could say "Press PS on the controller" after a change.
 - **Until then:** press PS once the new machine's picture is there, or play on the USB cable.
+
+## F. An Amiga core that older TVs accept: try the CTA-861 patch on the Amiga 500 core (Multicore-1, 2027-01-01; user wants it tried, on the best-suited core)
+- **Seen on a friend's TV (fairly old Panasonic, model not noted, board connected directly).** A laptop on the same lead and socket gave a good picture.
+
+  | Core | Pixel clock | TV |
+  |---|---|---|
+  | Amiga, PAL + Standard and NTSC + Standard (before: PAL + Wide, no picture) | about 28.4 MHz | no signal |
+  | C64 | 31.5 MHz | no signal |
+  | Beeb, HDMI mode | 27 MHz | "576p" detected, snow, drops to blank |
+  | Master, HDMI mode | 27 MHz | snow, sometimes a rectangle of random dots, blank |
+  | Master, DVI mode (`set H 1`) | 27 MHz | result not noted yet |
+
+- **Upstream has the same:** https://github.com/MiSTle-Dev/NanoMig/issues/149 (Panasonic 4K TV, Tang Nano 20K). Measured there: that TV takes up to about 281 Mbps per pair; the Amiga core sends about 285. Better HDMI packets alone
+  didn't help, the lower pixel clock did. Its `v17` (line buffer, genlock in the vertical blanking) worked on the reporter's TV and monitor, not through an AV receiver. AI-made, not merged, not fully standard.
+  For the C64: https://github.com/MiSTle-Dev/C64Nano/issues/230, our `--cta861`.
+- **Why the Amiga 500 core:** `v17` needs 4 memory blocks (reporter's figure, 68000 build); `a5-h` uses 25 of 46 and 81% of the logic. The normal core is 99% full.
+- **To do:** read the patch before using it (made for upstream `eddb11c`; ours is v0.22 + our changes), apply it to a build copy, keep Standard and our hand-over; build as a new variant. `v17` also changes the chipset clock to 28.125 MHz:
+  check the speed, sound and SDRAM timing. Try it on Multicore-1 with the usual screen first, then on an older TV. Don't use the bitstreams from the issue: unknown source, other Kickstart addresses, pins not compared.
+- **Not explained:** the snow on the Acorn cores, whose 27 MHz is within that limit. Not tried: another lead, another socket of the TV, another power supply (the board ran from the laptop's USB).
