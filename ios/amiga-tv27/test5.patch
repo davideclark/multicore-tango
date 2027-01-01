@@ -1,0 +1,694 @@
+diff --git a/src/gowin_prj/nanomig_tang_nano20k.gprj b/src/gowin_prj/nanomig_tang_nano20k.gprj
+index 25a3469..3fc3a37 100644
+--- a/src/gowin_prj/nanomig_tang_nano20k.gprj
++++ b/src/gowin_prj/nanomig_tang_nano20k.gprj
+@@ -80,6 +80,8 @@
+        <File path="../misc/sysctrl.v" type="file.verilog" enable="1"/>
+        <File path="../misc/hid.v" type="file.verilog" enable="1"/>
+        <File path="../misc/osd_u8g2.v" type="file.verilog" enable="1"/>
++       <File path="../misc/video_analyzer.v" type="file.verilog" enable="1"/>
++       <File path="../misc/cea_linebuf.v" type="file.verilog" enable="1"/>
+        <File path="../misc/sd_card.v" type="file.verilog" enable="1"/>
+        <File path="../misc/sd_rw.v" type="file.verilog" enable="1"/>
+        <File path="../misc/sdcmd_ctrl.v" type="file.verilog" enable="1"/>
+diff --git a/src/hdmi/audio_clock_regeneration_packet.sv b/src/hdmi/audio_clock_regeneration_packet.sv
+index b597e0d..c682528 100644
+--- a/src/hdmi/audio_clock_regeneration_packet.sv
++++ b/src/hdmi/audio_clock_regeneration_packet.sv
+@@ -16,17 +16,17 @@ module audio_clock_regeneration_packet
+ );
+ 
+ // See Section 7.2.3, values derived from "Other" row in Tables 7-1, 7-2, 7-3.
+-localparam bit [19:0] N = AUDIO_RATE % 125 == 0 ? 20'(16 * AUDIO_RATE / 125) : AUDIO_RATE % 225 == 0 ? 20'(32 * AUDIO_RATE / 225) : 20'(AUDIO_RATE * 16 / 125);
++localparam bit [19:0] N = 20'd6144;
+ 
+-localparam int CLK_AUDIO_COUNTER_WIDTH = $clog2(N / 128);
+-localparam bit [CLK_AUDIO_COUNTER_WIDTH-1:0] CLK_AUDIO_COUNTER_END = CLK_AUDIO_COUNTER_WIDTH'(N / 128 - 1);
+-logic [CLK_AUDIO_COUNTER_WIDTH-1:0] clk_audio_counter = CLK_AUDIO_COUNTER_WIDTH'(0);
++localparam int CLK_AUDIO_COUNTER_WIDTH = 6;
++localparam bit [CLK_AUDIO_COUNTER_WIDTH-1:0] CLK_AUDIO_COUNTER_END = 6'd47;
++logic [CLK_AUDIO_COUNTER_WIDTH-1:0] clk_audio_counter = 6'd0;
+ logic internal_clk_audio_counter_wrap = 1'd0;
+ always_ff @(posedge clk_audio)
+ begin
+     if (clk_audio_counter == CLK_AUDIO_COUNTER_END)
+     begin
+-        clk_audio_counter <= CLK_AUDIO_COUNTER_WIDTH'(0);
++        clk_audio_counter <= 6'd0;
+         internal_clk_audio_counter_wrap <= !internal_clk_audio_counter_wrap;
+     end
+     else
+@@ -40,20 +40,20 @@ always_ff @(posedge clk_pixel)
+ localparam bit [63:0] CTS_NUM = 64'd1 * VIDEO_RATE * N + 64'd64 * AUDIO_RATE;
+ localparam bit [63:0] CTS_DEN = 64'd128 * AUDIO_RATE;
+ localparam bit [19:0] CYCLE_TIME_STAMP_COUNTER_IDEAL = CTS_NUM / CTS_DEN;
+-localparam int CYCLE_TIME_STAMP_COUNTER_WIDTH = $clog2((CYCLE_TIME_STAMP_COUNTER_IDEAL * 11 + 5) / 10); // Account for 10% deviation in audio clock
++localparam int CYCLE_TIME_STAMP_COUNTER_WIDTH = 15; // Account for 10% deviation in audio clock
+ 
+ logic [19:0] cycle_time_stamp = 20'd0;
+-logic [CYCLE_TIME_STAMP_COUNTER_WIDTH-1:0] cycle_time_stamp_counter = CYCLE_TIME_STAMP_COUNTER_WIDTH'(0);
++logic [CYCLE_TIME_STAMP_COUNTER_WIDTH-1:0] cycle_time_stamp_counter = 15'd0;
+ always_ff @(posedge clk_pixel)
+ begin
+     if (clk_audio_counter_wrap_synchronizer_chain[1] ^ clk_audio_counter_wrap_synchronizer_chain[0])
+     begin
+-        cycle_time_stamp_counter <= CYCLE_TIME_STAMP_COUNTER_WIDTH'(0);
+-        cycle_time_stamp <= {(20-CYCLE_TIME_STAMP_COUNTER_WIDTH)'(0), cycle_time_stamp_counter + CYCLE_TIME_STAMP_COUNTER_WIDTH'(1)};
++        cycle_time_stamp_counter <= 15'd0;
++        cycle_time_stamp <= {5'd0, cycle_time_stamp_counter + 15'd1};
+         clk_audio_counter_wrap <= !clk_audio_counter_wrap;
+     end
+     else
+-        cycle_time_stamp_counter <= cycle_time_stamp_counter + CYCLE_TIME_STAMP_COUNTER_WIDTH'(1);
++        cycle_time_stamp_counter <= cycle_time_stamp_counter + 15'd1;
+ end
+ 
+ // "An HDMI Sink shall ignore bytes HB1 and HB2 of the Audio Clock Regeneration Packet header."
+diff --git a/src/hdmi/hdmi.sv b/src/hdmi/hdmi.sv
+index aca78fc..5461d7d 100644
+--- a/src/hdmi/hdmi.sv
++++ b/src/hdmi/hdmi.sv
+@@ -70,6 +70,11 @@ module hdmi
+     input  logic [0:1][AUDIO_BIT_WIDTH-1:0] audio_sample_word,
+ 
+     // These outputs go to your HDMI port
++    output logic [10:0] cx,
++    output logic  [9:0] cy,
++    output logic  [9:0] source_lines,
++    output logic        drop_line_o,
++
+     output logic [2:0] tmds,
+     output logic tmds_clock
+ );
+@@ -98,7 +103,7 @@ logic [7:0] cea_ntsc   = 8'd02; // 720x480p @ 59.94/60Hz
+ logic [7:0] cea_ntsc_i = 8'd06; // 720(1440)x480i @ 59.94/60Hz
+ 
+ logic [9:0] screen_width;
+-localparam [9:0] hsync_pulse_start = 10'd24;
++localparam [9:0] hsync_pulse_start = 10'd12;
+ logic [9:0] hsync_pulse_size;
+ 
+ logic [9:0] last_line_y;
+@@ -109,8 +114,6 @@ localparam [9:0] vsync_pulse_size = 10'd5;
+ 
+ logic [7:0] video_id_code;
+ 
+-logic [10:0] cx;
+-logic  [9:0] cy;
+ 
+ // HTOTAL is inclusive and each Amiga colour clock spans eight HDMI pixels
+ // in native modes. The scan-doubled raster uses the existing 908-pixel line.
+@@ -155,28 +158,6 @@ always @(posedge clk_pixel, posedge reset) begin
+     end
+ end
+ 
+-logic vsync_in_d;
+-logic hsync_in_d;
+-
+-logic [9:0] offset_x_r;
+-logic [9:0] next_screen_width;
+-logic [9:0] next_hsync_pulse_size;
+-logic [6:0] native_crop;
+-
+-wire [6:0] native_h_start = native_h_offset + native_h_shift;
+-wire [6:0] native_x = native_h_start >= native_crop ? native_h_start - native_crop : 7'd0;
+-
+-logic [6:0] offset_y_r;
+-
+-logic sync_done;
+-
+-wire raster_commit = (offset_x_r == 0) && (offset_y_r == 0) && !sync_done;
+-
+-wire  [3:0] video_mode = {native_scan, pal_mode, long_frame || interlace, interlace};
+-logic [3:0] video_mode_d;
+-
+-logic [1:0] screen_mode_d;
+-
+ logic video_mode_changed;
+ 
+ always_comb begin
+@@ -190,150 +171,54 @@ always_comb begin
+         vsync = invert[1] ^ (cy >= screen_height + vsync_pulse_start && cy < screen_height + vsync_pulse_start + vsync_pulse_size);
+ end
+ 
+-always_comb begin
+-    next_screen_width = NATIVE_SCREEN_WIDTH;
+-    next_hsync_pulse_size = 10'd72;
+-    native_crop = 7'd0;
+-    case (screen_mode)
+-        2'b01: begin
+-            next_screen_width = 10'd768;
+-            native_crop = 7'd3;
+-        end
+-        2'b10: begin
+-            next_screen_width = 10'd832;
+-            next_hsync_pulse_size = 10'd48;
+-            native_crop = 7'd7;
+-        end
+-        default: begin end
+-    endcase
+-end
++// vsync_in carries the (rare) raster restart, one clk_pixel long
++localparam [10:0] SINK_LINE = 11'd873;
++assign last_pixel_x = SINK_LINE - 11'd1;
++assign video_id_code = 8'd0;
++assign source_lines = (pal_mode ? 10'd626 : 10'd526) - (long_frame ? 10'd0 : 10'd2) - (interlace ? 10'd1 : 10'd0);
++assign last_line_y = source_lines - 10'd2;          // one line less than the source
++assign screen_height = pal_mode ? PAL_SCREEN_HEIGHT : NTSC_SCREEN_HEIGHT;
++assign screen_width = (screen_mode == 2'd1) ? 10'd768 : 10'd720;
++assign hsync_pulse_size = 10'd64;
++assign video_mode_changed = 1'b0;
++
++// A PAL frame lacks 46.68 clocks (626 source lines), 48 (625) or 49.32 (624). They go into the blanking lines. The frame
++// length changes by one clock only twice in 50 s, in long runs whose drifts cancel (544 clocks, the line buffer holds it);
++// no line is ever left out.
++localparam [11:0] RUN_LONG = 12'd1700, RUN_SHORT = 12'd800;
++logic [11:0] age = 12'd0;
++logic        second = 1'b0;
++logic  [1:0] spent = 2'd0;
++wire   [5:0] need = interlace ? 6'd48 : long_frame ? (second ? 6'd46 : 6'd47) : (second ? 6'd49 : 6'd50);
++wire  [11:0] run  = (long_frame ^ second) ? RUN_LONG : RUN_SHORT;
++wire   [9:0] idx  = cy - screen_height;
++wire   [1:0] quota = (cy < screen_height) ? 2'd0 : {1'b0, idx < {4'd0, need}} + {1'b0, idx + 10'd47 < {4'd0, need}};
++wire         stall = (cx == 11'd848) && (spent < quota);
++assign drop_line_o = 1'b0;
+ 
+-// Mode-dependent reset values are sampled synchronously. The clock controller
+-// holds reset through switching and releases it on the selected pixel clock.
+ always_ff @(posedge clk_pixel) begin
+-    if (reset)
+-    begin
+-        screen_width <= NATIVE_SCREEN_WIDTH;
+-        hsync_pulse_size <= 10'd72;
+-        screen_mode_d <= screen_mode;
+-    end
+-    else if (raster_commit)
+-    begin
+-        screen_width <= next_screen_width;
+-        hsync_pulse_size <= next_hsync_pulse_size;
+-        screen_mode_d <= screen_mode;
+-    end
+-end
+-
+-always_ff @(posedge clk_pixel) begin
+-    hsync_in_d <= hsync_in;
+-
+-    if (!hsync_in && hsync_in_d)
+-    begin
+-        vsync_in_d <= vsync_in;
+-    end
+-end
+-
+-// Wrap-around pixel position counters indicating the pixel to be generated by the user in THIS clock and sent out in the NEXT clock.
+-always_ff @(posedge clk_pixel) begin
+-    if (reset)
+-    begin
++    if (reset || vsync_in) begin
+         cx <= 11'd0;
+         cy <= 10'd0;
+-
+-        sync_done <= 0;
+-
+-        offset_x_r <= 0;
+-        offset_y_r <= 0;
+-
+-        last_pixel_x <= NATIVE_FRAME_WIDTH - 11'd1;
+-        last_line_y <= NATIVE_FRAME_HEIGHT - 10'd1;
+-        screen_height <= PAL_SCREEN_HEIGHT;
+-        video_id_code <= cea_pal;
+-
+-        video_mode_d <= video_mode;
+-    end
+-    else
+-    begin
+-        cx <= last_pixel ? 11'd0 : cx + 1'b1;
+-        if (last_pixel)
+-            cy <= cy == last_line_y ? 10'd0 : cy + 1'b1;
+-
+-        offset_x_r <= offset_x_r - 1;
+-
+-        if (!hsync_in && hsync_in_d)
+-        begin
+-            offset_x_r <= native_scan ? {native_x, 3'b000} : {2'b00, offset_x};
+-            offset_y_r <= offset_y_r - 1;
+-
+-            if (!vsync_in && vsync_in_d)
+-            begin
+-                offset_y_r <= native_scan ? (native_v_offset - native_v_pad) : offset_y;
+-                sync_done <= 0;
+-            end
+-        end
+-
+-        if (raster_commit)
+-        begin
+-            cx <= 11'd0;
++        age <= 12'd0;
++        second <= 1'b0;
++        spent <= 2'd0;
++    end else if (stall)
++        spent <= spent + 2'd1;
++    else if (last_pixel) begin
++        cx <= 11'd0;
++        spent <= 2'd0;
++        if (cy >= last_line_y) begin
+             cy <= 10'd0;
+-
+-            sync_done <= 1;
+-
+-            last_pixel_x <= next_last_pixel_x;
+-
+-            if (native_scan) begin
+-                last_line_y <= native_vtotal + {9'd0, long_frame};
+-                screen_height <= native_vtotal[9] ? DBLPAL_SCREEN_HEIGHT : DBLNTSC_SCREEN_HEIGHT;
+-                video_id_code <= 8'd0; // Custom raster with no CTA VIC.
+-            end else casez ({pal_mode, long_frame, interlace})
+-                3'b110: begin
+-                    last_line_y <= 10'd626 - 10'd1;
+-                    screen_height <= 10'd576;
+-                    video_id_code <= cea_pal;
+-                end
+-                3'b100: begin
+-                    last_line_y <= 10'd624 - 10'd1;
+-                    screen_height <= 10'd576;
+-                    video_id_code <= cea_pal;
+-                end
+-                3'b1z1: begin
+-                    last_line_y <= 10'd625 - 10'd1;
+-                    screen_height <= 10'd576;
+-                    video_id_code <= cea_pal_i;
+-                end
+-                3'b010: begin
+-                    last_line_y <= 10'd526 - 10'd1;
+-                    screen_height <= NTSC_SCREEN_HEIGHT;
+-                    video_id_code <= cea_ntsc;
+-                end
+-                3'b000: begin
+-                    last_line_y <= 10'd524 - 10'd1;
+-                    screen_height <= NTSC_SCREEN_HEIGHT;
+-                    video_id_code <= cea_ntsc;
+-                end
+-                3'b0z1: begin
+-                    last_line_y <= 10'd525 - 10'd1;
+-                    screen_height <= NTSC_SCREEN_HEIGHT;
+-                    video_id_code <= cea_ntsc_i;
+-                end
+-            endcase
+-
+-            video_mode_d <= video_mode;
+-        end
+-
+-    end
+-end
+-
+-always_ff @(posedge clk_pixel, posedge reset) begin
+-    if (reset)
+-    begin
+-        video_mode_changed <= 0;
+-    end
+-    else if (raster_commit)
+-    begin
+-        video_mode_changed <= (video_mode != video_mode_d) || (screen_mode != screen_mode_d);
+-    end
++            if (age == run - 12'd1) begin
++                age <= 12'd0;
++                second <= !second;
++            end else
++                age <= age + 12'd1;
++        end else
++            cy <= cy + 10'd1;
++    end else
++        cx <= cx + 11'd1;
+ end
+ 
+ // See Section 5.2
+diff --git a/src/misc/cea_linebuf.v b/src/misc/cea_linebuf.v
+new file mode 100644
+index 0000000..0e0b1a6
+--- /dev/null
++++ b/src/misc/cea_linebuf.v
+@@ -0,0 +1,177 @@
++// cea_linebuf.v
++//
++// Dual-clock line buffer that decouples the Amiga/OSD pixel domain from a
++// CTA-861 shaped HDMI pixel domain.
++//
++// Why this works without a frame buffer
++// -------------------------------------
++// The scandoubled Amiga line rate and the HDMI line rate are nearly
++// identical, because both are derived from the same 27 MHz board crystal:
++//
++//   source : 28.500 MHz / 908 = 31 387.665 Hz
++//   sink   : 27.000 MHz / 860 = 31 395.349 Hz   (+0.025 %)
++//
++// A two line ping-pong buffer alone would slip one line roughly every
++// 4000 lines.  The genlock in hdmi.sv (v12, "vblank genlock") removes
++// even that slip: the sink spends the 4/19-clock-per-line deficit as
++// extra blanking clocks on the four vblank lines immediately before the
++// vsync start edge, so the sink FRAME averages exactly the source frame
++// period (50.140 Hz) while every post-vsync line stays exactly 860
++// clocks.  Hardware lessons that shaped this: the TV latches the line
++// period once per frame and free-runs (line-length modulation shears the
++// picture, v10), the monitor needs a constant frame period (626/627
++// wobble ghosts the picture, v8), and both accept the resulting signal:
++// bit-identical v4 active-region timing, constant frame rate.  Only the
++// *pixel clock* changes, from 28.5 MHz (908 clocks per line) to 27 MHz
++// (860 clocks per line), which turns the non-standard 188 pixel
++// horizontal blanking interval into a CTA-861 shaped one.  The 27 MHz
++// pixel clock is mandatory: hardware tests proved that the TV accepts
++// only ~270 Mbps character rate signals (everything at 28.5 MHz /
++// 285 Mbps was rejected, regardless of VIC, ACR or blanking shape).
++//
++// Frame lock (the important part)
++// -------------------------------
++// The video_analyzer only issues vreset when the video format CHANGES
++// (line length, frame height, screen mode) - not once per frame.  Both
++// sides must therefore free-run in lockstep:
++//
++//   source : 908 clocks/line, 623-626 (PAL) or 523-526 (NTSC) lines/frame
++//   sink   : hdmi.sv frame_height must equal the source frame length
++//
++// Both use the same formula (626/526 - short_frame*2 - interlace), so
++// short frames and odd line counts stay drift-free, and the vblank
++// genlock keeps them phase-locked exactly (equal average frame rate).
++//
++// wx=0/cy=0 alignment: both counters are reset by the same (rare) vreset
++// pulse, exactly like the hdmi pixel counters.  RD_SKEW compensates the
++// remaining pipeline offset between the two paths.
++//
++// 2026 - NanoMig port of the C64Nano CTA-861 patch (c64nano_cta861_v2)
++
++module cea_linebuf #(
++    parameter integer DWIDTH   = 18,   // 6:6:6 out of the OSD overlay
++    parameter integer AWIDTH   = 10,   // 2^10 = 1024 >= ACTIVE_W
++    parameter integer SRC_LINE = 908,  // source clocks per line (PAL & NTSC)
++    parameter integer SNK_LINE = 873,  // sink clocks per line (v16)
++    parameter integer ACTIVE_W = 832,  // pixels captured per line
++    parameter integer ACTIVE_H = 576,  // lines captured per frame
++    parameter integer RD_SKEW  = 2     // BRAM + output register latency
++)(
++    // ------------- source domain (clk_src = clk_28m, 28.125 MHz) --------
++    input  wire              clk_src,
++    input  wire              vreset_src,   // rare: only on video format changes
++    input  wire [9:0]        frame_len,    // SOURCE frame length in lines
++                                            // (626/524/525 - from hdmi.sv)
++    input  wire [DWIDTH-1:0] din,
++
++    // ------------- sink domain (clk_snk = 27 MHz) -----------------------
++    input  wire              clk_snk,
++    output reg               vreset_snk,   // re-synchronised, 1 clk_snk pulse
++    input  wire [10:0]       cx,           // sink pixel counter from hdmi.sv
++    input  wire [9:0]        active_h,
++    input  wire              drop_line,
++    input  wire [9:0]        cy,           // sink line  counter from hdmi.sv
++    output wire [DWIDTH-1:0] dout
++);
++
++// --------------------------------------------------------------------
++// storage: FOUR lines ring.  The sink frame is one line shorter than
++// the source frame (v16: 625 vs 626) and the sink line is slightly
++// longer than the source line (873 vs 871.68 sink clocks), so the read
++// side runs its own line index instead of a fixed bank parity: the
++// intra-frame lag grows by 1.32 clocks per line over the 576 active
++// lines (+0.87 line) and the frame's single skip drops it back.  Four
++// banks give the ring depth for that excursion plus the skip jump;
++// the lag stays in [1,3] mod 4, so read and write never share a bank.
++// --------------------------------------------------------------------
++(* ram_style = "block" *)
++reg [DWIDTH-1:0] mem [0:(4<<AWIDTH)-1];
++
++// --------------------------------------------------------------------
++// write side, source clock domain
++//
++// PAL and NTSC lines are both 908 clocks on the TN20k (the chipset
++// always uses 227 CCKs per line - "NTSC line length of 227.5 CCKs is not
++// supported").  The frame length comes straight from hdmi.sv, which
++// derives it from the same analyzer flags the sink uses, so both sides
++// always cycle over the same line count.
++// --------------------------------------------------------------------
++reg [10:0] wx;
++reg [9:0]  wy;
++reg [1:0]  wbc = 2'd0;   // write bank, free-running: 626 mod 4 = 2 would
++                         // flip a wy-derived bank phase every frame
++reg        tgl_src = 1'b0;
++
++wire wr_en = (wx < ACTIVE_W) && (wy < ACTIVE_H);
++
++always @(posedge clk_src) begin
++    if (vreset_src) begin
++        wx      <= 11'd0;
++        wy      <= 10'd0;
++        wbc     <= 2'd0;
++        tgl_src <= ~tgl_src;
++    end else if (wx == SRC_LINE - 1) begin
++        wx <= 11'd0;
++        wbc <= wbc + 2'd1;
++        // wy MUST wrap at the source frame length: the video_analyzer
++        // only issues vreset on format changes, so both sides must
++        // free-run in lockstep over the same line count - exactly the
++        // formula hdmi.sv uses for its own frame height (626/526
++        // - short_frame*2 - interlace).
++        if (wy == frame_len - 1)
++            wy <= 10'd0;
++        else
++            wy <= wy + 10'd1;
++    end else
++        wx <= wx + 11'd1;
++
++    if (wr_en)
++        mem[{wbc, wx[AWIDTH-1:0]}] <= din;
++end
++
++// --------------------------------------------------------------------
++// vreset across the clock boundary
++//
++// vreset is a single 28.5 MHz cycle (35 ns) and the sink clock period is
++// 37.0 ns, so level sampling would drop pulses.  Toggle + edge detect is
++// immune to that.
++// --------------------------------------------------------------------
++reg [2:0] tgl_snk;
++
++always @(posedge clk_snk) begin
++    tgl_snk    <= {tgl_snk[1:0], tgl_src};
++    vreset_snk <= tgl_snk[2] ^ tgl_snk[1];
++end
++
++// --------------------------------------------------------------------
++// read side, sink clock domain
++//
++// v16: the read runs its own free-running bank counter, two banks
++// behind the write bank at reset, plus one extra step on the SKIP line
++// (cy == ACTIVE_H, the first blanking line - the skipped source line is
++// a blanking line and never displayed).  The lag mod 4 stays in
++// {1,2,3}, so read and write never share a bank; the clock-level
++// margin erodes by 1.32 clocks per active line (+0.87 line per frame)
++// and the skip pulls it back.  Row content beyond the active window is
++// blanked by hdmi.sv (video_data_period), line 0 is blanked until the
++// ring has filled after a format change.
++// --------------------------------------------------------------------
++reg [1:0] rbc = 2'd2;
++wire      line_tick = (cx == SNK_LINE - 11'd1);
++wire      skip_line = (cy == active_h);
++wire [10:0] rd_x    = cx + RD_SKEW[10:0];
++
++reg [DWIDTH-1:0] rd_q;
++reg              blank;
++assign dout = blank ? {DWIDTH{1'b0}} : rd_q;
++
++always @(posedge clk_snk) begin
++    rd_q  <= mem[{rbc, rd_x[AWIDTH-1:0]}];
++    blank <= (cy == 10'd0);
++    if (vreset_snk)
++        rbc <= 2'd2;
++    else if (line_tick)
++        rbc <= rbc + 2'd1 + {skip_line & drop_line, skip_line & ~drop_line};
++end
++
++endmodule
+diff --git a/src/scripts/update_xml.tcl b/src/scripts/update_xml.tcl
+index 631b701..d178f5b 100644
+--- a/src/scripts/update_xml.tcl
++++ b/src/scripts/update_xml.tcl
+@@ -4,7 +4,6 @@
+ # convert the <config>.xml to <config>_xml.hex
+ #
+ 
+-package require zlib
+ puts "MiSTle XML Tool, board = $board, config = $config"
+ 
+ puts "NOTE enabled: $xml_enable"
+diff --git a/src/tang/nano20k/amigaclks.v b/src/tang/nano20k/amigaclks.v
+index c2499d4..440c847 100644
+--- a/src/tang/nano20k/amigaclks.v
++++ b/src/tang/nano20k/amigaclks.v
+@@ -22,7 +22,7 @@ module amigaclks (
+ // be 28.37516MHz, but this is the one the hardware actually runs at, and the
+ // audio rate below is derived from it.
+ 
+-`define PIXEL_CLOCK 28500000
++`define PIXEL_CLOCK 27000000
+ 
+ // Video clocks
+ wire clk_28_i;
+@@ -49,9 +49,9 @@ rPLL sysclk_inst (
+ 
+ defparam sysclk_inst.FCLKIN = "27";
+ defparam sysclk_inst.DYN_IDIV_SEL = "false";
+-defparam sysclk_inst.IDIV_SEL = 5;
++defparam sysclk_inst.IDIV_SEL = 7;
+ defparam sysclk_inst.DYN_FBDIV_SEL = "false";
+-defparam sysclk_inst.FBDIV_SEL = 18;
++defparam sysclk_inst.FBDIV_SEL = 24;
+ defparam sysclk_inst.DYN_ODIV_SEL = "false";
+ defparam sysclk_inst.ODIV_SEL = 8;
+ `ifdef YOSYS
+@@ -104,7 +104,7 @@ rPLL tmdsclk_inst (
+     .CLKOUTD3(),
+     .RESET(1'b0),
+     .RESET_P(1'b0),
+-    .CLKIN(clk_28_i),
++    .CLKIN(clk_in),
+     .CLKFB(1'b0),
+     .FBDSEL(fbdsel),
+     .IDSEL(6'b0000000),
+@@ -114,7 +114,7 @@ rPLL tmdsclk_inst (
+     .FDLY(4'b0000)
+ );
+ 
+-defparam tmdsclk_inst.FCLKIN = "28.5";
++defparam tmdsclk_inst.FCLKIN = "27";
+ defparam tmdsclk_inst.DYN_IDIV_SEL = "false";
+ defparam tmdsclk_inst.IDIV_SEL = 0;
+ defparam tmdsclk_inst.DYN_FBDIV_SEL = "true";
+diff --git a/src/top.sv b/src/top.sv
+index c9cb71b..0b37714 100644
+--- a/src/top.sv
++++ b/src/top.sv
+@@ -817,21 +817,16 @@ always @(posedge clk_pixel or posedge hdmi_reset_request) begin
+     else hdmi_reset_sync <= {hdmi_reset_sync[0], 1'b0};
+ end
+ 
+-wire osd_pixel_request;
+-wire osd_frame_request;
+-
+-// Launch the native RGB and hsync / vsync half a chipset cycle before its next rising edge.
+-always @(negedge clk_28m) begin
+-    osd_rgb <= {red, green, blue};
+-    hs_n    <= hs;
+-    vs_n    <= vs;
++// Pass-through for LCD-variant which uses same clock for video output
++always @(*) begin
++    osd_rgb = {red, green, blue};
++    hs_n    = hs;
++    vs_n    = vs;
+ end
+ 
+-osd_u8g2 osd_u8g2 (
+-        .pixel_clk(clk_pixel),
+-        .pixel_reset(hdmi_reset_sync[1]),
+-        .pixel_request(osd_pixel_request),
+-        .frame_request(osd_frame_request),
++osd_u8g2_lcd osd_u8g2 (
++        .hs(hs_n),
++        .vs(vs_n),
+ 
+         .r_in({osd_rgb[11:8], 2'b00}),
+         .g_in({osd_rgb[7:4],  2'b00}),
+@@ -848,7 +843,6 @@ osd_u8g2 osd_u8g2 (
+         .g_out(video_green),
+         .b_out(video_blue)
+ );
+-
+ `else
+ // Pass-through for LCD-variant which uses same clock for video output
+ always @(*) begin
+@@ -1169,12 +1163,8 @@ always @(posedge clk_28m, posedge flash_rst) begin
+       FLASH_STATE_INIT: begin
+         if (clk7n_en && flash_ready_d2) begin
+ `ifdef ENABLE_KICKSWITCH
+-          case(osd_kickstart)
+-                  2'b00: flash_addr <= 23'h380000;          // Kickstart 1.3 (at 7,0 MB)
+-                  2'b01: flash_addr <= `DEFAULT_FLASH_ADDR; // Kickstart 3.1 (at 4,0 MB)
+-                  2'b10: flash_addr <= 23'h3C0000;          // Kickstart 3.2 (at 7,5 MB)
+-             default: flash_addr <= `DEFAULT_FLASH_ADDR;			 
+-          endcase // case (osd_kickstart)
++          flash_addr <= 23'h380000;
++
+ `else
+ 		  flash_addr <= `DEFAULT_FLASH_ADDR;
+ `endif
+@@ -1212,7 +1202,7 @@ always @(posedge clk_28m, posedge flash_rst) begin
+         if (clk7n_en) begin
+           flash_ram_write <= 0;
+           flash_ram_addr  <= flash_ram_addr + 1;
+-          flash_addr      <= flash_addr + 23'd1;
++          flash_addr      <= (word_count == 20'h20001) ? 23'h380000 : flash_addr + 23'd1;
+           flash_state     <= FLASH_STATE_READ;
+           word_count      <= word_count - 20'd1;
+         end
+@@ -1499,6 +1489,21 @@ end
+ wire [2:0] tmds;
+ wire tmds_clock;
+ 
++// 28.125 MHz Amiga -> 27 MHz HDMI
++wire [1:0] cea_screen = {1'b0, osd_video_screen == 2'd1};
++wire drop_line;
++wire src_pal, src_short, src_ilace, src_vreset, snk_vreset;
++wire [10:0] snk_cx;
++wire  [9:0] snk_cy, src_lines;
++wire [17:0] lb_rgb;
++
++video_analyzer video_analyzer (.clk(clk_28m), .hs(hs_n), .vs(vs_n), .screen(cea_screen),
++    .pal(src_pal), .short_frame(src_short), .interlace(src_ilace), .vreset(src_vreset));
++
++cea_linebuf cea_linebuf (.clk_src(clk_28m), .vreset_src(src_vreset), .frame_len(src_lines),
++    .din({video_red, video_green, video_blue}), .clk_snk(clk_pixel), .vreset_snk(snk_vreset),
++    .drop_line(drop_line), .active_h(src_pal ? 10'd576 : 10'd480), .cx(snk_cx), .cy(snk_cy), .dout(lb_rgb));
++
+ hdmi #(
+     .VIDEO_RATE(`PIXEL_CLOCK),
+     .AUDIO_RATE(AUDIO_RATE),
+@@ -1512,19 +1517,23 @@ hdmi #(
+     .audio_sample_word( audio_reg ),
+     .tmds(tmds),
+     .tmds_clock(tmds_clock),
+-    .pal_mode(display_pal),
++    .pal_mode(src_pal),
+     .native_timing(native_timing),
+-    .long_frame(long_frame),
+-    .screen_mode(osd_video_screen),
+-    .interlace(interlace),
+-    .hsync_in(hs_n),
+-    .vsync_in(vs_n),
++    .long_frame(!src_short),
++    .screen_mode(cea_screen),
++    .interlace(src_ilace),
++    .hsync_in(1'b0),
++    .vsync_in(snk_vreset),
++    .cx(snk_cx),
++    .cy(snk_cy),
++    .source_lines(src_lines),
++    .drop_line_o(drop_line),
+     .offset_x(hdmi_offset_x),
+     .offset_y(hdmi_offset_y),
+     .reset(hdmi_reset_sync[1]),
+-    .osd_pixel_request(osd_pixel_request),
+-    .osd_frame_request(osd_frame_request),
+-    .rgb( { video_red, 2'b00, video_green, 2'b00, video_blue, 2'b00 } )
++    .osd_pixel_request(),
++    .osd_frame_request(),
++    .rgb( { lb_rgb[17:12], 2'b00, lb_rgb[11:6], 2'b00, lb_rgb[5:0], 2'b00 } )
+ );
+ 
+ // differential output
+diff --git a/src/yosys/synth.ys b/src/yosys/synth.ys
+index e07bbde..24bd682 100644
+--- a/src/yosys/synth.ys
++++ b/src/yosys/synth.ys
+@@ -1,4 +1,7 @@
+ synth_gowin -family gw2a -top top -run begin:coarse
++# newer Yosys versions do this in the coarse step
++proc
++flatten
+ script dsp.ys
+ 
+ # turning the state machine of the TG68K into a table doubles the size of the cpu
