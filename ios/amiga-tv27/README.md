@@ -43,6 +43,7 @@ They count the picture's restarts, for testing: green = 1, red = 0, highest bit 
 ## Still wrong or not tried
 
 - A short black flicker was seen once, at SWIV's first start. Probably the half second of quiet after a restart; not proved.
+- **Screen must be Standard or Wide.** Overscan (768 dots) gives no picture on that TV; it is to be taken out of the menu (`../for-android.md`, F).
 - What restarts the picture at a game's start isn't known.
 - The first 1 to 3 lines of the picture show old data (simulation).
 - Programs that rely on writing the beam position, or on 312-line frames, may behave differently.
